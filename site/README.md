@@ -29,6 +29,7 @@ word is there from the start, and the terrain is one still frame.
 | `assets/og.png` | The image shown when a link to the site is shared |
 | `build.sh` | Builds the site into a folder, writing the sample report afresh |
 | `check.py` | Checks a built site before it is published |
+| `vercel.json` | Turns off Vercel's Git deployments for every branch; the site is served from Cloudflare (`docs/deploy.md`) |
 
 The scripts make no request. The one thing they store is the theme a
 visitor picks with the switch, under `exposure-theme` in that browser's
@@ -86,7 +87,7 @@ step. Point any static host at the `site` folder.
 |---|---|
 | **Vercel** | Add New > Project > import this repository. Root Directory: `site`. Framework Preset: **Other**. Leave the Build Command and Output Directory empty. Deploy. From a terminal: `npx vercel deploy site --prod`. |
 | **Netlify** | Add new site > Import an existing project > this repository. Base directory: empty. Build command: empty. Publish directory: `site`. Deploy. Without Git, drop the `site` folder on <https://app.netlify.com/drop>. From a terminal: `npx netlify-cli deploy --dir site --prod`. |
-| **Cloudflare Pages** | Workers & Pages > Create > Pages > Connect to Git > this repository. Framework preset: **None**. Build command: empty (or `exit 0` if the form asks for one). Build output directory: `site`. Save and Deploy. From a terminal: `npx wrangler pages deploy site --project-name exposure`. |
+| **Cloudflare Pages** | Workers & Pages > Create > Pages > Connect to Git > this repository. Framework preset: **None**. Build command: empty (or `exit 0` if the form asks for one). Build output directory: `site`. Save and Deploy. From a terminal, the project's own deploy builds the site and serves it from a Worker with static assets: `npm run deploy:cf` (see `docs/deploy.md`). |
 | **GitHub Pages** | Settings > Pages > Source: **GitHub Actions**. `.github/workflows/pages.yml` then publishes the site on every push to `main` that touches it or the scanner. |
 
 Three things to know:
@@ -101,9 +102,10 @@ Three things to know:
   `https://adityaakr.github.io/exposure-scanner/assets/og.png`, because link
   previews need an absolute address. On another host, replace that address
   in `index.html`, `sample/index.html` and `docs/index.html` with your own.
-- **The tooling.** `build.sh`, `check.py` and this file are served too when
-  the folder is published as it is. They hold nothing private. The GitHub
-  Pages workflow leaves them out.
+- **The tooling.** `build.sh`, `check.py`, `vercel.json` and this file are
+  served too when the folder is published as it is. They hold nothing
+  private. `build.sh`, and so the GitHub Pages workflow and the Cloudflare
+  deploy, leaves them out.
 
 ## Rules for the copy
 

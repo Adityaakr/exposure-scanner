@@ -1,0 +1,9 @@
+{
+  "name": "exposure-scanner-site",
+  "private": true,
+  "description": "Deploy scripts for the website in site/. The scanner itself is Rust; see Cargo.toml.",
+  "scripts": {
+    "build:site": "rm -rf target/cf-site && site/build.sh target/cf-site && python3 -I site/check.py target/cf-site",
+    "deploy:cf": "npm run build:site && npx --yes wrangler@4.173.1 deploy"
+  }
+}
