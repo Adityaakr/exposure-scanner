@@ -1,0 +1,16 @@
+// Cloudflare deploy of the website in site/: a Worker that only serves static
+// assets, on the free plan. No script runs per request. `npm run deploy:cf`
+// builds the site into target/cf-site with site/build.sh, checks it, and
+// deploys it. See docs/deploy.md.
+{
+  "$schema": "https://unpkg.com/wrangler@4.173.1/config-schema.json",
+  "name": "exposure-scanner",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./target/cf-site",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  }
+}
