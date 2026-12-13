@@ -25,7 +25,8 @@ result, and then `wrangler deploy`, which uploads `target/cf-site`.
 
 ## Other hosts
 
-The Vercel project `exposure-scanner-site` (Root Directory `site`) is
-unchanged, and so is its custom domain `exposure.truereasons.com`, which
-still points at Vercel. GitHub Pages still publishes from
+The Vercel project `exposure-scanner-site` (Root Directory `site`) still
+exists, but `site/vercel.json` turns off its Git deployments, so a push to
+any branch no longer builds on Vercel. Its custom domain
+`exposure.truereasons.com` still points at Vercel. GitHub Pages still publishes from
 `.github/workflows/pages.yml`. `site/README.md` lists the other hosts.

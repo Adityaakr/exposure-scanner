@@ -32,7 +32,7 @@ case "$1" in
     # Everything the site serves; the tooling beside it stays behind.
     for entry in "$site"/*; do
       case "${entry##*/}" in
-        build.sh | check.py | README.md) ;;
+        build.sh | check.py | README.md | vercel.json) ;;
         *) cp -R -- "$entry" "$out/" ;;
       esac
     done
