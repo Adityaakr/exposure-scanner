@@ -102,7 +102,15 @@ cargo install --git https://github.com/Adityaakr/exposure-scanner --locked expos
 cargo build --release --package exposure
 ```
 
-There are no prebuilt binaries. A build takes a minute or two.
+v0.2.0, the current release, has no ready-made binaries: each of these
+lines builds from source, which takes a minute or two and needs a compiler
+(Homebrew brings its own). From the release after v0.2.0, the two `brew`
+lines download the binary the release carries for the machine instead, in
+seconds, and [`install.sh`](install.sh) installs one without Homebrew, into
+`~/.local/bin`, after checking it against the release's checksums and
+without `sudo`. Both are in [README, Install](README.md#install), with the
+steps to download and check a binary by hand. Do not pipe the installer
+into a shell on a person's machine without asking: offer to show it first.
 
 ```console
 $ exposure --version
@@ -218,12 +226,16 @@ plain text.
 |---|---|
 | 0 | Done, and no `--fail-on` condition was met |
 | 1 | An error: a path that does not exist or is not something to scan, a file that cannot be written, a saved report that was edited, a `--fail-on` id the rule pack does not have |
-| 2 | A command line that is not understood. The usage text follows on standard error |
+| 2 | A command line that is not understood. Standard error has the mistake, then the command lines and a pointer to `--help` (v0.2.0: the whole usage text) |
 | 3 | Done, the reports are written, and a `--fail-on` condition was met |
 
 Status 0 does not mean "nothing found", and status 3 is not a failure of the
 tool. One app that cannot be read does not stop a scan: it becomes a
 coverage note in the report.
+
+Always give a command. `exposure` with nothing after it scans nothing: on
+`main` it prints a few lines for a person on how to start and exits with
+status 0, and in v0.2.0 it is a mistake, status 2.
 
 ```console
 $ exposure scan tests/fixtures/macos --no-table --json macos.json --fail-on headline
@@ -707,8 +719,9 @@ cargo xtask difftest        # every report equals main's, byte for byte
 ```
 
 `rust-toolchain.toml` pins the toolchain; `rustup` installs it on first use.
-CI also runs `cargo deny check`, `cargo xtask guardrails` and
-`cargo xtask no-network`.
+CI also runs `cargo deny check`, `cargo xtask guardrails`,
+`cargo xtask no-network` and `cargo xtask weight`, which fails when the
+release binary grows past its size budget.
 
 Rules a change must keep, most of them enforced by CI:
 
@@ -757,3 +770,4 @@ Rules a change must keep, most of them enforced by CI:
 | `docs/scanning.md` | What each collector reads, coverage notes, the results cache, the rule pack |
 | `docs/architecture.md`, `docs/threat-model.md`, `docs/testing.md` | How it is built, what it protects, how it is tested |
 | `xtask` | Developer tooling, never shipped |
+| `Formula/exposure.rb`, `install.sh`, `.github/workflows/release.yml` | How it is installed, and how a release's binaries are built and attached ([docs/releasing.md](docs/releasing.md)). Never push a tag or publish a release: a person does that |

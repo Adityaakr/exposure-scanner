@@ -13,7 +13,8 @@
 //! * the **report** document that carries claims together with the evidence
 //!   they cite ([`report`]);
 //! * the **canonical JSON** encoding (RFC 8785) that record ids, claim ids and
-//!   every emitted file are built on ([`canon`]).
+//!   every emitted file are built on ([`canon`]);
+//! * what the **Public Suffix List** says about a host name ([`domain`]).
 //!
 //! The crate is `no_std` on purpose. Code here cannot read a clock, the
 //! environment or a file, and it has no `HashMap`, so no randomly seeded
@@ -29,6 +30,7 @@ pub mod access;
 pub mod canon;
 pub mod claim;
 pub mod digest;
+pub mod domain;
 pub mod evidence;
 pub mod fix;
 pub mod matcher;

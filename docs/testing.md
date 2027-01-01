@@ -30,6 +30,7 @@ $ cargo xtask guardrails         # deliberate violations must fail the build
 $ cargo xtask no-network         # a scan opens no socket
 $ cargo xtask bench --strict     # speed, memory and determinism gates on the installed apps
 $ cargo xtask repro              # two clean builds of HEAD give the same binary
+$ cargo xtask weight             # the release binary is within its size budget
 $ fuzz/run.sh 60                 # every fuzz target for 60 s (nightly, cargo-fuzz)
 ```
 
@@ -39,3 +40,22 @@ notice without it; see [`tests/fixtures/README.md`](../tests/fixtures/README.md)
 
 How a build is checked to be the one its source gives is in the README, under
 [Releases and verifying a build](../README.md#releases-and-verifying-a-build).
+
+## Light to get and to run
+
+A size budget keeps the scanner small, and CI fails a change that breaks
+it (`cargo xtask weight`, on Linux on every change and on macOS on
+merges and nightly). It is a constant in `xtask/src/weight.rs`, and
+raising it is a change a reviewer sees.
+
+| Budget | Limit | Today |
+|---|---|---|
+| The release binary | 4.4 MB | 3.5 MB for macOS on Apple silicon, 3.8 MB for macOS on Intel, 3.6 MB and 4.1 MB for Linux on arm64 and x86-64 (static) |
+
+`cargo xtask weight` also prints how many crates from crates.io the binary
+is built from on the machines a release is built for. Today it is 48: 43
+linked in, 5 used only while compiling. Nothing fails on that number.
+
+The release workflow holds every binary of a release to the size budget as
+well, and runs each one before it is attached: see
+[Releasing](releasing.md).

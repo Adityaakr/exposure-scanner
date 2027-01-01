@@ -1,0 +1,57 @@
+//! What the Public Suffix List says about a host name.
+//!
+//! The list is compiled into the build as a table, like the rule pack, so it
+//! is data and not a lookup: nothing is read at run time, from a file or
+//! from the network. It is part of what a scanner version means.
+//!
+//! Every crate asks the list through this module, and not only so that they
+//! agree. The table is some 850 kB of code, and its lookup is generic over
+//! the iterator of a name's labels, so each crate that called the `psl`
+//! crate for itself got a copy of all of it in the binary. The functions
+//! here are not generic and are compiled once.
+
+/// The registrable domain of `host`: the public suffix and one label more.
+/// `None` for a name under no suffix the list knows, such as an IP address
+/// or `localhost`, and for a name that is itself a suffix.
+#[must_use]
+pub fn registrable(host: &str) -> Option<&str> {
+    let domain = psl::domain(host.as_bytes())?;
+    if !domain.suffix().is_known() {
+        return None;
+    }
+    core::str::from_utf8(domain.as_bytes()).ok()
+}
+
+/// Whether `domain` is a suffix under which unrelated parties register
+/// names, such as `com`, `co.uk` or `github.io`.
+#[must_use]
+pub fn is_public_suffix(domain: &str) -> bool {
+    psl::suffix(domain.as_bytes())
+        .is_some_and(|suffix| suffix.is_known() && suffix.as_bytes() == domain.as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_is_cut_down_to_its_registrable_domain() {
+        assert_eq!(registrable("ranchero.com"), Some("ranchero.com"));
+        assert_eq!(registrable("updates.cdn.ranchero.com"), Some("ranchero.com"));
+        assert_eq!(registrable("www.example.co.uk"), Some("example.co.uk"));
+        assert_eq!(registrable("raw.githubusercontent.com"), Some("raw.githubusercontent.com"));
+        for no_domain in ["com", "co.uk", "localhost", "10.0.0.1", "printer.lan", ""] {
+            assert_eq!(registrable(no_domain), None, "{no_domain}");
+        }
+    }
+
+    #[test]
+    fn a_public_suffix_is_one_the_list_names_and_nothing_longer() {
+        for suffix in ["com", "co.uk", "github.io"] {
+            assert!(is_public_suffix(suffix), "{suffix}");
+        }
+        for not_a_suffix in ["example.com", "example.co.uk", "alice.github.io", "localhost", ""] {
+            assert!(!is_public_suffix(not_a_suffix), "{not_a_suffix}");
+        }
+    }
+}

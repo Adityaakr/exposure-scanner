@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use lexopt::prelude::*;
 
-/// Shown by `--help` and after a usage error.
+/// Shown by `--help`. Its first paragraph, the command lines, is shown after
+/// a usage error: see [`synopsis`].
 pub(crate) const USAGE: &str = "\
 usage:
   exposure scan [PATH...] [--html FILE] [--json FILE] [--no-open] [--threads N] [--no-cache]
@@ -147,9 +148,68 @@ exit status:
   3  done, and a --fail-on CONDITION was met
 ";
 
+/// What `exposure` prints when it is run with nothing after its name, as a
+/// person does who has just installed it: what it is, the one command to
+/// run, and what that command reads and writes. A scan is not started for
+/// them: what is read is said first, and reading it is theirs to ask for.
+pub(crate) const WELCOME: &str = if cfg!(target_os = "macos") {
+    concat!(
+        "exposure ",
+        env!("CARGO_PKG_VERSION"),
+        ": see whose code is inside your apps.
+
+To check the apps on this Mac, run:
+
+  exposure scan
+
+It reads the apps in /Applications and in your own Applications folder, the
+manifests of the extensions in your browsers, and what those apps set up to
+be started without being opened. It prints what it found, writes the full
+report and a cache of its results to folders only you can read, and opens
+the report in your browser. It sends nothing anywhere, and it neither
+changes nor runs what it reads.
+
+To check one app, an Android package or a browser extension instead:
+
+  exposure scan /Applications/Example.app
+
+Every command and option: exposure --help
+"
+    )
+} else {
+    concat!(
+        "exposure ",
+        env!("CARGO_PKG_VERSION"),
+        ": see whose code is inside your apps.
+
+To check an app, name it:
+
+  exposure scan PATH
+
+PATH is an Android package (.apk or .aab), a macOS app bundle, a browser
+extension (a Firefox .xpi file, or a Chromium <id>/<version> folder) or a
+folder that holds any of them. Installed apps are found without a PATH on
+macOS only. It reads what the PATH names and nothing else, prints what it
+found, and writes the full report and a cache of its results to folders only
+you can read. It sends nothing anywhere, and it neither changes nor runs
+what it reads.
+
+Every command and option: exposure --help
+"
+    )
+};
+
+/// The command lines of [`USAGE`], without the pages that explain them:
+/// what a usage error is followed by, so that the error stays on the screen.
+pub(crate) fn synopsis() -> &'static str {
+    USAGE.split("\n\n").next().unwrap_or(USAGE)
+}
+
 /// What the user asked for.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Command {
+    /// Nothing at all: `exposure` and no more.
+    Welcome,
     Help,
     Version,
     Scan(Scan),
@@ -285,8 +345,11 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
     let mut installed_items = false;
     let mut app_cache = false;
     let mut fail_on: Vec<FailOn> = Vec::new();
+    // Whether anything follows the program's name.
+    let mut bare = true;
 
     while let Some(arg) = parser.next().map_err(|error| error.to_string())? {
+        bare = false;
         match arg {
             Short('h') | Long("help") => return Ok(Command::Help),
             Short('V') | Long("version") => return Ok(Command::Version),
@@ -326,8 +389,11 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
         return Err(String::from("--html and --json cannot both go to standard output"));
     }
 
+    if bare {
+        return Ok(Command::Welcome);
+    }
     let mut words = words.into_iter();
-    let command = words.next().ok_or("no command given")?;
+    let command = words.next().ok_or("no command given: did you mean `exposure scan`?")?;
     let rest: Vec<PathBuf> = words.map(PathBuf::from).collect();
     let reject = |option: &str, present: bool, command: &str| {
         if present { Err(format!("{option} does not apply to `{command}`")) } else { Ok(()) }
@@ -711,10 +777,57 @@ mod tests {
         }
     }
 
+    /// `exposure` alone is a person's first run, not a mistake. Options
+    /// with no command are still one: a script's command line lost a word.
+    #[test]
+    fn nothing_after_the_name_is_a_welcome_and_options_alone_are_a_mistake() {
+        assert_eq!(parse_words(&[]), Ok(Command::Welcome));
+        for words in [&["--no-open"][..], &["--json", "out.json"]] {
+            assert_eq!(
+                parse_words(words),
+                Err(String::from("no command given: did you mean `exposure scan`?")),
+                "{words:?}"
+            );
+        }
+    }
+
+    /// The welcome names the one command to run and says what it reads, and
+    /// fits a terminal of 80 columns and 24 lines with the prompt.
+    #[test]
+    fn the_welcome_is_short_and_says_what_a_scan_reads() {
+        assert!(WELCOME.starts_with(concat!("exposure ", env!("CARGO_PKG_VERSION"), ": ")));
+        assert!(WELCOME.contains("\n  exposure scan"), "{WELCOME}");
+        assert!(WELCOME.contains("It sends nothing anywhere"), "{WELCOME}");
+        assert!(WELCOME.contains("exposure --help"), "{WELCOME}");
+        assert!(WELCOME.ends_with('\n'));
+        assert!(WELCOME.lines().count() <= 22, "{} lines", WELCOME.lines().count());
+        for line in WELCOME.lines() {
+            assert!(line.len() <= 79, "{line}");
+        }
+        if cfg!(target_os = "macos") {
+            assert!(WELCOME.contains("/Applications"), "{WELCOME}");
+        } else {
+            assert!(WELCOME.contains("exposure scan PATH"), "{WELCOME}");
+        }
+    }
+
+    /// A usage error is followed by the command lines alone.
+    #[test]
+    fn the_synopsis_is_the_command_lines_of_the_usage() {
+        let synopsis = synopsis();
+        assert!(synopsis.starts_with("usage:\n  exposure scan "), "{synopsis}");
+        assert!(synopsis.ends_with("exposure --help | --version"), "{synopsis}");
+        for command in ["scan", "report", "diff", "rules show", "rules verify"] {
+            assert!(synopsis.contains(&format!("\n  exposure {command}")), "{command}");
+        }
+        assert!(synopsis.lines().count() <= 12, "{synopsis}");
+        assert!(USAGE.starts_with(synopsis));
+    }
+
     #[test]
     fn mistakes_are_usage_errors() {
         for words in [
-            &[][..],
+            &["--no-cache"][..],
             &["scan", "x.app", "--threads", "0"],
             &["scan", "x.app", "--threads", "many"],
             &["scan", "x.app", "--threads"],

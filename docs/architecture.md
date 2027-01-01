@@ -71,7 +71,7 @@ flowchart TD
 
 | Crate | Role | May use |
 |---|---|---|
-| `xs-model` | Evidence, claim and pack types; canonical JSON; record ids; the fixed list of permissions | `no_std` |
+| `xs-model` | Evidence, claim and pack types; canonical JSON; record ids; the fixed list of permissions; what the Public Suffix List says about a host name | `no_std` |
 | `xs-formats` | Bounded parsers over byte slices: Mach-O, code signature, property lists, privacy manifests, asar, zip, DEX, binary Android XML, the Android resource table, an app bundle's protocol buffers, browser extension manifests, HTTP cache entries and the names on their certificates, launchd job files, Native Messaging manifests | std without file, network, clock or environment APIs |
 | `xs-match` | Matchers compiled from a pack; hit collection; the controls against false positives | `no_std` |
 | `xs-rules` | Pack loader and signature check; the source compiler and lints behind a `compile` feature that only `xtask` enables | std without file access |
@@ -79,7 +79,7 @@ flowchart TD
 | `xs-render` | Claims and evidence in, report out: the JSON document, the HTML page and the findings table a scan prints in the terminal | `no_std` |
 | `xs-collect` | Discovery, scheduling, reading and the results cache, one module per collector | std |
 | `exposure` (`crates/xs-cli`) | The `exposure` binary | std |
-| `xtask` | Developer tooling: pack compile and sign, guardrails, no-network checks, benchmark, differential test, fixtures. Never shipped | anything |
+| `xtask` | Developer tooling: pack compile and sign, guardrails, no-network checks, benchmark, differential test, fixtures, the size budget, a release's binaries and its formula. Never shipped | anything |
 
 `fuzz/` holds the fuzz targets. It is a workspace of its own, because it
 needs a nightly toolchain and the libFuzzer runtime.
@@ -225,7 +225,7 @@ left to discipline.
 | **Hostile inputs.** A malicious app cannot crash or mislead the scanner. | Parsers take a byte slice, are written in safe Rust (`unsafe` is forbidden), and stop at budgets of bytes, items and depth. No file over 2 GiB is read for evidence; a binary or archive that large is reported with its size instead. Of a Mach-O file only the headers and at most 1 MiB of load commands per architecture are held in memory, whatever its size. Symbolic links are never followed. The file table of an asar archive is not trusted. Text from files is cut and cleaned before it is stored. | Property tests feed the parsers arbitrary and damaged input. The parsers and the Android collector also run under libFuzzer, 60 s each (`fuzz/run.sh`); the [threat model](threat-model.md#a-hostile-app-cannot-take-over-the-scan) lists what is fuzzed. |
 | **Rules are data.** A rule pack cannot run code. | A rule is a literal plus one boundary from a fixed list. The scanner only loads a compiled pack whose signature verifies against a key built into the binary; it contains no parser for rule sources. | A tampered pack is refused; the pack compiler's lints are tested. |
 | **Finds what is there, does not cry wolf.** | Several independent witnesses per SDK, with controls against coincidental hits (below). | Each control has its own tests, and a property test checks that cutting a file into windows never changes what is found. The canary test plants every token of every rule in synthetic apps and requires 95% of them found (all are). A corpus of real apps pinned by hash, with hard negatives such as a browser and an ad blocker, must show no channel to another company: a subset on every change, all of it nightly. |
-| **Reproducible.** Two clean builds of one commit give the same binary. | Workspace files are named relative to the workspace; the release build strips debug information, and on macOS the linker is told to write no debug map, whose paths would otherwise reach the binary's UUID (`crates/xs-cli/build.rs`). | `cargo xtask repro` builds a commit twice from copies at different paths and compares the binaries, nightly on macOS and Linux. |
+| **Reproducible.** Two clean builds of one commit give the same binary. | Workspace files are named relative to the workspace; the release build strips debug information and symbol names, and on macOS the linker is told to write no debug map, whose paths would otherwise reach the binary's UUID (`crates/xs-cli/build.rs`). | `cargo xtask repro` builds a commit twice from copies at different paths and compares the binaries, nightly on macOS and Linux. `cargo xtask dist` does the same for every binary of a release before it is packed ([releasing](releasing.md)). |
 
 `cargo xtask guardrails` proves the first two rows from the other side. It
 breaks each rule on purpose in a copy of the workspace (uses `std::fs` in a

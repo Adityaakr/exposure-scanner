@@ -10,7 +10,6 @@ publish.workspace = true
 
 [dependencies]
 xs-model.workspace = true
-psl.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

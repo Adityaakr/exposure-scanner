@@ -7,6 +7,11 @@ name: brew
 # release, the formula is built from this commit under that tag instead, so
 # the version and the test it runs are the release's. On demand, the tap is
 # the repository on GitHub, exactly as a user taps it.
+#
+# A formula that lists the ready-made binaries of its release is installed
+# a second time, as a user installs it: Homebrew must then pour the binary
+# from the release, not build it, and the binary is tested again.
+# release.yml checks the same with the bottles of a release not yet made.
 on:
   workflow_dispatch:
   pull_request:
@@ -68,3 +73,13 @@ jobs:
           got=$("$(brew --prefix)/bin/exposure" --version)
           echo "$got"
           [ "$got" = "exposure ${tag#v}" ] || { echo "::error::expected 'exposure ${tag#v}', got '$got'"; exit 1; }
+          if grep -q '^  bottle do' "$tap/Formula/exposure.rb"; then
+            brew uninstall "$formula"
+            brew install "$formula"
+            brew info --json=v2 "$formula" | jq --exit-status '.formulae[0].installed[0].poured_from_bottle' ||
+              { echo "::error::Homebrew built exposure from source instead of pouring the release's binary"; exit 1; }
+            brew test "$formula"
+            got=$("$(brew --prefix)/bin/exposure" --version)
+            echo "poured: $got"
+            [ "$got" = "exposure ${tag#v}" ] || { echo "::error::expected 'exposure ${tag#v}', got '$got'"; exit 1; }
+          fi

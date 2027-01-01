@@ -220,6 +220,14 @@ guardrails check that it bites.
 - Two clean builds of one commit give the same binary, byte for byte
   (`cargo xtask repro`, run nightly on macOS and Linux), so a binary can be
   compared against one built from the published source.
+- The binaries of a release are built by the release workflow from the
+  tag, twice, and attached only when both builds agree; nobody uploads one
+  by hand. `SHA256SUMS` in the same release catches a damaged or swapped
+  download. It does not protect against a release that was itself replaced
+  by someone with write access to the repository: building the tag again
+  (`cargo xtask dist`), on the same kind of machine and with the same
+  toolchain as the release workflow, and comparing does
+  ([releasing](releasing.md#building-a-release-again)).
 
 ## What is not protected
 

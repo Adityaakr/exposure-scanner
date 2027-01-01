@@ -50,6 +50,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use xs_model::claim::{Party, Vendor, VendorBasis};
+use xs_model::domain::registrable;
 use xs_model::pack::{Entity, Pack};
 use xs_model::record::{ObjectKind, ObjectRef, Platform, RecordId, Subject};
 use xs_model::text;
@@ -57,17 +58,6 @@ use xs_model::text;
 /// The Team IDs the artifact records of one build name, each with the ids of
 /// the records that name it.
 pub(crate) type Signers<'a> = BTreeMap<&'a str, Vec<RecordId>>;
-
-/// The registrable domain of `host`: the public suffix and one label more,
-/// by the Public Suffix List compiled into this build. `None` for a name
-/// under no suffix the list knows, such as an IP address or `localhost`.
-pub(crate) fn registrable(host: &str) -> Option<&str> {
-    let domain = psl::domain(host.as_bytes())?;
-    if !domain.suffix().is_known() {
-        return None;
-    }
-    core::str::from_utf8(domain.as_bytes()).ok()
-}
 
 /// The registrable domain an app id spells when its labels are read
 /// backwards: `com.ranchero.NetNewsWire-Evergreen` gives `ranchero.com`.
@@ -226,17 +216,6 @@ mod tests {
             "com.b\u{fc}cher.app",
         ] {
             assert_eq!(app_domain(app_id), None, "{app_id}");
-        }
-    }
-
-    #[test]
-    fn a_host_is_cut_down_to_its_registrable_domain() {
-        assert_eq!(registrable("ranchero.com"), Some("ranchero.com"));
-        assert_eq!(registrable("updates.cdn.ranchero.com"), Some("ranchero.com"));
-        assert_eq!(registrable("www.example.co.uk"), Some("example.co.uk"));
-        assert_eq!(registrable("raw.githubusercontent.com"), Some("raw.githubusercontent.com"));
-        for no_domain in ["com", "co.uk", "localhost", "10.0.0.1", "printer.lan", ""] {
-            assert_eq!(registrable(no_domain), None, "{no_domain}");
         }
     }
 }

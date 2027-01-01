@@ -56,6 +56,7 @@ use std::path::{Path, PathBuf};
 
 use xs_formats::{FormatError, http_cache, x509};
 use xs_match::{HitAcc, Matchers};
+use xs_model::domain::registrable;
 use xs_model::record::{
     Collector, CoverageReason, CoverageStatus, EdgeRecord, EdgeType, ObjectKind, ObjectRef, Proof,
     Record, Region, Scope, Subject, V1, declared,
@@ -93,16 +94,6 @@ pub(crate) struct Outcome {
     /// Whether a cache folder of the app was listed: one that is there
     /// and could not be read leaves a coverage note and is not counted.
     pub(crate) found: bool,
-}
-
-/// The registrable domain of `host`: the public suffix and one label more.
-/// `None` under no suffix the list knows, as for an IP address.
-fn registrable(host: &str) -> Option<&str> {
-    let domain = psl::domain(host.as_bytes())?;
-    if !domain.suffix().is_known() {
-        return None;
-    }
-    std::str::from_utf8(domain.as_bytes()).ok()
 }
 
 /// The registrable domain an app id spells when its labels are read

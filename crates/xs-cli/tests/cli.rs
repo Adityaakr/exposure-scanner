@@ -678,13 +678,54 @@ fn a_scan_of_a_given_path_states_its_scope() {
     assert!(!summary.contains("/Applications"), "{summary}");
 }
 
+/// `exposure` and nothing more is what a person types first. It is answered
+/// on standard output with what the program is, the one command to run and
+/// what that command reads, it is not an error, and it reads and writes
+/// nothing: no scan is started that was not asked for.
+#[test]
+fn exposure_alone_says_how_to_start_and_scans_nothing() {
+    let home = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_exposure"))
+        .env("HOME", home.path())
+        .env_remove("XDG_DATA_HOME")
+        .env_remove("XDG_CACHE_HOME")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+    let said = stdout(&output);
+    assert!(said.starts_with(concat!("exposure ", env!("CARGO_PKG_VERSION"), ": ")), "{said}");
+    assert!(said.contains("\n  exposure scan"), "{said}");
+    assert!(said.contains("It sends nothing anywhere"), "{said}");
+    assert!(said.contains("exposure --help"), "{said}");
+    assert!(said.lines().count() <= 22, "{said}");
+    // No report, no cache: nothing was left in the home folder.
+    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
+    // The other ways to ask for help are what they were.
+    for flag in ["--help", "-h"] {
+        let help = exposure(&[flag]);
+        assert_eq!(help.status.code(), Some(0));
+        assert!(stdout(&help).starts_with("usage:\n"), "{flag}");
+        assert!(stdout(&help).contains("exit status:"), "{flag}");
+    }
+}
+
 #[test]
 fn problems_with_the_command_line_are_told_apart_from_failed_scans() {
-    // Usage errors: exit 2, with the usage text.
-    for args in [&[][..], &["frobnicate"], &["scan", FIXTURE, "--frobnicate"]] {
+    // Usage errors: exit 2, with the mistake first, then the command lines
+    // and where the rest is, short enough that the mistake stays in view.
+    for (args, mistake) in [
+        (&["frobnicate"][..], "exposure: unknown command `frobnicate`\n"),
+        (&["scan", FIXTURE, "--frobnicate"], "exposure: invalid option '--frobnicate'\n"),
+        (&["--no-open"], "exposure: no command given: did you mean `exposure scan`?\n"),
+    ] {
         let output = exposure(args);
         assert_eq!(output.status.code(), Some(2), "{args:?}");
-        assert!(stderr(&output).contains("usage:"), "{args:?}");
+        let said = stderr(&output);
+        assert!(said.starts_with(mistake), "{args:?}: {said}");
+        assert!(said.contains("\nusage:\n  exposure scan "), "{args:?}: {said}");
+        assert!(said.ends_with("Run `exposure --help` for what each command and option does.\n"));
+        assert!(said.lines().count() <= 16, "{args:?}: {said}");
         assert!(output.stdout.is_empty());
     }
     // Failures: exit 1, with a reason and no report.

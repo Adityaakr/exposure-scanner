@@ -89,6 +89,7 @@ $ cargo deny check
 $ cargo xtask pack check
 $ cargo xtask guardrails
 $ cargo xtask no-network
+$ cargo xtask weight
 $ cargo xtask difftest
 ```
 

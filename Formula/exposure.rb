@@ -1,11 +1,18 @@
-# The Homebrew formula for exposure. It builds the scanner from source, from
-# the latest release tag of this repository, which is its own tap:
+# The Homebrew formula for exposure. This repository is its own tap:
 #
 #   brew tap Adityaakr/exposure-scanner https://github.com/Adityaakr/exposure-scanner
-#   brew install exposure
+#   brew install adityaakr/exposure-scanner/exposure
 #
-# A release changes `tag` and `revision` below (the full commit the tag
-# points at, so a moved tag fails the install), and `brew upgrade` sees it.
+# It builds the scanner from the source of the latest release tag. When that
+# release carries ready-made binaries, a `bottle do` block lists them here,
+# and Homebrew pours the one for the machine instead: in seconds, with no
+# compiler. On a machine no bottle is for, it builds from source as before.
+#
+# A release changes `tag`, `revision` (the full commit the tag points at, so
+# a moved tag fails the install) and the bottles, and `brew upgrade` sees
+# it. None of the three is edited by hand: `cargo xtask formula` writes
+# them, and the release workflow attaches the formula it wrote to the
+# release (docs/releasing.md).
 # `brew install --HEAD exposure` builds the latest commit on main instead.
 class Exposure < Formula
   desc "Show which companies' SDKs your apps ship, with the evidence for each"

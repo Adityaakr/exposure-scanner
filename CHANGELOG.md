@@ -12,8 +12,30 @@ parties reached under the app publisher's own name. The study behind it, with
 its sources and what is still not covered, is
 [docs/hidden-modules.md](docs/hidden-modules.md).
 
+And getting the scanner without building it: this is the first release with
+ready-made binaries.
+
 ### Added
 
+- **Ready-made binaries**, attached to the release for macOS on Apple
+  silicon and on Intel, and for Linux on x86-64 and on arm64 (linked
+  statically), with a `SHA256SUMS` file. The release workflow builds each
+  one twice from a clean export of the tag, requires the two to be the same
+  byte for byte, and runs it over the committed fixtures before it attaches
+  it; `cargo xtask dist` does the same build on your own machine
+  ([docs/releasing.md](docs/releasing.md)). Source builds work as before.
+- **Homebrew installs the binary**: the formula lists the release's
+  binaries as bottles, so `brew install` and `brew upgrade` take seconds
+  and need neither a compiler nor up-to-date Command Line Tools. Homebrew
+  builds from source, as before, where there is no binary for the machine.
+- **`install.sh`**, for people without Homebrew: it downloads the binary
+  for the machine from the release, checks it against `SHA256SUMS`, and
+  puts it in `~/.local/bin`, without `sudo` and without touching a shell
+  profile, saying what it did. The README also gives the same steps by
+  hand.
+- **`exposure` with nothing after it says how to start**: the command that
+  scans this Mac, what it reads and writes, and where the help is. It reads
+  nothing and ends with status 0. It used to be an error.
 - **A scan prints its findings in the terminal**, as a table within 80
   columns, before it says where the report is: app by app, each company with
   what was found of it, its category, its grade and its confidence; the hosts
@@ -118,6 +140,14 @@ its sources and what is still not covered, is
   that reads reports should pass over a value it does not know.
 - A scan without a `PATH` now opens files outside the apps it scans: the
   folders named above. `--help`, the README and the report say which.
+- A mistake on the command line is answered with the mistake, the command
+  lines and a pointer to `--help`, in place of the whole help, so that the
+  mistake stays on the screen. The exit status is 2, as before.
+- The binary is a third smaller: 3.5 MB on Apple silicon, from 5.1 MB. The
+  Public Suffix List was compiled into it twice, and it carried the names
+  of its own functions. Reports are the same, byte for byte.
+  `cargo xtask weight`, which CI runs on every change, fails when the
+  binary grows past 4.4 MB.
 
 ## 0.2.0 (2026-11-22)
 

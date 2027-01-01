@@ -31,12 +31,19 @@ fn main() -> ExitCode {
     let command = match args::parse(lexopt::Parser::from_env()) {
         Ok(command) => command,
         Err(message) => {
-            let _ = writeln!(std::io::stderr(), "exposure: {message}\n\n{}", args::USAGE);
+            // The command lines and no more: the whole usage is some 140
+            // lines, which scroll the message off the screen.
+            let _ = writeln!(
+                std::io::stderr(),
+                "exposure: {message}\n\n{}\n\nRun `exposure --help` for what each command and option does.",
+                args::synopsis()
+            );
             return ExitCode::from(EXIT_USAGE);
         }
     };
     let done = |result: Result<(), String>| result.map(|()| commands::Gate::Open);
     let outcome = match command {
+        Command::Welcome => done(commands::print(args::WELCOME)),
         Command::Help => done(commands::print(args::USAGE)),
         Command::Version => {
             done(commands::print(concat!("exposure ", env!("CARGO_PKG_VERSION"), "\n")))

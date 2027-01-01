@@ -59,7 +59,8 @@
 //!
 //! The Public Suffix List that cuts a host down to its registrable domain is
 //! compiled into the build, like the rule pack, so it is data and not a
-//! lookup. It is part of what a scanner version means.
+//! lookup. It is part of what a scanner version means, and it is asked
+//! through [`xs_model::domain`].
 #![no_std]
 
 extern crate alloc;

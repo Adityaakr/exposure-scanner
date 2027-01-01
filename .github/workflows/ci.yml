@@ -112,6 +112,12 @@ jobs:
       - name: A scan opens no socket
         run: cargo xtask no-network --strict
 
+      # Light to get and light to run: the release binary may not grow past
+      # its budget. The number, and what it was set from, is in
+      # xtask/src/weight.rs.
+      - name: The binary is within its size budget
+        run: cargo xtask weight
+
       # The committed fixtures are far too small for the scaling gate, which
       # is skipped here and is checked on the reference laptop with
       # `cargo xtask bench --strict`, as are the absolute cold-scan (60 s)
