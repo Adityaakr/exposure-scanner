@@ -77,7 +77,6 @@ use self::binary::{Binary, BinaryFindings};
 use crate::access::Asked;
 use crate::cache::{Listing, Seen, State};
 use crate::electron;
-use crate::outside;
 use crate::read::{self, First, OnePass, Sink, WINDOW};
 
 mod binary;
@@ -396,9 +395,14 @@ fn read_info_plist(plan: &mut Plan) {
     plan.helpers = helpers.labels;
     let parsed = info_plist::parse(&bytes);
     // One note for the file, whichever of its two readers stopped.
-    if let Some(error) = parsed.as_ref().err().copied().or(helpers.stopped) {
-        let (status, reason) = outside::stopped(error);
-        plan.gaps.add(status, reason, location, None, 1);
+    match parsed.as_ref().err().copied().or(helpers.stopped) {
+        Some(FormatError::OverBudget(Budget::Bytes | Budget::Items | Budget::Depth)) => {
+            plan.gaps.skipped(CoverageReason::OverBudget, location);
+        }
+        Some(FormatError::Malformed) => {
+            plan.gaps.unrecognized(CoverageReason::ParseError, location);
+        }
+        None => {}
     }
     plan.info = parsed.ok();
 }

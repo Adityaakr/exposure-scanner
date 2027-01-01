@@ -18,7 +18,7 @@ use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
-use xs_formats::{FormatError, info_plist, launchd};
+use xs_formats::{info_plist, launchd};
 use xs_model::record::{
     Collector, CoverageReason, CoverageRecord, CoverageStatus, Record, Subject, V1,
 };
@@ -59,43 +59,24 @@ impl App {
     /// What these collectors need of the bundle at `root`, whose records
     /// are about `subject`. The property list is read again for it: a few
     /// kilobytes, and a stored result does not hold these names.
-    ///
-    /// With it, the note that the helper tools the list names were not all
-    /// read, if they were not: the same one the bundle's own collector
-    /// records for the list, since the list is part of the bundle.
-    pub(crate) fn load(root: &Path, subject: Subject) -> (Self, Option<Record>) {
+    pub(crate) fn load(root: &Path, subject: Subject) -> Self {
         let mut names: Vec<String> = vec![subject.id.clone()];
         let mut helpers = Vec::new();
-        let mut unread = None;
         let contents = root.join("Contents");
         if is_real_dir(&contents)
             && let Small::Bytes(bytes) =
                 read_small(&contents.join("Info.plist"), info_plist::MAX_BYTES)
         {
-            let read = launchd::helpers(&bytes);
-            helpers = read.labels;
             if let Ok(info) = info_plist::parse(&bytes) {
                 names.extend(info.name);
                 names.extend(info.display_name);
-                unread = read.stopped.map(|error| {
-                    let (status, reason) = stopped(error);
-                    let location = place("Contents/Info.plist");
-                    gap(Collector::MacosBundle, &subject, status, reason, location, 1)
-                });
             }
+            helpers = launchd::helpers(&bytes).labels;
         }
         names.retain(|name| is_component(name));
         names.sort_unstable();
         names.dedup();
-        (Self { subject, root: root.to_path_buf(), names, helpers }, unread)
-    }
-}
-
-/// How a coverage record says that a parser stopped at `error`.
-pub(crate) fn stopped(error: FormatError) -> (CoverageStatus, CoverageReason) {
-    match error {
-        FormatError::OverBudget(_) => (CoverageStatus::Skipped, CoverageReason::OverBudget),
-        FormatError::Malformed => (CoverageStatus::Unrecognized, CoverageReason::ParseError),
+        Self { subject, root: root.to_path_buf(), names, helpers }
     }
 }
 
