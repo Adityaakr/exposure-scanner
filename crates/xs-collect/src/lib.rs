@@ -77,7 +77,7 @@ use std::path::{Path, PathBuf};
 use xs_match::Matchers;
 use xs_model::EvidenceSet;
 use xs_model::evidence::EvidenceError;
-use xs_model::record::{Collector, Record};
+use xs_model::record::{Collector, Record, Region};
 pub use xs_model::report::{AlsoRead, ScanScope};
 
 pub use crate::cache::CacheError;
@@ -458,7 +458,24 @@ fn collect<'c>(
     if let (true, Some(home), false) = (outside.app_cache, outside.device.home, apps.is_empty()) {
         // One app after the other: a cache is many small files, and what is
         // kept of one is a handful of records.
-        for (app, folders) in apps.iter().zip(webcache::assign(home, &apps)) {
+        let (assigned, refused) = webcache::assign(home, &apps);
+        if let Some(reason) = refused {
+            // Said once for the scan, whichever of the two readers met it.
+            let place = outside::APPLICATION_SUPPORT;
+            let region = Region::HomeFolder;
+            let said =
+                outside::unlisted(Collector::MacosInstalledItems, region, reason, place, None);
+            if evidence.get(&said.id()?).is_none() {
+                evidence.insert(outside::unlisted(
+                    Collector::MacosHttpCache,
+                    region,
+                    reason,
+                    place,
+                    None,
+                ))?;
+            }
+        }
+        for (app, folders) in apps.iter().zip(assigned) {
             let read = webcache::read(app, &folders, matchers);
             stats.cached_apps += u64::from(read.found);
             stats.cache_entries += read.entries;

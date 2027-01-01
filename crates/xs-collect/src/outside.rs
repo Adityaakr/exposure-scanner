@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 
 use xs_formats::{info_plist, launchd};
 use xs_model::record::{
-    Collector, CoverageReason, CoverageRecord, CoverageStatus, FOLDERS_HOME, FOLDERS_SYSTEM,
-    Platform, Record, Region, Subject, SubjectKind, V1,
+    Collector, CoverageReason, CoverageRecord, CoverageStatus, FOLDERS_HOME, FOLDERS_INSIDE,
+    FOLDERS_SYSTEM, Platform, Record, Region, Subject, SubjectKind, V1,
 };
 use xs_model::{RelPath, SubjectDigest, text};
 
@@ -244,6 +244,23 @@ pub(crate) fn folders(region: Region) -> Subject {
         version: None,
         digest: SubjectDigest::Unread,
     }
+}
+
+/// The record that says, once for the scan, that a folder outside the apps
+/// was not read, or not to its end: the folder at `place` itself, or
+/// `inside` it that many folders, which are counted and not named.
+pub(crate) fn unlisted(
+    collector: Collector,
+    region: Region,
+    reason: CoverageReason,
+    place: &str,
+    inside: Option<u64>,
+) -> Record {
+    let location = match inside {
+        Some(_) => self::place(&format!("{place}{FOLDERS_INSIDE}")),
+        None => self::place(place),
+    };
+    gap(collector, &folders(region), CoverageStatus::Skipped, reason, location, inside.unwrap_or(1))
 }
 
 /// The record that says `count` things at `location` were not read for

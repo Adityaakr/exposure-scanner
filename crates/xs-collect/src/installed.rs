@@ -94,14 +94,13 @@ pub(crate) fn read(device: &Device<'_>, apps: &[App]) -> Vec<Record> {
             out.manifests(base, &folder, &place, noted);
         }
     }
-    for ((region, place, reason), folders) in std::mem::take(&mut out.unlisted) {
-        out.records.push(outside::gap(
+    for ((region, place, inside, reason), folders) in std::mem::take(&mut out.unlisted) {
+        out.records.push(outside::unlisted(
             Collector::MacosInstalledItems,
-            &outside::folders(region),
-            CoverageStatus::Skipped,
+            region,
             reason,
-            outside::place(&place),
-            folders.len() as u64,
+            &place,
+            inside.then_some(folders.len() as u64),
         ));
     }
     out.records
@@ -111,9 +110,10 @@ struct Out<'a> {
     apps: &'a [App],
     records: Vec<Record>,
     /// The folders outside the apps that could not be looked into, by where
-    /// they are and why. That is so for the scan, not for one app: each
-    /// place is one record, which counts them.
-    unlisted: BTreeMap<(Region, String, CoverageReason), BTreeSet<PathBuf>>,
+    /// they are, whether they are inside that place or are the folder there
+    /// itself, and why. That is so for the scan, not for one app: each is
+    /// one record, which counts the folders inside a place.
+    unlisted: BTreeMap<(Region, String, bool, CoverageReason), BTreeSet<PathBuf>>,
 }
 
 /// The path of `program` inside the bundle at `root`, if it is in it.
@@ -232,10 +232,12 @@ impl Out<'_> {
     }
 
     /// Notes that `folder`, which is outside the apps, was not read, or not
-    /// to its end, for the whole scan.
+    /// to its end, for the whole scan: the folder at `place` itself, or one
+    /// inside it.
     fn unlisted(&mut self, base: Base<'_>, reason: CoverageReason, place: &str, folder: &Path) {
+        let inside = folder != base.path.join(place);
         self.unlisted
-            .entry((base.region, place.to_owned(), reason))
+            .entry((base.region, place.to_owned(), inside, reason))
             .or_default()
             .insert(folder.to_path_buf());
     }
@@ -380,9 +382,9 @@ impl Out<'_> {
                             Ok(true) => Some(ItemState::ExtensionInstalled),
                             Ok(false) => Some(ItemState::ExtensionAbsent),
                             // Whether it is there is not known, and not said.
-                            Err(reason) => {
+                            Err((reason, folder)) => {
                                 let profiles = profiles_place(browser_place, host.firefox);
-                                self.unlisted(base, reason, &profiles, browser);
+                                self.unlisted(base, reason, &profiles, &folder);
                                 None
                             }
                         },
@@ -431,23 +433,29 @@ fn profiles_place(browser_place: &str, firefox: bool) -> String {
 /// # Errors
 ///
 /// Why the profiles could not all be looked into, when the extension was
-/// not found in those that were.
-fn holds_extension(browser: &Path, id: &str, firefox: bool) -> Result<bool, CoverageReason> {
+/// not found in those that were, and the folder that is so of: the one the
+/// profiles are in, or one profile.
+fn holds_extension(
+    browser: &Path,
+    id: &str,
+    firefox: bool,
+) -> Result<bool, (CoverageReason, PathBuf)> {
     if !outside::is_component(id) {
         return Ok(false);
     }
     let profiles = match (firefox, browser.parent()) {
-        (true, Some(support)) => outside::real_folder(support, FIREFOX_PROFILES)?,
+        (true, Some(support)) => outside::real_folder(support, FIREFOX_PROFILES)
+            .map_err(|reason| (reason, support.join(FIREFOX_PROFILES)))?,
         (true, None) => None,
         (false, _) => Some(browser.to_path_buf()),
     };
     let Some(profiles) = profiles else { return Ok(false) };
     let (names, over) = match outside::list(&profiles, true, MAX_PROFILES) {
         Listing::Names(names, over) => (names, over),
-        Listing::Refused(reason) => return Err(reason),
+        Listing::Refused(reason) => return Err((reason, profiles)),
         Listing::Absent => return Ok(false),
     };
-    let mut unread = (over > 0).then_some(CoverageReason::OverBudget);
+    let mut unread = (over > 0).then(|| (CoverageReason::OverBudget, profiles.clone()));
     for profile in names {
         let profile = profiles.join(profile);
         let held = if firefox {
@@ -460,7 +468,7 @@ fn holds_extension(browser: &Path, id: &str, firefox: bool) -> Result<bool, Cove
         match held {
             Ok(true) => return Ok(true),
             Ok(false) => {}
-            Err(reason) => unread = Some(reason),
+            Err(reason) => unread = Some((reason, profile)),
         }
     }
     unread.map_or(Ok(false), Err)

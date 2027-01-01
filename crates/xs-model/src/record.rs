@@ -326,6 +326,11 @@ pub const FOLDERS_HOME: &str = "home";
 /// The id of the [`SubjectKind::Folders`] subject for the folders every
 /// user of the computer shares.
 pub const FOLDERS_SYSTEM: &str = "system";
+/// What the `where` of a `coverage` record about a [`SubjectKind::Folders`]
+/// subject ends in when the record is about folders inside the place it
+/// names, which it counts and does not name. Without it the record is
+/// about the one folder at that place itself.
+pub const FOLDERS_INSIDE: &str = "/*";
 
 /// The platform an artifact is built for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -975,6 +980,17 @@ pub struct CoverageRecord {
 }
 
 impl CoverageRecord {
+    /// The place whose folders this record counts, when it is about folders
+    /// inside a place outside the artifacts and not about the folder at its
+    /// `where` itself ([`FOLDERS_INSIDE`]).
+    #[must_use]
+    pub fn folders_inside(&self) -> Option<&str> {
+        if self.subject.kind != SubjectKind::Folders {
+            return None;
+        }
+        self.location.as_ref()?.as_str().strip_suffix(FOLDERS_INSIDE)
+    }
+
     const fn validate(&self) -> Result<(), RecordError> {
         if self.count == 0 {
             return Err(RecordError::ZeroCount);

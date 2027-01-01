@@ -1459,11 +1459,13 @@ fn a_package_that_could_not_be_read_is_set_aside_and_not_counted_as_scanned() {
 
 /// Folders outside the apps that the system kept from the scan are said
 /// once for the scan, not under an app, and the user's own are told from
-/// the computer's.
+/// the computer's. Folders inside a place are counted, also when there is
+/// one, so that they never read as the whole of that place; a folder that
+/// itself was not read is named.
 #[test]
 fn folders_outside_the_apps_that_were_not_read_are_rows_of_their_own() {
     let pack = pack();
-    let folders = |id: &str, count: u32| {
+    let folders = |id: &str, place: &str, count: u32| {
         Record::Coverage(CoverageRecord {
             v: V1,
             collector: Collector::MacosInstalledItems,
@@ -1476,7 +1478,7 @@ fn folders_outside_the_apps_that_were_not_read_are_rows_of_their_own() {
             },
             status: CoverageStatus::Skipped,
             reason: CoverageReason::NoPrivilege,
-            location: Some(RelPath::new("Library/Application Support").unwrap()),
+            location: Some(RelPath::new(place).unwrap()),
             bytes: None,
             count,
         })
@@ -1486,40 +1488,40 @@ fn folders_outside_the_apps_that_were_not_read_are_rows_of_their_own() {
     let evidence = set([
         artifact(&one, "One", None),
         artifact(&two, "Two", None),
-        folders("home", 10),
-        folders("system", 1),
+        folders("home", "Library/Application Support/*", 10),
+        folders("home", "Library/LaunchAgents", 1),
+        folders("system", "Library/Application Support/*", 1),
     ]);
     let root = render(&[], &evidence, &meta(&pack), &pack);
 
     let summary = section(&root, "summary").text();
     assert!(
-        summary.contains("2 apps scanned") && summary.contains("2 coverage notes"),
+        summary.contains("2 apps scanned") && summary.contains("3 coverage notes"),
         "{summary}"
     );
     assert!(!summary.contains("Not checked"), "{summary}");
     let coverage = section(&root, "coverage");
     let tables = coverage.named("table");
-    let aside: Vec<Vec<String>> = tables[1].named("tbody")[0]
+    let mut aside: Vec<Vec<String>> = tables[1].named("tbody")[0]
         .named("tr")
         .into_iter()
         .map(|row| row.named("td").into_iter().take(4).map(Element::text).collect())
         .collect();
-    let why = "The scanner lacks the permission this needs.";
+    aside.sort();
+    let row = |whose: &str, place: &str| {
+        vec![
+            whose.to_string(),
+            place.to_string(),
+            "Not read".to_string(),
+            "The scanner lacks the permission this needs.".to_string(),
+        ]
+    };
     assert_eq!(
         aside,
         [
-            vec![
-                "This computer's shared folders".to_string(),
-                "Library/Application Support".to_string(),
-                "Not read".to_string(),
-                why.to_string(),
-            ],
-            vec![
-                "Your home folder".to_string(),
-                "Library/Application Support".to_string(),
-                "Not read".to_string(),
-                format!("{why} 10 folders."),
-            ],
+            row("This computer's shared folders", "1 folder in Library/Application Support"),
+            row("Your home folder", "10 folders in Library/Application Support"),
+            row("Your home folder", "Library/LaunchAgents"),
         ]
     );
     let records = section(&root, "records").text();

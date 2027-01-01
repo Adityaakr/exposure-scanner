@@ -1326,6 +1326,13 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
     page.open("td", &[]);
     let folders = note.subject.kind == SubjectKind::Folders;
     match &note.location {
+        // Folders inside a place are counted, also when there is one, so
+        // that they do not read as the whole of that place.
+        Some(_) if note.folders_inside().is_some() => {
+            page.text(&plural(note.count.into(), "folder", "folders"));
+            page.raw(" in ");
+            code(page, note.folders_inside().unwrap_or_default());
+        }
         Some(location) => {
             // A place outside the app is told from one inside it.
             match note.collector {
@@ -1347,10 +1354,9 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
         page.text(&words::size_words(bytes));
         page.raw(".");
     }
-    if note.count > 1 {
+    if note.count > 1 && note.folders_inside().is_none() {
         let (one, many) = match note.reason {
             CoverageReason::CompiledScript => ("file", "files"),
-            _ if folders => ("folder", "folders"),
             _ => ("item", "items"),
         };
         page.raw(" ");

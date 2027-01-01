@@ -946,33 +946,37 @@ fn unlock(folder: &Path) {
 }
 
 /// The system's own answer for a folder a user may not list is "permission
-/// denied", which the coverage vocabulary calls `no_privilege`.
+/// denied", which the coverage vocabulary calls `no_privilege`. The folder
+/// every app keeps its data in is not one app's: that it could not be
+/// listed is said once for the scan, whichever readers met it.
 #[cfg(unix)]
 #[test]
-fn a_data_folder_the_system_refuses_is_said_to_be_unread_not_absent() {
+fn a_data_root_the_system_refuses_is_said_once_for_the_scan_not_for_each_app() {
     let mut machine = Machine::new();
+    machine.install("Applications/Other.app", "org.example.other", "Other", "Other");
     machine.entry(&answered("1/0/https://x.riskcheck.example.net/a", &[], None));
     let support = machine.home.join("Library/Application Support");
     if !lock(&support, 0o000) {
         return unlock(&support);
     }
-    let outcome = machine.scan_with(true, false);
+    let cache = machine.scan_with(true, false);
+    let both = machine.scan_with(true, true);
     unlock(&support);
-    assert_eq!(edges(&outcome.evidence, Collector::MacosHttpCache).len(), 0);
-    assert_eq!(outcome.stats.cache_entries, 0);
-    assert_eq!(
-        gaps(&outcome.evidence, Collector::MacosHttpCache),
-        [(
-            CoverageStatus::Skipped,
-            CoverageReason::NoPrivilege,
-            Some("Library/Application Support".to_owned()),
-            1,
-        )]
-    );
+    assert_eq!(edges(&cache.evidence, Collector::MacosHttpCache).len(), 0);
+    assert_eq!(cache.stats.cache_entries, 0);
+    let note = [(
+        SubjectKind::Folders,
+        "home".to_owned(),
+        CoverageReason::NoPrivilege,
+        Some("Library/Application Support".to_owned()),
+        1,
+    )];
+    assert_eq!(item_notes(&cache.evidence), note);
+    assert_eq!(item_notes(&both.evidence), note);
 }
 
 /// `(kind of subject, its id, reason, place, count)` of every coverage
-/// record of the installed-items collector, sorted.
+/// record of the two collectors that read outside the apps, sorted.
 #[cfg(unix)]
 fn item_notes(
     evidence: &EvidenceSet,
@@ -980,7 +984,12 @@ fn item_notes(
     let mut told: Vec<_> = evidence
         .iter()
         .filter_map(|(_, record)| match record {
-            Record::Coverage(gap) if gap.collector == Collector::MacosInstalledItems => {
+            Record::Coverage(gap)
+                if matches!(
+                    gap.collector,
+                    Collector::MacosInstalledItems | Collector::MacosHttpCache
+                ) =>
+            {
                 assert_eq!(gap.status, CoverageStatus::Skipped);
                 Some((
                     gap.subject.kind,
@@ -1058,10 +1067,12 @@ fn folders_the_system_refuses_are_said_once_for_the_scan_and_home_is_told_from_s
     assert_eq!(
         item_notes(&evidence),
         [
-            note("home", "Library/Application Support", 2),
+            // Folders inside a place are counted under it; a folder that
+            // itself could not be listed is named.
+            note("home", "Library/Application Support/*", 2),
             note("home", place, 1),
             note("home", "Library/LaunchAgents", 1),
-            note("system", "Library/Application Support", 1),
+            note("system", "Library/Application Support/*", 1),
             note("system", "Library/LaunchAgents", 1),
         ]
     );
@@ -1117,8 +1128,12 @@ fn a_folder_that_cannot_be_entered_is_said_to_be_unread_not_empty() {
         )
     };
     // The app's locked data folder is one of the folders there that the
-    // look for manifests could not enter.
-    assert_eq!(item_notes(&installed), [note("Library/Application Support"), note(place)]);
+    // look for manifests could not enter, and the locked profile is one of
+    // the browser's: neither is the whole of the place it is in.
+    assert_eq!(
+        item_notes(&installed),
+        [note("Library/Application Support/*"), note(&format!("{place}/*"))]
+    );
 }
 
 #[test]

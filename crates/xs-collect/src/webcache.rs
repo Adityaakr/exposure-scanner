@@ -128,8 +128,8 @@ pub(crate) struct Folders {
     /// The places of those that another scanned app, with another id, goes
     /// by the name of just as much.
     shared: Vec<String>,
-    /// The places the app's data may be in that the system would not let
-    /// the scan look into, each with why.
+    /// The places of the app's own that its data may be in and that the
+    /// system would not let the scan look into, each with why.
     refused: Vec<(String, CoverageReason)>,
 }
 
@@ -140,12 +140,41 @@ pub(crate) struct Folders {
 /// Two installs of one app (the same id) keep the same data, so a folder is
 /// both's. A folder that apps with different ids declare the name of is
 /// nobody's: nothing in it says which of them wrote it.
-pub(crate) fn assign(home: &Path, apps: &[App]) -> Vec<Folders> {
+///
+/// With it, why `Library/Application Support` could not be looked into, if
+/// the system would not let the scan: that folder is every app's, so it is
+/// so for the scan and not for one app.
+pub(crate) fn assign(home: &Path, apps: &[App]) -> (Vec<Folders>, Option<CoverageReason>) {
     let mut claims: BTreeMap<PathBuf, Vec<(usize, String)>> = BTreeMap::new();
     let mut assigned = vec![Folders::default(); apps.len()];
+    let (support, refused) = match names_in(home, outside::APPLICATION_SUPPORT) {
+        Ok(support) => (support, None),
+        Err(reason) => (None, Some(reason)),
+    };
     for ((index, app), folders) in apps.iter().enumerate().zip(&mut assigned) {
-        for (folder, place) in data_folders(home, app, &mut folders.refused) {
-            claims.entry(folder).or_default().push((index, place));
+        let mut roots: Vec<(String, (PathBuf, Vec<String>))> = Vec::new();
+        roots.extend(support.clone().map(|root| (outside::APPLICATION_SUPPORT.to_owned(), root)));
+        if outside::is_component(&app.subject.id) {
+            // The app's own container: what refuses there is the app's.
+            let root = format!(
+                "Library/Containers/{}/Data/{}",
+                app.subject.id,
+                outside::APPLICATION_SUPPORT
+            );
+            match names_in(home, &root) {
+                Ok(listed) => roots.extend(listed.map(|listed| (root, listed))),
+                Err(reason) => folders.refused.push((root, reason)),
+            }
+        }
+        for (root, (folder, names)) in roots {
+            for name in names {
+                if app.names.iter().any(|known| known.eq_ignore_ascii_case(&name)) {
+                    claims
+                        .entry(folder.join(&name))
+                        .or_default()
+                        .push((index, format!("{root}/{name}")));
+                }
+            }
         }
     }
     for (folder, claimants) in claims {
@@ -162,7 +191,7 @@ pub(crate) fn assign(home: &Path, apps: &[App]) -> Vec<Folders> {
             }
         }
     }
-    assigned
+    (assigned, refused)
 }
 
 /// Reads the HTTP caches in the data `folders` of `app`.
@@ -267,43 +296,21 @@ impl Outcome {
     }
 }
 
-/// The folders `app` may keep its data in, each with its place from the
-/// home folder on: those in `Library/Application Support`, and for a
-/// sandboxed app in its container, whose name is one the app declares.
-/// Letter case is not told apart, as on the volumes macOS installs on.
+/// The folder at `root` below `home` and the names of the folders in it,
+/// if it is there: where apps keep their data, in folders named after
+/// them. Letter case is not told apart by who looks a name up in it, as on
+/// the volumes macOS installs on.
 ///
-/// A place the system would not let the scan look into is added to
-/// `refused`, with why.
-fn data_folders(
-    home: &Path,
-    app: &App,
-    refused: &mut Vec<(String, CoverageReason)>,
-) -> Vec<(PathBuf, String)> {
-    let mut roots = vec![outside::APPLICATION_SUPPORT.to_owned()];
-    if outside::is_component(&app.subject.id) {
-        roots.push(format!(
-            "Library/Containers/{}/Data/{}",
-            app.subject.id,
-            outside::APPLICATION_SUPPORT
-        ));
+/// # Errors
+///
+/// Why the system would not let the scan look into it.
+fn names_in(home: &Path, root: &str) -> Result<Option<(PathBuf, Vec<String>)>, CoverageReason> {
+    let Some(folder) = outside::real_folder(home, root)? else { return Ok(None) };
+    match outside::list(&folder, true, usize::MAX) {
+        Listing::Names(names, _) => Ok(Some((folder, names))),
+        Listing::Refused(reason) => Err(reason),
+        Listing::Absent => Ok(None),
     }
-    let mut found = Vec::new();
-    for root in roots {
-        let listed = outside::real_folder(home, &root)
-            .map(|folder| folder.map(|folder| (outside::list(&folder, true, usize::MAX), folder)));
-        match listed {
-            Ok(Some((Listing::Names(names, _), folder))) => {
-                for name in names {
-                    if app.names.iter().any(|known| known.eq_ignore_ascii_case(&name)) {
-                        found.push((folder.join(&name), format!("{root}/{name}")));
-                    }
-                }
-            }
-            Ok(Some((Listing::Refused(reason), _))) | Err(reason) => refused.push((root, reason)),
-            Ok(Some((Listing::Absent, _)) | None) => {}
-        }
-    }
-    found
 }
 
 /// Whether `name` is the name of an entry file: sixteen hexadecimal digits
