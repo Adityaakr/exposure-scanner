@@ -83,7 +83,10 @@ its sources and what is still not covered, is
 - A report can hold new values where it held a fixed set: matchers
   (`cache_host`, `cache_param`, `cache_delivery`, `cache_alias`,
   `cache_certificate`, `installed_item`), collectors (`macos.http_cache`,
-  `macos.installed_items`), regions, categories and permissions. A program
+  `macos.installed_items`), regions, categories, permissions, kinds of
+  subject (`folders`) and reasons of a coverage record (`shared_name`). The
+  `where` of a coverage record about `folders` that ends in `/*` is not a
+  path: the record counts folders inside the place before it. A program
   that reads reports should pass over a value it does not know.
 - A scan without a `PATH` now opens files outside the apps it scans: the
   folders named above. `--help`, the README and the report say which.

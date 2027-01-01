@@ -1096,7 +1096,7 @@ fn a_folder_that_cannot_be_entered_is_said_to_be_unread_not_empty() {
     let chrome = support.join("Google/Chrome");
     write(&chrome.join("NativeMessagingHosts/com.example.bridge.json"), &manifest);
     fs::create_dir_all(chrome.join("Profile 1/Extensions")).unwrap();
-    let locked = [support.join("Example"), chrome.join("Default")];
+    let locked = [support.join("Example"), chrome.join("Default"), chrome.join("Profile 2")];
     let binds = locked.iter().fold(true, |binds, folder| lock(folder, 0o000) && binds);
     let scans = binds.then(|| (machine.scan_with(true, false), machine.items()));
     for folder in &locked {
@@ -1118,22 +1118,60 @@ fn a_folder_that_cannot_be_entered_is_said_to_be_unread_not_empty() {
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].5, None, "whether the extension is installed is not known");
     let place = "Library/Application Support/Google/Chrome";
-    let note = |place: &str| {
+    let note = |place: &str, count| {
         (
             SubjectKind::Folders,
             "home".to_owned(),
             CoverageReason::NoPrivilege,
             Some(place.to_owned()),
-            1,
+            count,
         )
     };
     // The app's locked data folder is one of the folders there that the
-    // look for manifests could not enter, and the locked profile is one of
-    // the browser's: neither is the whole of the place it is in.
+    // look for manifests could not enter, and the two locked profiles are
+    // two of the browser's: neither is the whole of the place it is in.
     assert_eq!(
         item_notes(&installed),
-        [note("Library/Application Support/*"), note(&format!("{place}/*"))]
+        [note("Library/Application Support/*", 1), note(&format!("{place}/*"), 2)]
     );
+}
+
+/// A browser with more profiles than are looked into was not read to its
+/// end, and that stays said beside a profile that could not be entered.
+/// The reader looks into 256 profiles of a browser; this one has 257.
+#[cfg(unix)]
+#[test]
+fn profiles_past_the_budget_and_a_profile_that_cannot_be_entered_are_both_said() {
+    let machine = Machine::new();
+    let host = machine.app.join("Contents/Helpers/native-host");
+    let manifest = format!(
+        r#"{{"name": "com.example.bridge", "path": "{}", "type": "stdio",
+            "allowed_origins": ["chrome-extension://{ID_A}/"]}}"#,
+        host.display()
+    );
+    let chrome = machine.home.join("Library/Application Support/Google/Chrome");
+    write(&chrome.join("NativeMessagingHosts/com.example.bridge.json"), &manifest);
+    for number in 0..257 {
+        fs::create_dir_all(chrome.join(format!("Profile {number:03}"))).unwrap();
+    }
+    let locked = chrome.join("Profile 000");
+    let evidence = lock(&locked, 0o000).then(|| machine.items());
+    unlock(&locked);
+    let Some(evidence) = evidence else { return };
+
+    let told = items(&evidence);
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].5, None, "whether the extension is installed is not known");
+    let place = "Library/Application Support/Google/Chrome";
+    let note = |reason, place: &str| {
+        (SubjectKind::Folders, "home".to_owned(), reason, Some(place.to_owned()), 1)
+    };
+    let mut expected = [
+        note(CoverageReason::NoPrivilege, &format!("{place}/*")),
+        note(CoverageReason::OverBudget, place),
+    ];
+    expected.sort();
+    assert_eq!(item_notes(&evidence), expected);
 }
 
 #[test]

@@ -1336,7 +1336,7 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
         Some(location) => {
             // A place outside the app is told from one inside it.
             match note.collector {
-                Collector::MacosHttpCache => page.raw("In your home folder: "),
+                Collector::MacosHttpCache if !folders => page.raw("In your home folder: "),
                 Collector::MacosInstalledItems if !folders => page.raw("Outside the app: "),
                 _ => {}
             }

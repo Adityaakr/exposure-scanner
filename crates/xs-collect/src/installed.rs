@@ -382,9 +382,11 @@ impl Out<'_> {
                             Ok(true) => Some(ItemState::ExtensionInstalled),
                             Ok(false) => Some(ItemState::ExtensionAbsent),
                             // Whether it is there is not known, and not said.
-                            Err((reason, folder)) => {
+                            Err(unread) => {
                                 let profiles = profiles_place(browser_place, host.firefox);
-                                self.unlisted(base, reason, &profiles, &folder);
+                                for (reason, folder) in unread {
+                                    self.unlisted(base, reason, &profiles, &folder);
+                                }
                                 None
                             }
                         },
@@ -432,30 +434,33 @@ fn profiles_place(browser_place: &str, firefox: bool) -> String {
 ///
 /// # Errors
 ///
-/// Why the profiles could not all be looked into, when the extension was
-/// not found in those that were, and the folder that is so of: the one the
-/// profiles are in, or one profile.
+/// Every folder that could not be looked into, each with why, when the
+/// extension was not found in those that were: the one the profiles are
+/// in, if it could not be listed or not to its end, and each such profile.
 fn holds_extension(
     browser: &Path,
     id: &str,
     firefox: bool,
-) -> Result<bool, (CoverageReason, PathBuf)> {
+) -> Result<bool, Vec<(CoverageReason, PathBuf)>> {
     if !outside::is_component(id) {
         return Ok(false);
     }
     let profiles = match (firefox, browser.parent()) {
         (true, Some(support)) => outside::real_folder(support, FIREFOX_PROFILES)
-            .map_err(|reason| (reason, support.join(FIREFOX_PROFILES)))?,
+            .map_err(|reason| vec![(reason, support.join(FIREFOX_PROFILES))])?,
         (true, None) => None,
         (false, _) => Some(browser.to_path_buf()),
     };
     let Some(profiles) = profiles else { return Ok(false) };
     let (names, over) = match outside::list(&profiles, true, MAX_PROFILES) {
         Listing::Names(names, over) => (names, over),
-        Listing::Refused(reason) => return Err((reason, profiles)),
+        Listing::Refused(reason) => return Err(vec![(reason, profiles)]),
         Listing::Absent => return Ok(false),
     };
-    let mut unread = (over > 0).then(|| (CoverageReason::OverBudget, profiles.clone()));
+    let mut unread = Vec::new();
+    if over > 0 {
+        unread.push((CoverageReason::OverBudget, profiles.clone()));
+    }
     for profile in names {
         let profile = profiles.join(profile);
         let held = if firefox {
@@ -468,8 +473,8 @@ fn holds_extension(
         match held {
             Ok(true) => return Ok(true),
             Ok(false) => {}
-            Err(reason) => unread = Some((reason, profile)),
+            Err(reason) => unread.push((reason, profile)),
         }
     }
-    unread.map_or(Ok(false), Err)
+    if unread.is_empty() { Ok(false) } else { Err(unread) }
 }

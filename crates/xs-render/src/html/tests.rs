@@ -1465,10 +1465,10 @@ fn a_package_that_could_not_be_read_is_set_aside_and_not_counted_as_scanned() {
 #[test]
 fn folders_outside_the_apps_that_were_not_read_are_rows_of_their_own() {
     let pack = pack();
-    let folders = |id: &str, place: &str, count: u32| {
+    let folders_by = |collector, id: &str, place: &str, count: u32| {
         Record::Coverage(CoverageRecord {
             v: V1,
-            collector: Collector::MacosInstalledItems,
+            collector,
             subject: Subject {
                 kind: SubjectKind::Folders,
                 platform: Platform::Macos,
@@ -1483,6 +1483,9 @@ fn folders_outside_the_apps_that_were_not_read_are_rows_of_their_own() {
             count,
         })
     };
+    let folders = |id: &str, place: &str, count: u32| {
+        folders_by(Collector::MacosInstalledItems, id, place, count)
+    };
     let one = subject(Platform::Macos, "org.example.one", 4);
     let two = subject(Platform::Macos, "org.example.two", 5);
     let evidence = set([
@@ -1491,12 +1494,14 @@ fn folders_outside_the_apps_that_were_not_read_are_rows_of_their_own() {
         folders("home", "Library/Application Support/*", 10),
         folders("home", "Library/LaunchAgents", 1),
         folders("system", "Library/Application Support/*", 1),
+        // The same kind of fact, met by the reader of the app caches.
+        folders_by(Collector::MacosHttpCache, "home", "Library/Application Support", 1),
     ]);
     let root = render(&[], &evidence, &meta(&pack), &pack);
 
     let summary = section(&root, "summary").text();
     assert!(
-        summary.contains("2 apps scanned") && summary.contains("3 coverage notes"),
+        summary.contains("2 apps scanned") && summary.contains("4 coverage notes"),
         "{summary}"
     );
     assert!(!summary.contains("Not checked"), "{summary}");
@@ -1521,6 +1526,7 @@ fn folders_outside_the_apps_that_were_not_read_are_rows_of_their_own() {
         [
             row("This computer's shared folders", "1 folder in Library/Application Support"),
             row("Your home folder", "10 folders in Library/Application Support"),
+            row("Your home folder", "Library/Application Support"),
             row("Your home folder", "Library/LaunchAgents"),
         ]
     );

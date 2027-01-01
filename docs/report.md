@@ -267,8 +267,20 @@ still read; its page says that the scope is not on record.
 The format is still `exposure-report/1`. What this added is additive: the
 optional fields `also_read` and, in a record's proof, `state`; and new
 values of existing fields (matchers, collectors, regions, categories,
-permissions). A program that reads a report should pass over a value it
-does not know.
+permissions, kinds of subject, and reasons of a `coverage` record). A
+program that reads a report should pass over a value it does not know.
+
+One of the new kinds of subject is `folders`: the folders outside the apps
+that a scan of macOS apps looks into for all of them, with the id `home`
+for those of the user's home folder and `system` for those every user of
+the computer shares. It has no digest, and the only record about it is a
+`coverage` record that says a folder there was not read, once for the scan
+and not under an app. The `where` of such a record is not always a path:
+when it ends in `/*`, as in `Library/Application Support/*`, the record is
+about folders inside the place before it, which it counts in `count` and
+does not name; without that ending it is about the one folder at that
+place itself. The new reason is `shared_name`, for a data folder that
+scanned apps with different ids declare the name of.
 
 A test scans a bundle and a package whose app names, ids, versions and class
 names are markup, reads the page back with a reader stricter than a browser,
