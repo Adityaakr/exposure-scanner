@@ -1156,7 +1156,11 @@ fn a_folder_that_cannot_be_entered_is_said_to_be_unread_not_empty() {
     write(&chrome.join("NativeMessagingHosts/com.example.bridge.json"), &manifest);
     fs::create_dir_all(chrome.join("Profile 1/Extensions")).unwrap();
     let locked = [support.join("Example"), chrome.join("Default"), chrome.join("Profile 2")];
-    let binds = locked.iter().fold(true, |binds, folder| lock(folder, 0o000) && binds);
+    // Every folder is locked, also after one that would not lock.
+    let mut binds = true;
+    for folder in &locked {
+        binds &= lock(folder, 0o000);
+    }
     let scans = binds.then(|| (machine.scan_with(true, false), machine.items()));
     for folder in &locked {
         unlock(folder);
