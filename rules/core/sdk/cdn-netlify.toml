@@ -1,0 +1,8 @@
+id = "sdk/cdn-netlify"
+name = "Netlify"
+entity = "netlify"
+category = "content_delivery"
+sources = ["https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/"]
+
+[match]
+cache_delivery = ["apex-loadbalancer.netlify.com", "netlify.app"]

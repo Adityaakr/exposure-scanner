@@ -1,0 +1,908 @@
+//! What a scan reads outside the artifacts: the HTTP cache an app keeps in
+//! the home folder, and what an app set up there and in the computer's
+//! shared folders to be started without being opened.
+//!
+//! Every file here is synthetic and built in a temporary folder: the home
+//! folder, the root of the disk, the app, its cache entries and the
+//! certificates in them. No value is copied from a real machine.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "test code")]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use xs_collect::{Device, ScanOptions, ScanOutcome, scan};
+use xs_formats::{http_cache, x509};
+use xs_match::Matchers;
+use xs_model::matcher::Boundary;
+use xs_model::pack::{Category, Entity, Layer, LoadedLayer, Rule, Token};
+use xs_model::record::{
+    Collector, CoverageReason, CoverageStatus, EdgeRecord, EdgeType, Grade, ItemState, ObjectKind,
+    Record, Region, Scope, V1, declared,
+};
+use xs_model::{EvidenceSet, MatcherKind, Pack, Sha256Digest};
+
+const CACHE: &str = "Library/Application Support/Example/Cache/Cache_Data";
+const ID_A: &str = "abcdefghijklmnopabcdefghijklmnop";
+const ID_B: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
+
+/// The names of the fingerprint fields of the made-up beacon.
+const BEACON_NAMES: [&str; 6] = ["fa", "fb", "fc", "fd", "fe", "ff"];
+
+fn tokens(literals: &[&str], at: Boundary) -> Vec<Token> {
+    literals.iter().map(|lit| Token { lit: (*lit).into(), at }).collect()
+}
+
+fn category(id: &str) -> Category {
+    Category { id: id.into(), name: id.into(), headline: false }
+}
+
+/// A pack with one fraud-detection vendor, recognised by its host and by
+/// the shape of its beacon, and one delivery network.
+fn pack() -> Pack {
+    let vendor = Rule {
+        id: "sdk/riskcheck".into(),
+        name: "Riskcheck".into(),
+        entity: Some("riskcheck".into()),
+        category: "fraud_detection".into(),
+        sources: vec!["https://riskcheck.example/docs".into()],
+        notes: vec![],
+        matchers: [
+            (MatcherKind::CacheHost, tokens(&["riskcheck.example.net"], Boundary::Host)),
+            (MatcherKind::CacheParam, tokens(&BEACON_NAMES, Boundary::Exact)),
+        ]
+        .into(),
+        min_distinct: [(MatcherKind::CacheParam, 4)].into(),
+    };
+    let network = Rule {
+        id: "sdk/fastnet".into(),
+        name: "Fastnet".into(),
+        entity: None,
+        category: "content_delivery".into(),
+        sources: vec!["https://fastnet.example/docs".into()],
+        notes: vec![],
+        matchers: [(MatcherKind::CacheDelivery, tokens(&["fastnet.example.org"], Boundary::Host))]
+            .into(),
+        min_distinct: Default::default(),
+    };
+    let layer = Layer {
+        format: V1,
+        fixes: xs_model::fix::Fixes::default(),
+        layer: "core".into(),
+        version: 1,
+        license: "CC-BY-4.0".into(),
+        categories: ["fraud_detection", "content_delivery", "cloaked_host", "component"]
+            .map(category)
+            .into(),
+        entities: vec![Entity {
+            id: "riskcheck".into(),
+            name: "Riskcheck, Inc.".into(),
+            parent: None,
+            website: "https://riskcheck.example/".into(),
+            team_ids: vec![],
+            app_ids: vec![],
+            domains: vec!["example.net".into()],
+            sources: vec!["https://riskcheck.example/legal".into()],
+        }],
+        rules: vec![vendor, network],
+    };
+    Pack::new(vec![LoadedLayer { layer, sha256: Sha256Digest::of(b"") }]).unwrap()
+}
+
+fn write(path: &Path, bytes: impl AsRef<[u8]>) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
+}
+
+/// A machine: a home folder, the root of a disk, and one app on it.
+struct Machine {
+    _dir: tempfile::TempDir,
+    home: PathBuf,
+    root: PathBuf,
+    app: PathBuf,
+    /// Apps installed beside the first.
+    others: Vec<PathBuf>,
+    entries: u64,
+}
+
+/// Writes the property list and the executable of a bundle at `app`.
+fn bundle(app: &Path, id: &str, name: &str, executable: &str, extra: &str) {
+    write(
+        &app.join("Contents/Info.plist"),
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>{id}</string>
+<key>CFBundleShortVersionString</key><string>1.2.3</string>
+<key>CFBundleName</key><string>{name}</string>
+<key>CFBundleExecutable</key><string>{executable}</string>
+{extra}
+</dict></plist>"#
+        ),
+    );
+    write(&app.join("Contents/MacOS").join(executable), b"#!/bin/sh\n");
+}
+
+impl Machine {
+    fn new() -> Self {
+        Self::with_plist("")
+    }
+
+    fn with_plist(extra: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        // The real path: a program named by a job file is compared with it.
+        let base = fs::canonicalize(dir.path()).unwrap();
+        let (home, root) = (base.join("home"), base.join("root"));
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(&root).unwrap();
+        let app = root.join("Applications/Example.app");
+        bundle(&app, "com.example.app", "Example", "Example", extra);
+        Self { _dir: dir, home, root, app, others: Vec::new(), entries: 0 }
+    }
+
+    /// Installs another app at `place` below the root of the disk, and
+    /// returns where.
+    fn install(&mut self, place: &str, id: &str, name: &str, executable: &str) -> PathBuf {
+        let app = self.root.join(place);
+        bundle(&app, id, name, executable, "");
+        self.others.push(app.clone());
+        app
+    }
+
+    /// The machine with only the apps installed beside the first.
+    fn without_the_first(mut self) -> Self {
+        self.app = self.others.remove(0);
+        self
+    }
+
+    /// Adds one cache entry to the folder at `place` below the home folder.
+    fn entry_in(&mut self, place: &str, entry: &http_cache::build::Entry<'_>) {
+        self.entries += 1;
+        let name = format!("{:016x}_0", self.entries);
+        write(&self.home.join(place).join(name), entry.file());
+    }
+
+    fn entry(&mut self, entry: &http_cache::build::Entry<'_>) {
+        self.entry_in(CACHE, entry);
+    }
+
+    fn scan_with(&self, app_cache: bool, installed_items: bool) -> ScanOutcome {
+        let pack = pack();
+        let apps: Vec<PathBuf> = std::iter::once(&self.app).chain(&self.others).cloned().collect();
+        scan(
+            &apps,
+            &Matchers::build(&pack).unwrap(),
+            ScanOptions {
+                threads: 2,
+                app_cache,
+                installed_items,
+                device: Some(Device { home: Some(&self.home), root: &self.root }),
+                ..ScanOptions::default()
+            },
+        )
+        .unwrap()
+    }
+
+    fn cache(&self) -> EvidenceSet {
+        self.scan_with(true, false).evidence
+    }
+
+    fn items(&self) -> EvidenceSet {
+        self.scan_with(false, true).evidence
+    }
+}
+
+fn answered<'a>(
+    key: &'a str,
+    certificates: &'a [&'a [u8]],
+    aliases: Option<&'a [&'a str]>,
+) -> http_cache::build::Entry<'a> {
+    http_cache::build::Entry {
+        key,
+        body: b"<html>never read</html>",
+        certificates,
+        aliases,
+        vary: true,
+    }
+}
+
+fn edges(evidence: &EvidenceSet, collector: Collector) -> Vec<&EdgeRecord> {
+    evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Edge(edge) if edge.collector == collector => Some(edge),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `(collector's reason, place, count)` of every coverage record of
+/// `collector`.
+fn gaps(
+    evidence: &EvidenceSet,
+    collector: Collector,
+) -> Vec<(CoverageStatus, CoverageReason, Option<String>, u32)> {
+    evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Coverage(gap) if gap.collector == collector => Some((
+                gap.status,
+                gap.reason,
+                gap.location.as_ref().map(|place| place.as_str().to_owned()),
+                gap.count,
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The beacon of the screenshot, recreated with made-up values: a host
+/// under the app's own domain, a numbered image, and a query string of
+/// device fields.
+const BEACON: &str = "1/0/https://s-cdn.example.com/images/901578.gif?fa=1920&fb=1080&fc=Europe%2FBerlin&fd=8&fe=MacIntel&ff=deadbeef&page=https%3A%2F%2Fexample.com%2Fprivate%2Fdocument-title&z=z";
+
+#[test]
+fn a_third_party_behind_the_app_s_own_host_is_found_with_its_proof() {
+    let mut machine = Machine::new();
+    let certificate =
+        x509::build::certificate(Some("Riskcheck, Inc."), Some("b-0.riskcheck.example.net"));
+    let aliases = ["b-0.riskcheck.example.net", "s-cdn.example.com"];
+    for _ in 0..3 {
+        machine.entry(&answered(BEACON, &[&certificate], Some(&aliases)));
+    }
+    let outcome = machine.scan_with(true, false);
+    assert_eq!((outcome.stats.cached_apps, outcome.stats.cache_entries), (1, 3));
+    let found = edges(&outcome.evidence, Collector::MacosHttpCache);
+    for edge in &found {
+        assert_eq!(edge.edge, EdgeType::Channel);
+        assert_eq!(edge.grade, Grade::Contacts);
+        assert_eq!(edge.subject.id, "com.example.app");
+        assert_eq!(edge.proof.location.as_str(), CACHE);
+        assert_eq!(edge.proof.region, Region::HttpCache);
+        assert_eq!(edge.proof.scope, Scope::Resource);
+    }
+    let mut told: Vec<_> = found
+        .iter()
+        .map(|edge| {
+            (
+                edge.object.kind,
+                edge.object.id.as_str(),
+                edge.proof.matcher,
+                edge.proof.token.as_str(),
+                edge.proof.count,
+                edge.proof.example.as_deref(),
+            )
+        })
+        .collect();
+    told.sort();
+    assert_eq!(
+        told,
+        [
+            // The vendor, by the alias that answers for the app's host.
+            (
+                ObjectKind::Sdk,
+                "sdk/riskcheck",
+                MatcherKind::CacheHost,
+                "riskcheck.example.net",
+                3,
+                Some("b-0.riskcheck.example.net"),
+            ),
+            // The vendor, by the shape of the beacon: the host is the app's
+            // own, so it is named, with the shape of the path.
+            (
+                ObjectKind::Sdk,
+                "sdk/riskcheck",
+                MatcherKind::CacheParam,
+                "fa",
+                3,
+                Some("s-cdn.example.com/images/<n>.gif"),
+            ),
+            // The domain behind the app's own host, by the two names the
+            // cache stored for that host.
+            (
+                ObjectKind::Host,
+                "example.net",
+                MatcherKind::CacheAlias,
+                "s-cdn.example.com",
+                3,
+                Some("b-0.riskcheck.example.net"),
+            ),
+            (
+                ObjectKind::Host,
+                "example.net",
+                MatcherKind::CacheCertificate,
+                "s-cdn.example.com",
+                3,
+                Some("b-0.riskcheck.example.net (Riskcheck, Inc.)"),
+            ),
+        ]
+    );
+    assert!(
+        found
+            .iter()
+            .filter(|edge| edge.object.kind == ObjectKind::Host)
+            .all(|edge| edge.rule == declared::CLOAKED_HOST)
+    );
+    assert!(gaps(&outcome.evidence, Collector::MacosHttpCache).is_empty());
+}
+
+/// No value of a query parameter, no page address or title, no cookie and
+/// nothing of a body may reach a record: what the screenshot's beacon
+/// carried about the person stays where it was.
+#[test]
+fn nothing_of_what_a_request_carried_reaches_a_record() {
+    let mut machine = Machine::new();
+    let certificate =
+        x509::build::certificate(Some("Riskcheck, Inc."), Some("b-0.riskcheck.example.net"));
+    machine.entry(&answered(
+        BEACON,
+        &[&certificate],
+        Some(&["b-0.riskcheck.example.net", "s-cdn.example.com"]),
+    ));
+    let evidence = machine.cache();
+    assert!(!edges(&evidence, Collector::MacosHttpCache).is_empty());
+    let stored = serde_json::to_string(&evidence).unwrap();
+    for secret in [
+        "901578",
+        "1920",
+        "1080",
+        "Berlin",
+        "MacIntel",
+        "deadbeef",
+        "document-title",
+        "private",
+        "never read",
+        "set-cookie",
+        "session=",
+        "page",
+    ] {
+        assert!(!stored.contains(secret), "{secret} reached a record: {stored}");
+    }
+    assert!(!stored.contains(machine.home.to_str().unwrap()));
+}
+
+#[test]
+fn the_cache_is_read_only_when_the_scan_is_asked_to() {
+    let mut machine = Machine::new();
+    machine.entry(&answered("1/0/https://x.riskcheck.example.net/v1/collect", &[], None));
+    let quiet = machine.scan_with(false, false);
+    assert!(edges(&quiet.evidence, Collector::MacosHttpCache).is_empty());
+    assert_eq!((quiet.stats.cached_apps, quiet.stats.cache_entries), (0, 0));
+    assert_eq!(edges(&machine.cache(), Collector::MacosHttpCache).len(), 1);
+}
+
+/// An app that shows web pages caches what its user looked at. A host that
+/// no rule names and that is not the app's own is counted and forgotten.
+#[test]
+fn hosts_that_are_neither_a_rule_s_nor_the_app_s_own_are_never_recorded() {
+    let mut machine = Machine::new();
+    let certificate =
+        x509::build::certificate(Some("Somebody Else Ltd"), Some("edge.elsewhere.example"));
+    machine.entry(&answered(
+        "1/0/https://intranet.private-employer.example/payroll/2026/report.pdf?employee=4711",
+        &[&certificate],
+        Some(&["edge.elsewhere.example", "intranet.private-employer.example"]),
+    ));
+    // The same beacon on a host that is not the app's: the vendor is found
+    // by the shape, and the host is not named.
+    machine.entry(&answered(
+        "1/0/https://s.some-shop.example/images/7.gif?fa=1&fb=2&fc=3&fd=4",
+        &[],
+        None,
+    ));
+    let outcome = machine.scan_with(true, false);
+    assert_eq!(outcome.stats.cache_entries, 2);
+    let found = edges(&outcome.evidence, Collector::MacosHttpCache);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].proof.matcher, MatcherKind::CacheParam);
+    assert_eq!(found[0].proof.example.as_deref(), Some("/images/<n>.gif"));
+    let stored = serde_json::to_string(&outcome.evidence).unwrap();
+    for private in ["private-employer", "payroll", "elsewhere", "Somebody", "some-shop", "4711"] {
+        assert!(!stored.contains(private), "{private}: {stored}");
+    }
+}
+
+#[test]
+fn too_few_names_of_a_beacon_are_no_beacon() {
+    let mut machine = Machine::new();
+    machine.entry(&answered(
+        "1/0/https://s-cdn.example.com/images/1.gif?fa=1&fb=2&fc=3&other=4",
+        &[],
+        None,
+    ));
+    assert!(edges(&machine.cache(), Collector::MacosHttpCache).is_empty());
+}
+
+#[test]
+fn a_delivery_network_is_named_as_one_and_the_host_is_not_called_cloaked() {
+    let mut machine = Machine::new();
+    let own = x509::build::certificate(Some("Example Corp"), Some("*.example.com"));
+    machine.entry(&answered(
+        "1/0/https://assets.example.com/app/main.js",
+        &[&own],
+        Some(&["assets.example.com", "d123.fastnet.example.org"]),
+    ));
+    // The app's own host under its own name and certificate: nothing to say.
+    machine.entry(&answered(
+        "1/0/https://api.example.com/v1/me",
+        &[&own],
+        Some(&["api.example.com"]),
+    ));
+    let evidence = machine.cache();
+    let found = edges(&evidence, Collector::MacosHttpCache);
+    assert_eq!(found.len(), 1);
+    let edge = found[0];
+    assert_eq!((edge.object.kind, edge.object.id.as_str()), (ObjectKind::Sdk, "sdk/fastnet"));
+    assert_eq!(edge.proof.matcher, MatcherKind::CacheDelivery);
+    assert_eq!(edge.proof.token, "fastnet.example.org");
+    assert_eq!(edge.proof.example.as_deref(), Some("d123.fastnet.example.org"));
+}
+
+#[test]
+fn a_host_answered_by_a_party_nobody_lists_is_still_reported() {
+    let mut machine = Machine::new();
+    let certificate = x509::build::certificate(None, Some("*.unlisted-vendor.example"));
+    machine.entry(&answered("1/0/https://t.example.com/collect", &[&certificate], None));
+    let evidence = machine.cache();
+    let found = edges(&evidence, Collector::MacosHttpCache);
+    assert_eq!(found.len(), 1);
+    let edge = found[0];
+    assert_eq!(
+        (edge.object.kind, edge.object.id.as_str()),
+        (ObjectKind::Host, "unlisted-vendor.example")
+    );
+    assert_eq!(edge.proof.matcher, MatcherKind::CacheCertificate);
+    assert_eq!(edge.proof.token, "t.example.com");
+    assert_eq!(edge.proof.example.as_deref(), Some("unlisted-vendor.example"));
+}
+
+#[test]
+fn partitions_are_read_and_what_cannot_be_read_is_said() {
+    let mut machine = Machine::new();
+    let partition = "Library/Application Support/Example/Partitions/work/Cache/Cache_Data";
+    machine.entry_in(partition, &answered("1/0/https://x.riskcheck.example.net/a", &[], None));
+    // A damaged entry, an entry cut short, and a file that is no entry.
+    write(
+        &machine.home.join(CACHE).join("00000000000000aa_0"),
+        b"not an entry at all, but long enough to hold a header",
+    );
+    let whole = answered("1/0/https://x.riskcheck.example.net/b", &[], None).file();
+    write(&machine.home.join(CACHE).join("00000000000000ab_0"), &whole[..whole.len() - 7]);
+    write(&machine.home.join(CACHE).join("index"), b"ignored");
+    write(&machine.home.join(CACHE).join("00000000000000ac_1"), b"a body stream, never opened");
+    // The older cache format of another partition.
+    write(
+        &machine.home.join("Library/Application Support/Example/Partitions/old/Cache/data_0"),
+        b"blockfile",
+    );
+
+    let outcome = machine.scan_with(true, false);
+    let found = edges(&outcome.evidence, Collector::MacosHttpCache);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].proof.location.as_str(), partition);
+    assert_eq!(outcome.stats.cache_entries, 1);
+    let mut told = gaps(&outcome.evidence, Collector::MacosHttpCache);
+    told.sort();
+    assert_eq!(
+        told,
+        [
+            (
+                CoverageStatus::Skipped,
+                CoverageReason::UnsupportedFormat,
+                Some("Library/Application Support/Example/Partitions/old/Cache".to_owned()),
+                1,
+            ),
+            (CoverageStatus::Unrecognized, CoverageReason::ParseError, Some(CACHE.to_owned()), 2),
+        ]
+    );
+}
+
+/// A cache folder that is a link is not the app's folder: it is not
+/// followed, so nothing in a home folder can point the scan elsewhere.
+#[cfg(unix)]
+#[test]
+fn a_linked_cache_folder_is_not_followed() {
+    let mut machine = Machine::new();
+    let elsewhere = "Library/Application Support/Other/Cache/Cache_Data";
+    machine.entry_in(elsewhere, &answered("1/0/https://x.riskcheck.example.net/a", &[], None));
+    let support = machine.home.join("Library/Application Support");
+    fs::create_dir_all(support.join("Example")).unwrap();
+    std::os::unix::fs::symlink(support.join("Other/Cache"), support.join("Example/Cache")).unwrap();
+    let outcome = machine.scan_with(true, false);
+    assert!(edges(&outcome.evidence, Collector::MacosHttpCache).is_empty());
+    assert_eq!(outcome.stats.cache_entries, 0);
+}
+
+fn job(label: &str, program: &str, extra: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>{label}</string>
+<key>ProgramArguments</key><array><string>{program}</string><string>--token=not-read</string></array>
+{extra}
+</dict></plist>"#
+    )
+}
+
+type Item = (String, String, Region, String, Option<String>, Option<ItemState>);
+
+/// `(permission, key, region, place, example, state)` of every edge of the
+/// installed-items collector, sorted.
+fn items(evidence: &EvidenceSet) -> Vec<Item> {
+    let mut told: Vec<_> = edges(evidence, Collector::MacosInstalledItems)
+        .iter()
+        .map(|edge| {
+            assert_eq!(edge.edge, EdgeType::Access);
+            assert_eq!(edge.grade, Grade::Requested);
+            assert_eq!(edge.proof.matcher, MatcherKind::InstalledItem);
+            assert_eq!(edge.rule, "access/installed-item");
+            (
+                edge.object.id.clone(),
+                edge.proof.token.clone(),
+                edge.proof.region,
+                edge.proof.location.as_str().to_owned(),
+                edge.proof.example.clone(),
+                edge.proof.state,
+            )
+        })
+        .collect();
+    told.sort();
+    told
+}
+
+#[test]
+fn job_files_that_name_the_app_are_found_and_others_are_passed_over() {
+    let machine = Machine::with_plist(
+        "<key>SMPrivilegedExecutables</key><dict><key>com.example.helper</key><string>anchor apple</string></dict>",
+    );
+    let inside = machine.app.join("Contents/Helpers/agent");
+    write(
+        &machine.home.join("Library/LaunchAgents/com.example.agent.plist"),
+        job("com.example.agent", inside.to_str().unwrap(), ""),
+    );
+    // Another company's agent: it names no scanned app.
+    write(
+        &machine.home.join("Library/LaunchAgents/com.other.updater.plist"),
+        job("com.other.updater", "/Library/Other/updater", ""),
+    );
+    // A job that says it belongs to the app, whose program is elsewhere.
+    write(
+        &machine.root.join("Library/LaunchAgents/com.example.shared.plist"),
+        job(
+            "com.example.shared",
+            "/usr/local/libexec/example-agent",
+            "<key>AssociatedBundleIdentifiers</key><string>com.example.app</string>",
+        ),
+    );
+    // The helper tool the app's own property list names, and its job.
+    write(
+        &machine.root.join("Library/LaunchDaemons/com.example.helper.plist"),
+        job("com.example.helper", "/Library/PrivilegedHelperTools/com.example.helper", ""),
+    );
+    write(&machine.root.join("Library/PrivilegedHelperTools/com.example.helper"), b"tool");
+    write(&machine.root.join("Library/PrivilegedHelperTools/com.other.helper"), b"tool");
+
+    let evidence = machine.items();
+    let told = items(&evidence);
+    let row = |permission: &str, key: &str, region, place: &str, example: Option<&str>| {
+        (
+            permission.to_owned(),
+            key.to_owned(),
+            region,
+            place.to_owned(),
+            example.map(str::to_owned),
+            None,
+        )
+    };
+    assert_eq!(
+        told,
+        [
+            row(
+                "launch-agent",
+                "LaunchAgents",
+                Region::HomeFolder,
+                "Library/LaunchAgents/com.example.agent.plist",
+                Some("Contents/Helpers/agent"),
+            ),
+            row(
+                "launch-agent",
+                "LaunchAgents",
+                Region::SystemFolder,
+                "Library/LaunchAgents/com.example.shared.plist",
+                Some("com.example.shared"),
+            ),
+            row(
+                "launch-daemon",
+                "LaunchDaemons",
+                Region::SystemFolder,
+                "Library/LaunchDaemons/com.example.helper.plist",
+                Some("com.example.helper"),
+            ),
+            row(
+                "privileged-helper",
+                "PrivilegedHelperTools",
+                Region::SystemFolder,
+                "Library/PrivilegedHelperTools/com.example.helper",
+                None,
+            ),
+        ]
+    );
+    let stored = serde_json::to_string(&evidence).unwrap();
+    assert!(!stored.contains("not-read") && !stored.contains("com.other"), "{stored}");
+    assert!(!stored.contains(machine.home.to_str().unwrap()));
+    assert!(!stored.contains(machine.root.to_str().unwrap()));
+    // The helper tool the property list names is a finding of the bundle
+    // itself, whatever is installed.
+    let shipped: Vec<_> = edges(&evidence, Collector::MacosBundle)
+        .iter()
+        .filter(|edge| edge.proof.matcher == MatcherKind::InstalledItem)
+        .map(|edge| {
+            (edge.object.id.as_str(), edge.proof.token.as_str(), edge.proof.example.as_deref())
+        })
+        .collect();
+    assert_eq!(
+        shipped,
+        [("privileged-helper", "SMPrivilegedExecutables", Some("com.example.helper"))]
+    );
+}
+
+#[test]
+fn a_native_messaging_manifest_says_which_extensions_and_whether_they_are_there() {
+    let machine = Machine::new();
+    let host = machine.app.join("Contents/Helpers/native-host");
+    let manifest = format!(
+        r#"{{"name": "com.example.bridge", "description": "x", "path": "{}", "type": "stdio",
+            "allowed_origins": ["chrome-extension://{ID_A}/", "chrome-extension://{ID_B}/"]}}"#,
+        host.display()
+    );
+    let support = machine.home.join("Library/Application Support");
+    // A browser that is used, with one of the two extensions installed.
+    let used = support.join("Google/Chrome");
+    write(&used.join("NativeMessagingHosts/com.example.bridge.json"), &manifest);
+    fs::create_dir_all(used.join("Default/Extensions").join(ID_A).join("1.0_0")).unwrap();
+    write(&used.join("Local State"), b"{}");
+    // A browser that is not there: the folder holds the manifest alone.
+    let unused = support.join("BraveSoftware/Brave-Browser");
+    write(&unused.join("NativeMessagingHosts/com.example.bridge.json"), &manifest);
+    // Somebody else's manifest, and one that is no manifest.
+    write(
+        &used.join("NativeMessagingHosts/com.other.host.json"),
+        r#"{"name": "com.other.host", "path": "/Applications/Other.app/Contents/MacOS/host", "allowed_origins": []}"#,
+    );
+    write(&used.join("NativeMessagingHosts/com.example.app.broken.json"), b"{ not json");
+    // For every user of the computer: what is there of the other side is
+    // not said.
+    write(
+        &machine.root.join("Library/Google/Chrome/NativeMessagingHosts/com.example.bridge.json"),
+        &manifest,
+    );
+
+    let evidence = machine.items();
+    let told = items(&evidence);
+    let row = |region, place: &str, id: &str, state| {
+        (
+            "browser-bridge".to_owned(),
+            "NativeMessagingHosts".to_owned(),
+            region,
+            place.to_owned(),
+            Some(id.to_owned()),
+            state,
+        )
+    };
+    let brave = "Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.example.bridge.json";
+    let chrome =
+        "Library/Application Support/Google/Chrome/NativeMessagingHosts/com.example.bridge.json";
+    let shared = "Library/Google/Chrome/NativeMessagingHosts/com.example.bridge.json";
+    assert_eq!(
+        told,
+        [
+            row(Region::HomeFolder, brave, ID_A, Some(ItemState::BrowserUnused)),
+            row(Region::HomeFolder, brave, ID_B, Some(ItemState::BrowserUnused)),
+            row(Region::HomeFolder, chrome, ID_A, Some(ItemState::ExtensionInstalled)),
+            row(Region::HomeFolder, chrome, ID_B, Some(ItemState::ExtensionAbsent)),
+            row(Region::SystemFolder, shared, ID_A, None),
+            row(Region::SystemFolder, shared, ID_B, None),
+        ]
+    );
+    // The file named after the app that could not be read is said; the
+    // other company's is not the app's business.
+    assert_eq!(
+        gaps(&evidence, Collector::MacosInstalledItems),
+        [(
+            CoverageStatus::Unrecognized,
+            CoverageReason::ParseError,
+            Some("Library/Application Support/Google/Chrome/NativeMessagingHosts/com.example.app.broken.json".to_owned()),
+            1,
+        )]
+    );
+}
+
+#[test]
+fn a_scan_of_given_paths_looks_outside_them_only_when_asked() {
+    let machine = Machine::new();
+    let inside = machine.app.join("Contents/Helpers/agent");
+    write(
+        &machine.home.join("Library/LaunchAgents/com.example.agent.plist"),
+        job("com.example.agent", inside.to_str().unwrap(), ""),
+    );
+    assert!(items(&machine.scan_with(false, false).evidence).is_empty());
+    assert_eq!(items(&machine.items()).len(), 1);
+    // The app is the same app either way: what is in a home folder is no
+    // part of its identity.
+    let digest = |evidence: &EvidenceSet| {
+        evidence
+            .iter()
+            .map(|(_, record)| match record {
+                Record::Edge(edge) => edge.subject.digest,
+                Record::Artifact(artifact) => artifact.subject.digest,
+                Record::Coverage(gap) => gap.subject.digest,
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(digest(&machine.items()), digest(&machine.scan_with(false, false).evidence));
+}
+
+/// The ids of the apps that `evidence` holds a cache finding about.
+fn cached_for(evidence: &EvidenceSet) -> Vec<&str> {
+    let mut ids: Vec<&str> = edges(evidence, Collector::MacosHttpCache)
+        .iter()
+        .map(|edge| edge.subject.id.as_str())
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+fn vendor_answer(machine: &mut Machine) {
+    machine.entry(&answered("1/0/https://api.riskcheck.example.net/v1/score", &[], None));
+}
+
+/// The case found on a real machine: a second app whose executable is
+/// called like the first app's data folder. The cache is the first app's,
+/// also when the second app is scanned on its own.
+#[test]
+fn an_app_whose_executable_is_called_like_another_app_s_folder_is_not_given_its_cache() {
+    let mut machine = Machine::new();
+    vendor_answer(&mut machine);
+    machine.install(
+        "Applications/Example Link Handler.app",
+        "com.example.link-handler",
+        "Example Link Handler",
+        "example",
+    );
+    let outcome = machine.scan_with(true, false);
+    assert_eq!(cached_for(&outcome.evidence), ["com.example.app"]);
+    assert_eq!((outcome.stats.cached_apps, outcome.stats.cache_entries), (1, 1));
+
+    let alone = machine.without_the_first().scan_with(true, false);
+    assert_eq!(cached_for(&alone.evidence), [""; 0]);
+    assert_eq!((alone.stats.cached_apps, alone.stats.cache_entries), (0, 0));
+}
+
+/// Whoever installs an app can rename its bundle folder. That name is not
+/// one the app declares, so it gives the app no data folder.
+#[test]
+fn the_name_of_a_bundle_folder_gives_an_app_no_data_folder() {
+    let mut machine = Machine::new();
+    vendor_answer(&mut machine);
+    machine.install("Applications/Tools/Example.app", "org.example.tool", "Tool", "Tool");
+    let outcome = machine.scan_with(true, false);
+    assert_eq!(cached_for(&outcome.evidence), ["com.example.app"]);
+    assert_eq!(gaps(&outcome.evidence, Collector::MacosHttpCache), []);
+
+    let alone = machine.without_the_first().scan_with(true, false);
+    assert_eq!(cached_for(&alone.evidence), [""; 0]);
+}
+
+/// Two apps with different ids that call themselves the same: the folder
+/// is read for neither, and both say so.
+#[test]
+fn a_folder_two_apps_share_by_name_is_read_for_neither_and_both_say_so() {
+    let mut machine = Machine::new();
+    vendor_answer(&mut machine);
+    machine.install("Applications/Twin.app", "org.example.twin", "Example", "Twin");
+    let outcome = machine.scan_with(true, false);
+    assert_eq!(cached_for(&outcome.evidence), [""; 0]);
+    assert_eq!((outcome.stats.cached_apps, outcome.stats.cache_entries), (0, 0));
+    let shared: Vec<_> = outcome
+        .evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Coverage(gap) if gap.collector == Collector::MacosHttpCache => Some((
+                gap.subject.id.as_str(),
+                gap.status,
+                gap.reason,
+                gap.location.as_ref().map(|place| place.as_str()),
+            )),
+            _ => None,
+        })
+        .collect();
+    let place = Some("Library/Application Support/Example");
+    assert_eq!(
+        shared,
+        [
+            ("com.example.app", CoverageStatus::Skipped, CoverageReason::SharedName, place),
+            ("org.example.twin", CoverageStatus::Skipped, CoverageReason::SharedName, place),
+        ]
+    );
+}
+
+/// Two installs of one app keep the same data: the folder is both's.
+#[test]
+fn two_installs_of_one_app_share_its_cache() {
+    let mut machine = Machine::new();
+    vendor_answer(&mut machine);
+    let copy =
+        machine.install("Applications/Old/Example.app", "com.example.app", "Example", "Example");
+    // The copy differs, so it is another artifact with the same id.
+    write(&copy.join("Contents/Resources/notes.txt"), b"an older build");
+    let outcome = machine.scan_with(true, false);
+    assert_eq!(cached_for(&outcome.evidence), ["com.example.app"]);
+    assert_eq!(gaps(&outcome.evidence, Collector::MacosHttpCache), []);
+    assert_eq!(outcome.stats.cached_apps, 2);
+}
+
+#[test]
+fn what_a_bundle_ships_to_be_started_is_found_in_the_bundle() {
+    let machine = Machine::new();
+    let library = machine.app.join("Contents/Library");
+    write(&library.join("LoginItems/ExampleHelper.app/Contents/MacOS/ExampleHelper"), b"x");
+    write(&library.join("LoginItems/ExampleHelper.app/Contents/Info.plist"), b"x");
+    write(&library.join("LoginItems/Launcher.app/Contents/MacOS/Launcher"), b"x");
+    write(&library.join("LaunchAgents/com.example.agent.plist"), b"x");
+    // What a copy from another kind of volume leaves beside a file, and a
+    // folder's own hidden file: neither is an item.
+    write(&library.join("LaunchAgents/._com.example.agent.plist"), b"x");
+    write(&library.join("LaunchServices/.DS_Store"), b"x");
+    write(&library.join("LaunchDaemons/com.example.daemon.plist"), b"x");
+    write(&library.join("LaunchDaemons/README.txt"), b"x");
+    write(&library.join("LaunchServices/com.example.helper"), b"x");
+    let evidence = machine.scan_with(false, false).evidence;
+    let mut shipped: Vec<_> = edges(&evidence, Collector::MacosBundle)
+        .iter()
+        .filter(|edge| edge.proof.matcher == MatcherKind::InstalledItem)
+        .map(|edge| {
+            assert_eq!(edge.proof.region, Region::DirEntries);
+            (
+                edge.object.id.as_str(),
+                edge.proof.token.as_str(),
+                edge.proof.location.as_str(),
+                edge.proof.count,
+                edge.proof.example.as_deref(),
+            )
+        })
+        .collect();
+    shipped.sort();
+    assert_eq!(
+        shipped,
+        [
+            (
+                "launch-agent",
+                "LaunchAgents",
+                "Contents/Library/LaunchAgents",
+                1,
+                Some("com.example.agent.plist")
+            ),
+            (
+                "launch-daemon",
+                "LaunchDaemons",
+                "Contents/Library/LaunchDaemons",
+                1,
+                Some("com.example.daemon.plist")
+            ),
+            (
+                "login-item",
+                "LoginItems",
+                "Contents/Library/LoginItems",
+                2,
+                Some("ExampleHelper.app")
+            ),
+            (
+                "privileged-helper",
+                "PrivilegedHelperTools",
+                "Contents/Library/LaunchServices",
+                1,
+                Some("com.example.helper")
+            ),
+        ]
+    );
+}

@@ -18,6 +18,7 @@ them.
 | **The machine itself** | A scanner runs as the user, over files of unknown origin. It must not become a way to run their code, damage files or leak them. |
 | **The truth of the report** | A person acts on it: removes apps, blocks hosts, files complaints. A report that is wrong, or that can be made wrong, does harm in both directions. |
 | **The rule pack** | It decides what is found. Whoever controls it controls the report. |
+| **What a person did with an app** | An app's HTTP cache holds the addresses it fetched, which for an app that shows pages is what its user looked at. A scan reads it only when asked (`--app-cache`), and a report must not become a copy of it. |
 
 ## Who could attack, and how
 
@@ -90,11 +91,47 @@ own report, cache and files, and nothing here tries to stop them.
 - **Inputs are fuzzed.** The zip, DEX, Android manifest, Android resource
   table (binary and protocol buffer) and extension manifest parsers, the
   readers a macOS app reaches first (Mach-O, code signature, property lists,
-  asar), and the Android collector as a whole run under libFuzzer with the
+  asar), the readers of what an app keeps and sets up outside its bundle (an
+  HTTP cache entry and its certificate, a launchd job file, a Native
+  Messaging manifest), and the Android collector as a whole run under libFuzzer with the
   address sanitizer in CI, and every parser runs under property tests with
   arbitrary and damaged input. The macOS collector as a whole has no fuzz
   target yet: it reads files from disk, and has no entry point for bytes in
   memory.
+
+### Reading outside an app stays narrow
+
+Two readers open files that are not part of any app: the one for what apps
+set up to be started without being opened, and, only with `--app-cache`,
+the one for an app's HTTP cache. Both are bounded like every other reader
+and fuzzed, and both are held to less than they could read:
+
+- **Of a cache entry, the ends and not the middle.** The address it was
+  fetched from and the stored description of the server are read; the body
+  is never opened, response headers and so cookies are stepped over, and no
+  value of a query parameter is read. A path is reduced to a shape before
+  anything keeps it. A test plants one marker in every such place of a
+  synthetic cache and requires that it reaches neither report nor the
+  terminal.
+- **Only what concerns the app.** A host is recorded only if a rule names it
+  or it is under the app's own domain. Every other host is counted and
+  forgotten, so a report does not list what a person looked at in an app.
+- **Only the app's own folders.** A cache is looked for under the names
+  the app declares: its id, and what its property list calls it. Not the
+  name of its executable or of its bundle folder, which would give an app
+  the data of another that is called the same. A folder that scanned apps
+  with different ids declare the name of is read for none of them. A
+  browser's own cache and profile data are not
+  opened; of a browser's folder, a scan reads the Native Messaging manifests
+  and whether a folder named after an extension exists.
+- **Of a job file or a manifest, the keys that name a program, an app or an
+  extension.** Arguments, environment variables and descriptions, where
+  secrets sit, are not read. A file that names no scanned app is not
+  recorded at all.
+- **No path of the machine.** A record names a place from the home folder
+  on, or from the root of the disk on, never the home folder itself.
+- **Not part of an app's identity, and not kept.** These records never enter
+  the results cache and do not change an app's digest.
 
 ### What an app writes cannot reach the reader as code
 
@@ -199,11 +236,26 @@ guardrails check that it bites.
   gets the same evidence.
 - **What a device cannot show.** What is sent, what servers share with each
   other, and data proxied through an app's own domain are out of reach of any
-  scan of files; the report states these limits on every page.
-- **An SDK without a rule, or one hidden well.** Heavily obfuscated code, an
-  encrypted binary or JavaScript compiled to bytecode can keep an SDK from
-  being recognised; what was set aside is listed under coverage. A clean
-  report does not show an app is clean.
+  scan of files; the report states these limits on every page. The one trace
+  a scan can read, with `--app-cache`, is a third party's own server
+  answering under the app's domain; a proxy on the publisher's server leaves
+  none.
+- **An SDK without a rule, or one hidden well.** Heavily obfuscated code or
+  an encrypted binary can keep an SDK from being recognised, and so can
+  JavaScript compiled to bytecode where it stores a name in another form
+  than plain bytes; what was set aside or not understood is listed under
+  coverage. A clean report does not show an app is clean.
+- **Who wrote a file outside an app.** A job file or a Native Messaging
+  manifest is reported for the app whose program it starts. Any program that
+  runs as the user can write such a file, so the report says that the item
+  is in place for the app and never that the app wrote it.
+- **An app that writes its own cache.** The cache is the app's own file. An
+  app could leave it empty, clear it, or write entries that name a host it
+  never reached. A `contacts` finding says what the cache holds.
+- **A report of a scan with `--app-cache`.** It names hosts the app reached
+  under its own domain and the services a rule names. That is more about a
+  person's use of an app than a report without it holds; it is one more
+  reason to share a finding and not a report.
 - **A compromised toolchain or maintainer key.** Reproducible builds let
   others check a binary against the source; they do not check the source.
   If the pack signing key is lost or leaked, a new key is made and the

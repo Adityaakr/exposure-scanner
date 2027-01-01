@@ -1,0 +1,13 @@
+id = "sdk/cdn-azure"
+name = "Microsoft Azure"
+entity = "microsoft"
+category = "content_delivery"
+sources = [
+    "https://learn.microsoft.com/en-us/azure/cdn/cdn-map-content-to-custom-domain",
+    "https://learn.microsoft.com/en-us/azure/dns/dns-custom-domain",
+    "https://learn.microsoft.com/en-us/azure/frontdoor/front-door-custom-domain",
+    "https://learn.microsoft.com/en-us/azure/traffic-manager/traffic-manager-point-internet-domain",
+]
+
+[match]
+cache_delivery = ["azureedge.net", "azurefd.net", "azurewebsites.net", "trafficmanager.net"]

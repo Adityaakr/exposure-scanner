@@ -397,3 +397,250 @@ name = "UXCam Inc."
 website = "https://uxcam.com/"
 domains = ["uxcam.com"]
 sources = ["https://uxcam.com/privacy-policy"]
+
+
+# Fraud, bot-detection and device-fingerprinting services.
+
+# hexagon-analytics.com is the tracker host the company's own script names.
+# hexagon-cdn.com is in none of its pages: certificate transparency logs
+# show the certificates for both domains issued to Sift Science, Inc.
+[[entity]]
+id = "sift"
+name = "Sift Science, Inc."
+website = "https://sift.com/"
+domains = ["hexagon-analytics.com", "hexagon-cdn.com", "sift.com", "siftscience.com"]
+sources = [
+    "https://sift.com/legal-and-compliance/service-privacy-notice/",
+    "https://cdn.sift.com/s.js",
+    "https://crt.sh/?id=28866981591",
+    "https://crt.sh/?id=29041353933",
+]
+
+# Delivery networks, and more fraud and bot-detection services.
+
+[[entity]]
+id = "fingerprintjs"
+name = "FingerprintJS, Inc."
+website = "https://fingerprint.com/"
+domains = ["fpjs.io", "fpjscdn.net", "fpnpmcdn.net", "fptls.com"]
+sources = [
+    "https://docs.fingerprint.com/docs/terms-of-service.md",
+    "https://docs.fingerprint.com/docs/js-agent-csp.md",
+]
+
+# The company describes itself as part of RELX. RELX is not listed as a
+# parent here: nothing in the pack rests on it.
+[[entity]]
+id = "lexisnexis-risk"
+name = "LexisNexis Risk Solutions Inc."
+website = "https://risk.lexisnexis.com/"
+domains = ["online-metrix.net"]
+sources = [
+    "https://lexisnexisrisk.com/en-us/business-services/products/threatmetrix",
+    "https://lexisnexisrisk.com/en-us/about-us",
+]
+
+[[entity]]
+id = "human-security"
+name = "HUMAN Security, Inc."
+website = "https://www.humansecurity.com/"
+domains = ["perimeterx.net", "px-cdn.net", "px-cloud.net"]
+sources = [
+    "https://docs.humansecurity.com/applications/javascript-tag.md",
+    "https://docs.humansecurity.com/applications/generic-cdn-first-party-config.md",
+]
+
+[[entity]]
+id = "arkose-labs"
+name = "Arkose Labs, Inc."
+website = "https://www.arkoselabs.com/"
+domains = ["arkoselabs.com"]
+sources = [
+    "https://www.arkoselabs.com/privacy-policy",
+    "https://developer.arkoselabs.com/docs/domain-policy.md",
+]
+
+[[entity]]
+id = "datadome"
+name = "DataDome"
+website = "https://datadome.co/"
+domains = ["captcha-delivery.com", "datadome.co"]
+sources = ["https://datadome.co/terms-of-use/", "https://docs.datadome.co/docs/javascript-tag.md"]
+
+[[entity]]
+id = "forter"
+name = "Forter"
+website = "https://www.forter.com/"
+domains = ["forter.com"]
+sources = [
+    "https://www.forter.com/services-privacy-policy/",
+    "https://docs.forter.com/front-end-integration.md",
+]
+
+[[entity]]
+id = "riskified"
+name = "Riskified"
+website = "https://www.riskified.com/"
+domains = ["riskified.com"]
+sources = [
+    "https://developers.riskified.com/docs/beacon-for-web.md",
+    "https://developers.riskified.com/reference/custom-domain-for-beacon-js.md",
+]
+
+[[entity]]
+id = "sardine"
+name = "SardineAI Corp."
+website = "https://www.sardine.ai/"
+domains = ["sardine.ai"]
+sources = ["https://www.sardine.ai/privacy-policy", "https://api.sardine.ai/assets/loader.min.js"]
+
+[[entity]]
+id = "amazon"
+name = "Amazon Web Services, Inc."
+website = "https://aws.amazon.com/"
+sources = [
+    "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/CreatingCNAME.html",
+    "https://docs.aws.amazon.com/elasticloadbalancing/latest/classic/using-domain-names-with-elb.html",
+]
+
+[[entity]]
+id = "fastly"
+name = "Fastly, Inc."
+website = "https://www.fastly.com/"
+sources = [
+    "https://www.fastly.com/documentation/guides/getting-started/domains/working-with-domains/working-with-cname-records-and-your-dns-provider/",
+    "https://www.fastly.com/documentation/guides/concepts/routing-traffic-to-fastly/",
+]
+
+[[entity]]
+id = "cloudflare"
+name = "Cloudflare, Inc."
+website = "https://www.cloudflare.com/"
+sources = [
+    "https://developers.cloudflare.com/dns/zone-setups/partial-setup/setup/",
+    "https://developers.cloudflare.com/pages/configuration/custom-domains/",
+]
+
+[[entity]]
+id = "akamai"
+name = "Akamai Technologies, Inc."
+website = "https://www.akamai.com/"
+sources = [
+    "https://techdocs.akamai.com/property-mgr/docs/key-concepts-terms",
+    "https://techdocs.akamai.com/property-mgr/reference/modify-property-hostnames",
+]
+
+[[entity]]
+id = "vercel"
+name = "Vercel Inc."
+website = "https://vercel.com/"
+sources = [
+    "https://vercel.com/docs/domains/working-with-domains/add-a-domain",
+    "https://vercel.com/docs/deployments/generated-urls",
+]
+
+[[entity]]
+id = "netlify"
+name = "Netlify, Inc."
+website = "https://www.netlify.com/"
+sources = ["https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/"]
+
+[[entity]]
+id = "heroku"
+name = "Heroku (Salesforce, Inc.)"
+website = "https://www.heroku.com/"
+sources = ["https://devcenter.heroku.com/articles/custom-domains"]
+
+[[entity]]
+id = "railway"
+name = "Railway Corp."
+website = "https://railway.com/"
+sources = [
+    "https://docs.railway.com/networking/domains/working-with-domains",
+    "https://docs.railway.com/networking/public-networking",
+]
+
+[[entity]]
+id = "fly"
+name = "Fly.io, Inc."
+website = "https://fly.io/"
+sources = ["https://docs.fly.io/networking/custom-domain"]
+
+[[entity]]
+id = "render"
+name = "Render Inc."
+website = "https://render.com/"
+sources = ["https://render.com/docs/configure-other-dns"]
+
+[[entity]]
+id = "bunny"
+name = "bunny.net"
+website = "https://bunny.net/"
+sources = ["https://bunny.net/docs/cdn/custom-hostname"]
+
+[[entity]]
+id = "keycdn"
+name = "KeyCDN (proinity LLC)"
+website = "https://www.keycdn.com/"
+sources = ["https://www.keycdn.com/support/create-a-zone-alias"]
+
+[[entity]]
+id = "gcore"
+name = "Gcore"
+website = "https://gcore.com/"
+sources = [
+    "https://docs.gcore.com/cdn/cdn-resource-options/general/create-and-set-a-custom-domain-for-the-content-delivery-via-cdn",
+]
+
+[[entity]]
+id = "digitalocean"
+name = "DigitalOcean, LLC"
+website = "https://www.digitalocean.com/"
+sources = ["https://docs.digitalocean.com/products/spaces/how-to/enable-cdn/"]
+
+[[entity]]
+id = "imperva"
+name = "Imperva"
+website = "https://www.imperva.com/"
+sources = [
+    "https://www.imperva.com/blog/how-to-do-effortless-certificate-management-with-automated-cname-validation/",
+]
+
+[[entity]]
+id = "seon"
+name = "SEON Technologies Kft."
+website = "https://seon.io/"
+domains = [
+    "deviceinf.com",
+    "dfsdk.com",
+    "getdeviceinf.com",
+    "seondf.com",
+    "seondnsresolve.com",
+    "seonintelligence.com",
+]
+sources = [
+    "https://seon.io/resources/legal-and-security/legal/",
+    "https://docs.seon.io/api-reference/fraud-api/javascript-agent.md",
+]
+
+[[entity]]
+id = "incognia"
+name = "Incognia Inc."
+website = "https://www.incognia.com/"
+sources = [
+    "https://www.incognia.com/policies/incognia-policy",
+    "https://registry.npmjs.org/@incognia/web-sdk/-/web-sdk-1.32.0.tgz",
+]
+
+[[entity]]
+id = "castle"
+name = "Castle Intelligence, Inc."
+website = "https://castle.io/"
+sources = ["https://castle.io/terms", "https://castle.io/docs/sdk-mobile"]
+
+[[entity]]
+id = "intuition-machines"
+name = "Intuition Machines, Inc."
+website = "https://www.hcaptcha.com/"
+domains = ["hcaptcha.com"]
+sources = ["https://www.hcaptcha.com/terms", "https://docs.hcaptcha.com/"]

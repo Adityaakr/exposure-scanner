@@ -6,8 +6,9 @@
 //! the real SDK leaves them in a build: a framework folder, Objective-C
 //! class names and strings in a Mach-O file, a privacy manifest, classes,
 //! strings, components and files in an Android package, packages and
-//! script literals in an Electron archive. Each plant is a separate app,
-//! so one plant cannot help another to be found.
+//! script literals in an Electron archive, and answers in the HTTP cache an
+//! app keeps in a home folder. Each plant is a separate app, so one plant
+//! cannot help another to be found.
 //!
 //! All the plants are scanned as one scan, through the real collectors, and
 //! derived with the real pack. A plant is found when its app has a claim
@@ -23,6 +24,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use xs_formats::http_cache::build::Entry;
 use xs_formats::macho_build::{Binary, Section};
 use xs_formats::testkit::{self, Attr, AxmlBuilder, DexBuilder, ZipBuilder};
 use xs_match::Matchers;
@@ -161,9 +163,24 @@ fn apk(
     zip.finish()
 }
 
+/// The host an app id spells when it is read backwards: a host of the
+/// app's own.
+fn own_host(id: &str) -> String {
+    let mut labels: Vec<&str> = id.split('.').collect();
+    labels.reverse();
+    labels.join(".").to_ascii_lowercase()
+}
+
 /// Writes the plant of `rule`'s tokens of `kind` as the app `id` under
-/// `dir`, or says why that kind cannot be planted.
-fn plant(dir: &Path, id: &str, rule: &Rule, kind: MatcherKind) -> Result<PathBuf, String> {
+/// `dir`, or says why that kind cannot be planted. What an app keeps
+/// outside its bundle goes below `home`.
+fn plant(
+    dir: &Path,
+    home: &Path,
+    id: &str,
+    rule: &Rule,
+    kind: MatcherKind,
+) -> Result<PathBuf, String> {
     let tokens = rule.matchers.get(&kind).map(Vec::as_slice).unwrap_or_default();
     let texts = || tokens.iter().map(in_text).collect::<Vec<_>>();
     let mut cstrings = Vec::new();
@@ -269,6 +286,53 @@ fn plant(dir: &Path, id: &str, rule: &Rule, kind: MatcherKind) -> Result<PathBuf
             write(&path, bytes);
             Ok(path)
         }
+        MatcherKind::CacheHost | MatcherKind::CacheParam | MatcherKind::CacheDelivery => {
+            let root = dir.join(format!("{id}.app"));
+            bundle(&root, id, &Binary::new().build());
+            // The app's data folder, named after its id: every plant is
+            // called Canary, and a cache is one app's.
+            let cache = home.join("Library/Application Support").join(id).join("Cache/Cache_Data");
+            let own = own_host(id);
+            // Each answer: the address asked for, and the names it was
+            // answered under.
+            let answers: Vec<(String, Vec<String>)> = match kind {
+                MatcherKind::CacheHost => tokens
+                    .iter()
+                    .map(|token| (format!("1/0/https://{}/v1/canary", token.lit), Vec::new()))
+                    .collect(),
+                // One request that carries every name of the beacon.
+                MatcherKind::CacheParam => {
+                    let query: Vec<String> =
+                        tokens.iter().map(|token| format!("{}=1", token.lit)).collect();
+                    vec![(
+                        format!("1/0/https://canary.invalid/images/1.gif?{}", query.join("&")),
+                        Vec::new(),
+                    )]
+                }
+                // A host of the app's own, served through the network.
+                _ => tokens
+                    .iter()
+                    .map(|token| {
+                        (
+                            format!("1/0/https://{own}/canary.js"),
+                            vec![own.clone(), format!("d1.{}", token.lit)],
+                        )
+                    })
+                    .collect(),
+            };
+            for (index, (key, aliases)) in answers.iter().enumerate() {
+                let aliases: Vec<&str> = aliases.iter().map(String::as_str).collect();
+                let entry = Entry {
+                    key,
+                    body: b"canary",
+                    certificates: &[],
+                    aliases: (!aliases.is_empty()).then_some(&aliases),
+                    vary: false,
+                };
+                write(&cache.join(format!("{index:016x}_0")), entry.file());
+            }
+            Ok(root)
+        }
         other => Err(format!("no plant is written for {other:?}")),
     }
 }
@@ -278,6 +342,9 @@ fn the_scan_finds_at_least_95_percent_of_planted_sdks() {
     let pack = pack();
     let matchers = Matchers::build(&pack).unwrap();
     let dir = tempfile::tempdir().unwrap();
+    let (apps, home, disk) =
+        (dir.path().join("apps"), dir.path().join("home"), dir.path().join("disk"));
+    fs::create_dir_all(&disk).unwrap();
 
     let mut plants: Vec<(String, String, MatcherKind)> = Vec::new();
     let mut paths = Vec::new();
@@ -285,7 +352,7 @@ fn the_scan_finds_at_least_95_percent_of_planted_sdks() {
     for rule in pack.rules() {
         for &kind in rule.matchers.keys() {
             let id = format!("org.canary.p{}", plants.len() + unplanted.len());
-            match plant(dir.path(), &id, rule, kind) {
+            match plant(&apps, &home, &id, rule, kind) {
                 Ok(path) => {
                     paths.push(path);
                     plants.push((id, rule.id.clone(), kind));
@@ -297,9 +364,18 @@ fn the_scan_finds_at_least_95_percent_of_planted_sdks() {
     assert!(unplanted.is_empty(), "every kind a rule uses is planted: {unplanted:#?}");
     assert!(plants.len() >= pack.rule_count(), "at least one plant per rule");
 
-    let outcome =
-        xs_collect::scan(&paths, &matchers, xs_collect::ScanOptions { threads: 0, cache: None })
-            .unwrap();
+    let outcome = xs_collect::scan(
+        &paths,
+        &matchers,
+        xs_collect::ScanOptions {
+            threads: 0,
+            cache: None,
+            app_cache: true,
+            device: Some(xs_collect::Device { home: Some(&home), root: &disk }),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let claims = xs_derive::derive(&outcome.evidence, &pack).unwrap();
     let found: BTreeSet<(&str, &str)> =
         claims.iter().map(|claim| (claim.subject.id.as_str(), claim.object.id.as_str())).collect();

@@ -1,0 +1,14 @@
+id = "sdk/sardine"
+name = "Sardine"
+entity = "sardine"
+category = "fraud_detection"
+sources = ["https://api.sardine.ai/assets/loader.min.js"]
+
+# Fraud scoring and device intelligence. Its documentation is not public;
+# the public artifact is the loader script these hosts serve.
+[match]
+content_literal = [
+    { lit = "api.sandbox.sardine.ai", at = "host" },
+    { lit = "api.sardine.ai", at = "host" },
+]
+cache_host = ["api.sandbox.sardine.ai", "api.sardine.ai"]

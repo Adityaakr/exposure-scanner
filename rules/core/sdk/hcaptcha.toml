@@ -1,0 +1,33 @@
+id = "sdk/hcaptcha"
+name = "hCaptcha"
+entity = "intuition-machines"
+category = "fraud_detection"
+sources = [
+    "https://docs.hcaptcha.com/",
+    "https://docs.hcaptcha.com/ent_overview",
+    "https://raw.githubusercontent.com/hCaptcha/HCaptcha-ios-sdk/master/README.md",
+    "https://raw.githubusercontent.com/hCaptcha/hcaptcha-android-sdk/main/README.md",
+    "https://raw.githubusercontent.com/hCaptcha/react-native-hcaptcha/master/README.md",
+    "https://registry.npmjs.org/@hcaptcha/react-hcaptcha",
+]
+
+# A challenge that tells people from bots. Its paid plan documents a
+# first-party proxy: "hcaptcha.your.com", under the customer's own domain.
+[match]
+android_class_prefix = ["com.hcaptcha.sdk."]
+npm_package = [
+    "@hcaptcha/loader",
+    "@hcaptcha/react-hcaptcha",
+    "@hcaptcha/react-native-hcaptcha",
+    "@hcaptcha/vanilla-hcaptcha",
+    "@hcaptcha/vue-hcaptcha",
+]
+content_literal = [
+    { lit = "api.hcaptcha.com", at = "host" },
+    { lit = "js.hcaptcha.com", at = "host" },
+    { lit = "newassets.hcaptcha.com", at = "host" },
+]
+dex_string = [{ lit = "js.hcaptcha.com", at = "host" }]
+apple_framework = ["HCaptcha.framework"]
+macho_token = [{ lit = "js.hcaptcha.com", at = "host" }]
+cache_host = ["hcaptcha.com"]

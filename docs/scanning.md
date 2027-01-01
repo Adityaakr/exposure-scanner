@@ -10,6 +10,8 @@ findings are graded and counted, see [Reading the report](report.md).
 - [Android packages](#android-packages)
 - [Browser extensions](#browser-extensions)
 - [What an app may access](#what-an-app-may-access)
+- [What an app set up outside its bundle](#what-an-app-set-up-outside-its-bundle)
+- [An app's own HTTP cache](#an-apps-own-http-cache)
 - [What could not be read](#what-could-not-be-read)
 - [The results cache](#the-results-cache)
 - [The built-in rule pack](#the-built-in-rule-pack)
@@ -27,11 +29,17 @@ ways, such as directly and through a symbolic link, is scanned once.
 Without a `PATH`, on macOS, the installed apps are scanned: those in
 `/Applications` and in your own `~/Applications`. So are the extensions in
 your own profiles of the browsers listed under
-[Browser extensions](#browser-extensions). On another system there is no
+[Browser extensions](#browser-extensions), and
+[what the apps found set up outside their bundles](#what-an-app-set-up-outside-its-bundle).
+On another system there is no
 folder this build knows to look in, and a scan without a `PATH` says so.
 
 A `PATH` replaces the installed-app folders, it is not added to them: when
-any `PATH` is given, only what the `PATH`s name is scanned.
+any `PATH` is given, only what the `PATH`s name is scanned. Two options add
+to what is read about the apps that were found, and each is said on standard
+error and in the report when it was used: `--installed-items`, for a scan
+with a `PATH`, and `--app-cache`
+([An app's own HTTP cache](#an-apps-own-http-cache)).
 
 Apple's own apps on the sealed system volume, in `/System/Applications`, are
 a documented omission: name that folder to scan it. Every scan without a
@@ -63,13 +71,14 @@ one app does can cost the scan the others (see
 | Folder names under `Contents/Frameworks` | `apple_framework` | An SDK shipped as a framework |
 | Load commands of every Mach-O file | `macho_dylib` | A linked library, wherever it is installed |
 | The `__objc_classname` section | `macho_objc_class` | An SDK linked statically into a binary: the Objective-C runtime needs these names, so stripping does not remove them |
-| Bytes outside the sections of instructions | `macho_token` | Literals of a statically linked SDK. Not searched in a browser engine or another runtime |
+| Bytes outside the sections of instructions | `macho_token` | Literals of a statically linked SDK, and the names of the system functions a binary imports, which is how [code that can inspect the device](#the-built-in-rule-pack) is found. Not searched in a browser engine or another runtime |
 | Embedded-script sections such as `__BUN,__bun` | `content_literal` | SDK literals in the script of an app compiled into its runtime |
 | `NSPrivacyTrackingDomains` of every `PrivacyInfo.xcprivacy` | `privacy_manifest` | Tracking domains the app or a library declares, each shown as a host |
 | `SUFeedURL` of `Contents/Info.plist` | `update_feed` | The host the app fetches its updates from |
 | Code signature of the main executable | (a fact, not a witness) | The Apple Team ID the signature names, and whether the app asks for the App Sandbox. Both are read, not verified |
 | `*UsageDescription` keys of `Contents/Info.plist` | `usage_description` | A permission the app asks for, with the purpose it states ([access](#what-an-app-may-access)) |
 | Entitlements in the code signature of the main executable | `entitlement` | A permission the app asks for ([access](#what-an-app-may-access)) |
+| `Contents/Library/LoginItems`, `LaunchAgents`, `LaunchDaemons` and `LaunchServices`, and `SMPrivilegedExecutables` of `Contents/Info.plist` | `installed_item` | What the app ships to be started without being opened ([outside the bundle](#what-an-app-set-up-outside-its-bundle)) |
 
 A declared address is cut down to its host; no URL is stored. A host is shown
 as itself, under the company the rule pack lists its domain for, or as
@@ -83,10 +92,20 @@ Its scripts are read as well: an SDK is found when it is installed as an npm
 package listed in an asar archive or in the `Contents/Resources/app` folder,
 or when it is bundled into the app's own code.
 
-Only script files (`.js`, `.cjs`, `.mjs`) are searched, and what sits under a
-`node_modules` folder is labelled a dependency. Pages, source maps and data
-files are not searched: a link in a page names a company without the app
-talking to it, and libraries ship demo pages and documentation.
+Only script files (`.js`, `.cjs`, `.mjs`) and compiled scripts (`.jsc`) are
+searched, and what sits under a `node_modules` folder is labelled a
+dependency. Pages, source maps and data files are not searched: a link in a
+page names a company without the app talking to it, and libraries ship demo
+pages and documentation.
+
+A `.jsc` file is a V8 code cache: JavaScript that was compiled ahead, shipped
+in place of its source or beside it. V8 stores the text of a script that is
+plain ASCII or Latin-1 as the same bytes, so a host or a name in it is found
+by the same search as in a script. The compiled code is not decoded. So each
+such file also leaves a coverage note, `unrecognized`, `compiled_script`:
+it was read, and what it does was not understood. Text V8 stores two bytes
+to a character, which it does for a string with a character outside
+Latin-1, is not found.
 
 The file table of an asar archive is not trusted: an entry that overlaps
 another or reaches past the end of the archive is counted as a gap and not
@@ -304,6 +323,128 @@ store, outside the app's files, which macOS 27 closes to other apps
 (design report, C10). A scan of files says what an app may ask for, not what
 it was given.
 
+## What an app set up outside its bundle
+
+An app can arrange to be started without being opened, and can give browser
+extensions a way to start one of its programs. The files that do this are
+not in its bundle. A scan without a `PATH` reads them for the apps it found;
+a scan with a `PATH` reads them only with `--installed-items`.
+
+| Where | Finds | Permission |
+|---|---|---|
+| `~/Library/LaunchAgents`, `/Library/LaunchAgents` | A launchd job that starts a program at login | Background program at login |
+| `/Library/LaunchDaemons` | A launchd job that starts a program at boot, as the system | Background program for the whole computer |
+| `/Library/PrivilegedHelperTools` | A helper tool installed to run as the system | Helper tool with administrator rights |
+| `NativeMessagingHosts` in a browser's folder under `~/Library/Application Support` and `/Library/Application Support`, and in `/Library/Google/Chrome` and `/Library/Microsoft/Edge` | A Native Messaging manifest: the extensions it lists may start the program it names and exchange messages with it | Link to browser extensions |
+| In the bundle: `Contents/Library/LoginItems`, `LaunchAgents`, `LaunchDaemons`, `LaunchServices`; `SMPrivilegedExecutables` in `Info.plist` | What the app ships to be registered with the system the same way. Read with the bundle, in every scan | Opens at login, and the three above |
+
+None of these files says which app put it there, and the scanner does not
+guess. A file is reported for an app only when it names that app: the
+program it starts is inside the app's bundle, a job lists the app's id under
+`AssociatedBundleIdentifiers`, or the app's own `Info.plist` names the helper
+tool. A file that names no scanned app is passed over and never recorded.
+
+Of a job file only `Label`, `Program`, `ProgramArguments` (its first entry,
+the program), `BundleProgram` and `AssociatedBundleIdentifiers` are read; of
+a manifest, `name`, `path`, `allowed_origins` and `allowed_extensions`. No
+other argument, environment variable or description is read.
+
+Each finding is an access claim graded `requested`: the file asks the system
+to start something, and whether it ever did is not in the file. A record's
+`where` is the file's place from the home folder on (`region`:
+`home_folder`) or from the root of the disk on (`system_folder`), never the
+path of the home folder.
+
+For a Native Messaging manifest there is one record per extension id it
+lists, and each says in `state` what was found of the other side:
+
+| `state` | Means |
+|---|---|
+| `browser_unused` | The browser whose folder holds the manifest has no data on this account. An app can write the file into the folder of a browser that is not installed |
+| `extension_absent` | The browser is used, and no profile of it holds that extension |
+| `extension_installed` | A profile of the browser holds that extension |
+
+To tell, the scan looks whether the browser's folder holds a profile, and
+whether a folder named after the extension exists in a profile's
+`Extensions` folder. Nothing else of a profile is opened.
+
+Not seen: a login item an app registers at run time with no file of its own
+(macOS keeps those in a store of the system's), and what System Settings
+shows under **Login Items & Extensions** as allowed or not.
+
+## An app's own HTTP cache
+
+Off unless `--app-cache` is given. An Electron or other Chromium-based app
+keeps the answers it fetched in a cache in your home folder. Each entry
+holds the address it was fetched from, the DNS aliases the app's network
+stack followed to the server, and the certificate the server presented. It
+is the app's own record of a connection it made on this device, which is
+what the grade `contacts` means and what no file of a bundle can show.
+
+| Where | |
+|---|---|
+| `~/Library/Application Support/<name>/Cache/Cache_Data` | The cache of the app's default session |
+| `~/Library/Application Support/<name>/Partitions/<partition>/Cache/Cache_Data` | One per partition the app uses |
+| `~/Library/Containers/<app id>/Data/Library/Application Support/<name>/...` | The same, for a sandboxed app |
+
+`<name>` is a name the app declares: its app id, or the name or display
+name in its `Info.plist`, letter case apart. That is how macOS apps name
+their data folders, and Electron names its own after the app's name.
+Nothing in a data folder says which app wrote it, so the match is kept
+narrow:
+
+- The name of an app's executable and the name of its bundle folder are not
+  used. An app whose executable is called like another app would otherwise
+  be given that app's cache.
+- When scanned apps with different ids declare the name of one folder, it
+  is read for none of them, and each gets a coverage note, `skipped`,
+  `shared_name`.
+- Two installs of one app, with the same id, keep the same data, and the
+  folder is both's.
+
+The cache a browser keeps per profile is elsewhere and is not looked at.
+
+| Read of an entry | Witness | Finds |
+|---|---|---|
+| The host of the address | `cache_host` | A service a rule names: the app fetched from it |
+| The names of the query parameters of one request | `cache_param` | A beacon whose shape a vendor's script fixes, such as Sift's: the request is recognised by its parameter names, even on a host under the app's own domain |
+| The DNS aliases, for a host under the app's own domain | `cache_alias` or `cache_delivery` | Another domain answers for the app's host. A delivery network or hosting platform a rule names is reported as that; anything else as a third party behind a first-party name |
+| The name and organization the first certificate was issued to, for a host under the app's own domain | `cache_certificate` | The same, when the certificate is another party's |
+
+What is never read: the body of an answer, its headers and so its cookies,
+the value of any parameter, and the other names a certificate lists (they
+are a vendor's other customers). A path is kept as a shape, with numbers and
+identifiers taken out: `s-cdn.example.com/images/<n>.gif`. A host is
+recorded only if a rule names it or it is under the app's own domain; every
+other host in the cache is counted and forgotten, because an app that shows
+web pages caches what its user looked at.
+
+The app's own domain is the one its app id spells backwards:
+`com.example.notes` owns `example.com`. An app whose id spells no domain has
+no host of its own here.
+
+**A third party behind a first-party name** is a claim about a host, in the
+category `cloaked_host`. Its object is the domain that answers; each
+evidence record names the app's host in `token` and the other name in
+`example`, such as `b-0.hexagon-cdn.com (Sift Science, Inc.)`. The company
+is the one the rule pack lists that domain under. When it lists none, the
+claim has the note `party-not-listed`, and the report says that another
+party answers for the host and that the scanner does not know which.
+
+These records are not kept in [the results cache](#the-results-cache) and
+are not part of an app's identity: the same build of an app is the same app
+whatever is in the home folder of whoever scans it.
+
+```console
+$ exposure scan /Applications/Notes.app --app-cache --json report.json
+...
+exposure: also read: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container: of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
+exposure: app caches: read 5 entries of 1 app
+```
+
+The JSON report lists what was read besides the apps in `also_read`, and the
+HTML report says it at the top of its coverage section.
+
 ## What could not be read
 
 What could not be read is in the report as a coverage note, never passed off
@@ -321,7 +462,10 @@ as "nothing found":
 | An encrypted Mach-O binary | `skipped`, `encrypted_binary`; the ciphertext is not searched |
 | A zip64 archive or a DEX container file | `skipped`, `unsupported_format` |
 | The main executable `Info.plist` names, when there is no file at that place or only a link | `skipped`, `missing`, at that place |
-| JavaScript compiled to V8 bytecode (`.jsc`), whose text is not stored as plain bytes | `skipped`, `compiled_script`, with how many files |
+| JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
+| A cache entry that is damaged; a cache folder that cannot be listed; a cache in Chromium's older block-file layout, which this build has no reader for | `unrecognized`, `parse_error`; `skipped`, `unreadable` or `no_privilege`; `skipped`, `unsupported_format`; each under the app, by collector `macos.http_cache` |
+| A data folder that scanned apps with different ids declare the name of | `skipped`, `shared_name`, under each of those apps: what it holds could not be said to be one app's |
+| A job file or a Native Messaging manifest that names a scanned app and cannot be parsed; one of the folders above that cannot be listed | `unrecognized`, `parse_error`, or `skipped`, `unreadable`, under the app or the folder, by collector `macos.installed_items` |
 | A damaged file, or a usage description under a key this build does not know | `unrecognized`, `parse_error` or `unrecognized_record` |
 
 An `.apk` file is identified by its hash. One that was not read to its end
@@ -409,8 +553,8 @@ be valid for a scanner version; they are valid for one build.
 
 ## The built-in rule pack
 
-The signed pack in `rules/dist/` holds 48 rules. A scan looks for these SDKs
-and for nothing else, so a clean report does not mean an app is clean.
+The signed pack in `rules/dist/` holds 89 rules. A scan looks for these and
+for nothing else, so a clean report does not mean an app is clean.
 
 | Category | SDKs |
 |---|---|
@@ -421,9 +565,35 @@ and for nothing else, so a clean report does not mean an app is clean.
 | Session replay | LogRocket, Fullstory, Hotjar, Smartlook, UXCam |
 | Crash reporting | Sentry, Bugsnag, Firebase Crashlytics, Rollbar, Raygun, App Center Crashes |
 | Customer messaging | Intercom, OneSignal |
+| Fraud and bot detection | Sift, Fingerprint, ThreatMetrix, HUMAN (PerimeterX), Arkose Labs, DataDome, Forter, Riskified, Sardine, SEON, Incognia, Castle, hCaptcha, reCAPTCHA, Cloudflare Turnstile |
 | Other, not counted | Firebase Cloud Messaging, Firebase Installations, Google DataTransport, Google Play Billing, App Center |
+| Content delivery (read from an app's HTTP cache only) | Amazon Web Services, Fastly, Cloudflare, Akamai, Microsoft Azure, Google Cloud, Vercel, Netlify, GitHub Pages, Heroku, Railway, Fly.io, Render, bunny.net, KeyCDN, Gcore, DigitalOcean Spaces, Imperva |
 | Components (no company) | Sparkle, Squirrel, electron-updater, PLCrashReporter |
+| Code that can inspect the device (no company) | Hardware identifier lookup; System information library; Installed app and running process listing; Virtual machine check; Keyboard and mouse monitoring outside the app; Screen capture; Network interface and nearby device listing; Graphics, audio and hardware readout in a page |
 
+**Fraud and bot detection** is a category of its own and is not counted in
+the headline: such a service is often there to protect an account, and it
+works by collecting what tells one device from another. The report says
+both.
+
+**Content delivery** rules hold the names networks and hosting platforms
+document for pointing a customer's host at them, such as `cloudfront.net`.
+They are matched only against the DNS aliases in an app's HTTP cache, so
+that an app's own server behind such a network is reported as that and not
+as a hidden third party.
+
+**Code that can inspect the device** is found by what the code calls: an npm
+package such as `node-machine-id`; a call in a script such as
+`desktopCapturer.getSources(`; the name of a system function a binary or a
+native module imports, such as `_CGEventTapCreate`. A marker that real apps
+show to be in nearly every app for an unrelated reason is left out, and the
+rule says which and why: `gethostuuid`, which SQLite calls, is one. Such a finding names no company and is
+graded `contains`: the app is able to do this. Whether it does, when, and
+whether anything leaves the device is not in a file. Some of these are in
+every app of a kind: every window switcher lists windows, and many Node
+programs list network interfaces. On Android, what an app can reach of the
+device is reported through the permissions it declares, and no rule of this
+kind searches a DEX file.
 Each rule looks for an SDK in every place it can leave a mark, as far as the
 SDK exists for that platform: its Android manifest entries, classes and
 endpoint strings; its npm package and the literals that survive bundling;

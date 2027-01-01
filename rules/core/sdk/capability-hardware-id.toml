@@ -1,0 +1,28 @@
+id = "sdk/capability-hardware-id"
+name = "Hardware identifier lookup"
+# Names the app can read that stay the same for one computer: the serial
+# number and the hardware UUID of a Mac, and the address of a network card.
+# The system call gethostuuid is not a marker: SQLite calls it to name the
+# computer in its lock files, so every program that embeds SQLite imports
+# it.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/library/archive/technotes/tn1103/_index.html",
+    "https://github.com/apple-oss-distributions/xnu/blob/main/iokit/IOKit/IOKitKeys.h",
+    "https://registry.npmjs.org/getmac",
+    "https://registry.npmjs.org/macaddress",
+    "https://registry.npmjs.org/node-machine-id",
+]
+
+[match]
+npm_package = ["getmac", "macaddress", "node-machine-id"]
+content_literal = [
+    { lit = "IOPlatformExpertDevice", at = "word" },
+    { lit = "IOPlatformSerialNumber", at = "word" },
+    { lit = "IOPlatformUUID", at = "word" },
+]
+macho_token = [
+    { lit = "IOPlatformSerialNumber", at = "word" },
+    { lit = "IOPlatformUUID", at = "word" },
+]

@@ -1,0 +1,24 @@
+id = "sdk/forter"
+name = "Forter"
+entity = "forter"
+category = "fraud_detection"
+sources = [
+    "https://docs.forter.com/front-end-integration.md",
+    "https://docs.forter.com/mobile-sdks/android-manifest.md",
+    "https://docs.forter.com/mobile-sdks/android-studio.md",
+    "https://docs.forter.com/mobile-sdks/dependency-managers.md",
+    "https://raw.githubusercontent.com/forter/forter-magento2/master/view/frontend/templates/forter.phtml",
+]
+
+# Fraud scoring. The snippet hides its hosts; the names it leaves in a page
+# are the two globals below, and both must be there.
+[match]
+manifest_component = ["com.forter.mobile.fortersdk.integrationkit.InstallReferrerReceiver"]
+android_class_prefix = ["com.forter.mobile.fortersdk."]
+content_literal = [
+    { lit = "ftr__config", at = "word" },
+    { lit = "ftr__startScriptLoad", at = "word" },
+]
+apple_framework = ["ForterSDK.framework"]
+cache_host = ["cdn3.forter.com", "cdn4.forter.com", "cdn9.forter.com"]
+min_distinct = { content_literal = 2 }

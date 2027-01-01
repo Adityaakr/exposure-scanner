@@ -1,0 +1,10 @@
+id = "sdk/cdn-gcore"
+name = "Gcore"
+entity = "gcore"
+category = "content_delivery"
+sources = [
+    "https://docs.gcore.com/cdn/cdn-resource-options/general/create-and-set-a-custom-domain-for-the-content-delivery-via-cdn",
+]
+
+[match]
+cache_delivery = ["gcdn.co"]

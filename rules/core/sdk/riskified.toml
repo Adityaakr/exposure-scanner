@@ -1,0 +1,22 @@
+id = "sdk/riskified"
+name = "Riskified"
+entity = "riskified"
+category = "fraud_detection"
+sources = [
+    "https://developers.riskified.com/docs/beacon-for-web.md",
+    "https://developers.riskified.com/docs/mobile-sdk-integration-guide-android.md",
+    "https://developers.riskified.com/docs/mobile-sdk-integration-guide-ios.md",
+    "https://raw.githubusercontent.com/Riskified/riskified-ios-beacon/master/RiskifiedBeacon.h",
+    "https://registry.npmjs.org/@riskified/react-native-riskified-sdk",
+]
+
+# Fraud scoring. The vendor documents a custom domain for its beacon script.
+[match]
+android_class_prefix = ["com.riskified.android_sdk."]
+npm_package = ["@riskified/react-native-riskified-sdk"]
+content_literal = [{ lit = "beacon.riskified.com", at = "host" }]
+dex_string = [{ lit = "beacon.riskified.com", at = "host" }]
+apple_framework = ["RiskifiedBeacon.framework"]
+macho_objc_class = ["RiskifiedBeacon"]
+macho_token = [{ lit = "beacon.riskified.com", at = "host" }]
+cache_host = ["beacon.riskified.com", "c.riskified.com", "img.riskified.com"]

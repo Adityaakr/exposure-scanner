@@ -1,0 +1,8 @@
+id = "sdk/cdn-bunny"
+name = "bunny.net"
+entity = "bunny"
+category = "content_delivery"
+sources = ["https://bunny.net/docs/cdn/custom-hostname"]
+
+[match]
+cache_delivery = ["b-cdn.net"]

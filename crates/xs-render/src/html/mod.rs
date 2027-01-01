@@ -45,11 +45,13 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use xs_model::claim::{Party, VendorBasis};
+use xs_model::claim::{
+    CATEGORY_CLOAKED_HOST, CATEGORY_DEVICE_INSPECTION, NOTE_PARTY_NOT_LISTED, Party, VendorBasis,
+};
 use xs_model::pack::{Entity, Pack};
 use xs_model::record::{
-    CoverageReason, CoverageRecord, EdgeRecord, EdgeType, Grade, ObjectKind, Platform, Record,
-    RecordId, Subject,
+    Collector, CoverageReason, CoverageRecord, EdgeRecord, EdgeType, Grade, ObjectKind, Platform,
+    Record, RecordId, Subject,
 };
 use xs_model::{Claim, EvidenceSet, Headline};
 use xs_model::{canon, permission};
@@ -174,20 +176,24 @@ was.</li>\n\
 server to another never touches the device and leaves nothing on it to find.</li>\n\
 <li><strong>What is sent through the app's own domain.</strong> An app can send data to its \
 publisher's servers, which forward it to another company. On the device this looks like the \
-app talking to its publisher.</li>\n\
+app talking to its publisher. One case does leave a trace: when another company's own server \
+answers under the publisher's name, the HTTP cache an app keeps can hold that server's other \
+name and its certificate, and a scan that was asked to read the cache reports it as a third \
+party behind a first-party name.</li>\n\
 </ul>\n\
 <p>Four more limits apply to what is reported:</p>\n\
 <ul class=\"limits\">\n\
 <li><strong>Presence is not use.</strong> <code>contains</code> means the code is in the \
 app. The code may never run, and the service behind it may be retired. Only a recorded \
-connection, at grade <code>contacts</code>, shows a live flow, and a scan of app files \
-records none.</li>\n\
+connection, at grade <code>contacts</code>, shows that the app reached a service, and a \
+scan of app files records none: such a record comes from the HTTP cache an app keeps, \
+which is read only when the scan is asked to.</li>\n\
 <li><strong>Only what has a rule is recognised.</strong> The scanner knows the SDKs its \
 rule pack describes and no others. An app with no finding is not shown to be free of \
 third-party code.</li>\n\
 <li><strong>Some code hides its markers.</strong> Heavily obfuscated code, an encrypted \
-binary, short text inside Swift code and JavaScript compiled to bytecode can each keep an \
-SDK from being recognised. What the scan set aside is listed under \
+binary, short text inside Swift code and compiled JavaScript can each keep an SDK from \
+being recognised. What the scan set aside is listed under \
 <a href=\"#coverage\">coverage</a>.</li>\n\
 <li><strong>Names are as the files give them.</strong> An app's name, its id and the Team \
 ID in its signature are read from the app and are not verified.</li>\n\
@@ -456,6 +462,14 @@ fn found_item(page: &mut Markup, view: &View<'_>, thing: &Found<'_>, scanned: u6
     page.open_class("p", "owner");
     match (thing.company, thing.edge, thing.kind) {
         (Some(company), _, _) => page.text(&company.name),
+        (None, EdgeType::Channel, ObjectKind::Sdk)
+            if thing
+                .apps
+                .values()
+                .any(|found| found.claim.category == CATEGORY_DEVICE_INSPECTION) =>
+        {
+            page.raw("No company named: this is about what the app's own code is able to do.");
+        }
         (None, EdgeType::Channel, ObjectKind::Sdk) => {
             page.raw("No company named: a component, with no network side of its own.");
         }
@@ -568,6 +582,11 @@ fn headline(page: &mut Markup, view: &View<'_>) {
         ),
     ));
     page.raw(if zeros { ". None of the findings adds to them." } else { "." });
+    if !view.contacted.is_empty() {
+        page.raw(" Beside them, a connection was recorded to ");
+        page.text(&plural(view.contacted.len() as u64, "company", "companies"));
+        page.raw(" in other categories.");
+    }
     page.raw("</summary>\n<h3>The three headline counts</h3>\n");
     page.open_class("p", "note");
     page.raw(
@@ -628,9 +647,22 @@ fn headline(page: &mut Markup, view: &View<'_>) {
     page.raw("</ul>\n</details>\n");
 }
 
-/// What the Android apps ship in categories the headline leaves out, so a
-/// scan of them does not read as "nothing found" when the counts are zero.
+/// What the counts leave out and a reader would miss: the connections
+/// recorded to companies in other categories, so a count of no recorded
+/// connection does not read as "no connection was recorded", and what the
+/// Android apps ship in those categories, so a scan of them does not read
+/// as "nothing found" when the counts are zero.
 fn beside_the_headline(page: &mut Markup, view: &View<'_>) {
+    if !view.contacted.is_empty() {
+        page.open_class("p", "beside");
+        page.raw("Beside these counts, a connection was recorded to ");
+        page.text(&plural(view.contacted.len() as u64, "company", "companies"));
+        page.raw(" in categories the counts leave out: ");
+        companies_with_names(page, &view.contacted);
+        page.raw(". They are in the list of what was found and in the findings below.");
+        page.close();
+        page.raw("\n");
+    }
     if view.uncounted.is_empty() {
         return;
     }
@@ -641,7 +673,15 @@ fn beside_the_headline(page: &mut Markup, view: &View<'_>) {
     page.raw(" of ");
     page.text(&plural(view.uncounted.len() as u64, "company", "companies"));
     page.raw(" in categories the counts leave out: ");
-    for (at, (company, names)) in view.uncounted.iter().enumerate() {
+    companies_with_names(page, &view.uncounted);
+    page.raw(". They are in the list of what was found and in the findings below.");
+    page.close();
+    page.raw("\n");
+}
+
+/// Each company in bold, with the names of what is its in brackets.
+fn companies_with_names(page: &mut Markup, companies: &[(&Entity, Vec<&str>)]) {
+    for (at, (company, names)) in companies.iter().enumerate() {
         if at > 0 {
             page.raw("; ");
         }
@@ -650,9 +690,6 @@ fn beside_the_headline(page: &mut Markup, view: &View<'_>) {
         page.text(&list_words(names));
         page.raw(")");
     }
-    page.raw(". They are in the list of what was found and in the findings below.");
-    page.close();
-    page.raw("\n");
 }
 
 fn count(page: &mut Markup, number: u32, label: (&str, &str), sub: &'static str) {
@@ -738,9 +775,9 @@ fn findings(page: &mut Markup, input: &Input<'_>) -> Result<(), RenderError> {
     if !view.unnamed.is_empty() {
         page.raw(
             "<section class=\"company\">\n<h3>No company named</h3>\n\
-             <p class=\"meta\">Components, and hosts the rule pack lists under no company. \
-             They are findings like the others, and the three headline counts hold none of \
-             them.</p>\n",
+             <p class=\"meta\">Components, code that can inspect the device, and hosts the \
+             rule pack lists under no company. They are findings like the others, and the \
+             three headline counts hold none of them.</p>\n",
         );
         for group in &view.unnamed {
             app_block(page, input, group);
@@ -926,7 +963,7 @@ fn finding_block(page: &mut Markup, input: &Input<'_>, finding: &Finding<'_>) {
     page.open_class("p", "graded");
     grade_badge(page, claim.grade);
     page.raw(" ");
-    page.raw(words::grade_meaning(claim.grade));
+    page.raw(words::grade_meaning_of(claim));
     page.close();
     page.raw("\n<details class=\"more\">\n<summary>What you can do, and the evidence: ");
     page.text(&plural(claim.evidence.len() as u64, "record", "records"));
@@ -937,16 +974,42 @@ fn finding_block(page: &mut Markup, input: &Input<'_>, finding: &Finding<'_>) {
         (EdgeType::Channel, ObjectKind::Sdk, Some(_)) => {
             fact(page, "Rule", |page| code(page, &claim.object.id));
         }
+        (EdgeType::Channel, ObjectKind::Sdk, None)
+            if claim.category == CATEGORY_DEVICE_INSPECTION =>
+        {
+            fact(page, "Kind", |page| {
+                page.raw("Capability: what the app's code is able to do. Rule ");
+                code(page, &claim.object.id);
+            });
+        }
         (EdgeType::Channel, ObjectKind::Sdk, None) => fact(page, "Kind", |page| {
             page.raw("Component: a library with no network side of its own. Rule ");
             code(page, &claim.object.id);
         }),
+        (EdgeType::Channel, ObjectKind::Host, company)
+            if claim.category == CATEGORY_CLOAKED_HOST =>
+        {
+            fact(page, "Kind", |page| {
+                page.raw(
+                    "A domain that answers for a host under the app's own domain. The \
+                     evidence names the host.",
+                );
+                if company.is_none() {
+                    page.raw(" The rule pack lists this domain under no company.");
+                }
+            });
+        }
         (EdgeType::Channel, ObjectKind::Host, Some(_)) => {
             fact(page, "Kind", |page| page.raw("A host the app's own files declare."));
         }
         (EdgeType::Channel, ObjectKind::Host, None) => fact(page, "Kind", |page| {
             page.raw("Unmapped host: the rule pack lists it under no company.");
         }),
+    }
+    if claim.edge == EdgeType::Channel
+        && let Some(about) = advice::about_category(&claim.category)
+    {
+        fact(page, "What it is", |page| page.raw(about));
     }
     if let (Some(operator), Some(company)) = (finding.operator, finding.company) {
         fact(page, "Operated by", |page| {
@@ -988,6 +1051,10 @@ fn finding_block(page: &mut Markup, input: &Input<'_>, finding: &Finding<'_>) {
             None if note == permission::NOTE_OPTIONAL => page.raw(
                 "Optional: the extension does not hold this until it asks while it runs and \
                  the person agrees.",
+            ),
+            None if note == NOTE_PARTY_NOT_LISTED => page.raw(
+                "Another party answers for the app's own host, and this report does not \
+                 know which: the rule pack lists no company for the domain.",
             ),
             None if claim.claimed_vendor().is_some() => match finding.claimed {
                 Some(company) => claimed_words(page, claim.subject.platform, company),
@@ -1080,14 +1147,17 @@ fn evidence_item(page: &mut Markup, id: &RecordId, edge: &EdgeRecord) {
     page.open("li", &[]);
     page.classed("p", "what", words::matcher_words(proof.matcher));
     page.raw("\n<dl class=\"facts\">\n");
-    fact(page, "Marker", |page| code(page, &proof.token));
+    fact(page, words::marker_label(proof.matcher), |page| code(page, &proof.token));
     fact(page, "Found in", |page| {
         code(page, proof.location.as_str());
         page.raw(", in ");
         page.raw(words::region_words(proof.region));
     });
     if let Some(example) = &proof.example {
-        fact(page, "Example", |page| code(page, example));
+        fact(page, words::example_label(proof.matcher), |page| code(page, example));
+    }
+    if let Some(state) = proof.state {
+        fact(page, "On this Mac", |page| page.raw(words::state_words(state)));
     }
     fact(page, "Count", |page| page.text(&words::count_words(proof.region, proof.count)));
     fact(page, "Kind of file", |page| page.raw(words::scope_words(proof.scope)));
@@ -1130,6 +1200,11 @@ fn scope(page: &mut Markup, meta: &ReportMeta, evidence: &EvidenceSet) {
             page.raw("This scan covered ");
             page.text(&scope.words(&unread));
             page.raw(".");
+            for also in &meta.also_read {
+                page.raw(" It also read ");
+                page.text(also.words());
+                page.raw(".");
+            }
         }
         None => page.raw(
             "This page was rendered from saved evidence, which does not record where the scan \
@@ -1225,7 +1300,15 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
     page.element("td", &[], app.title());
     page.open("td", &[]);
     match &note.location {
-        Some(location) => code(page, location.as_str()),
+        Some(location) => {
+            // A place outside the app is told from one inside it.
+            match note.collector {
+                Collector::MacosHttpCache => page.raw("In your home folder: "),
+                Collector::MacosInstalledItems => page.raw("Outside the app: "),
+                _ => {}
+            }
+            code(page, location.as_str());
+        }
         None => page.raw("the app as a whole"),
     }
     page.close();

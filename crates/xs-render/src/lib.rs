@@ -40,7 +40,7 @@ use serde::Serialize;
 use xs_model::canon::{self, CanonError};
 use xs_model::pack::PackRef;
 use xs_model::record::{Record, RecordId};
-use xs_model::report::{ReportSchema, ScanScope, Scanner};
+use xs_model::report::{AlsoRead, ReportSchema, ScanScope, Scanner};
 use xs_model::{Claim, EvidenceSet, Headline};
 
 pub use crate::html::{CONTENT_SECURITY_POLICY, checklist, html};
@@ -125,6 +125,9 @@ pub struct ReportMeta {
     /// before the document had the field has `None`, and the HTML report
     /// then says that the scope is not on record instead of leaving it out.
     pub scope: Option<ScanScope>,
+    /// What the scan read besides the artifacts. The JSON document carries
+    /// it like the scope.
+    pub also_read: Vec<AlsoRead>,
 }
 
 /// Why a report was refused.
@@ -265,6 +268,8 @@ struct ReportRef<'a> {
     packs: &'a [PackRef],
     #[serde(skip_serializing_if = "Option::is_none")]
     scope: Option<ScanScope>,
+    #[serde(skip_serializing_if = "<[AlsoRead]>::is_empty")]
+    also_read: &'a [AlsoRead],
     headline: Headline,
     claims: &'a [Claim],
     evidence: &'a EvidenceSet,
@@ -290,6 +295,7 @@ pub fn json(
         scanner: &meta.scanner,
         packs: &meta.packs,
         scope: meta.scope,
+        also_read: &meta.also_read,
         headline: Headline::of(claims),
         claims,
         evidence,
@@ -344,6 +350,7 @@ mod tests {
                 region: Region::DirEntries,
                 scope: Scope::Dependency,
                 max_sdk: None,
+                state: None,
             },
         })
     }
@@ -403,6 +410,7 @@ mod tests {
                 sha256: Sha256Digest::of(b"pack").to_hex(),
             }],
             scope: None,
+            also_read: Vec::new(),
         }
     }
 

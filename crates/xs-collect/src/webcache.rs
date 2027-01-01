@@ -1,0 +1,632 @@
+//! The HTTP cache an app keeps in the user's home folder: who the app
+//! fetched from, and who answered.
+//!
+//! An Electron or other Chromium-based app stores the responses it fetched
+//! in `~/Library/Application Support/<its name>/Cache/Cache_Data`, and one
+//! such folder per partition under `Partitions/`. Each entry names the
+//! address it came from, the DNS aliases the network stack followed to
+//! reach the host, and the certificate the server presented. That is the
+//! app's own record of a connection it made, on this device, which no file
+//! of the bundle can give: it is what the `contacts` grade means.
+//!
+//! **This is a new kind of reading, so it is off unless the scan is asked
+//! for it**, and it is narrow:
+//!
+//! * Only the cache folders of the scanned app itself. A browser keeps its
+//!   cache per profile in another place; that place is not looked at, so
+//!   nobody's browsing is read.
+//! * Only a folder that is one app's. Nothing in a data folder says which
+//!   app wrote it: it is found by the names the app declares, which are its
+//!   id and what its property list calls it, as macOS apps name their data
+//!   folders. When scanned apps with different ids declare the name of one
+//!   folder, it is read for none and each gets a coverage note. See
+//!   [`assign`].
+//! * Of an entry, only its two ends: the address it was fetched from, cut
+//!   to its host, the shape of its path and the names of its query
+//!   parameters; and the aliases and the first certificate. The body in the
+//!   middle is never opened. Response headers, and so cookies, are stepped
+//!   over. No parameter value is read. See [`xs_formats::http_cache`].
+//! * Of all that, a record keeps a host only if a rule of the pack names
+//!   it, or if it is under the app's own domain. Every other host the cache
+//!   holds is counted and forgotten: an app that shows web pages caches
+//!   what its user looked at, and no report should list that.
+//!
+//! What comes out, per cache folder:
+//!
+//! * an edge to an SDK for each `cache_host` token that a request host or
+//!   one of its aliases matches;
+//! * an edge to an SDK for each rule whose `cache_param` tokens are the
+//!   names of the query parameters of one request: the shape of a beacon;
+//! * for a host under the app's own domain whose alias or certificate is
+//!   under another domain: an edge to the SDK of a `cache_delivery` rule
+//!   that names the other domain, a delivery network; or else an edge to
+//!   the host itself, under the built-in rule
+//!   [`declared::CLOAKED_HOST`], with the other name as its proof. Who is
+//!   behind that name is for the derivation to say, or to say it does not
+//!   know.
+//!
+//! The app's own domain is the one its app id spells backwards
+//! (`com.example.app` gives `example.com`). An app whose id spells no
+//! domain has no host of its own here.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::io::{Read as _, Seek as _, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use xs_formats::{FormatError, http_cache, x509};
+use xs_match::{HitAcc, Matchers};
+use xs_model::record::{
+    Collector, CoverageReason, CoverageStatus, EdgeRecord, EdgeType, ObjectKind, ObjectRef, Proof,
+    Record, Region, Scope, Subject, V1, declared,
+};
+use xs_model::{MatcherKind, RelPath, text};
+
+use crate::outside::{self, App, Listing};
+
+/// Most entries read of the cache folders of one app. A cache is capped by
+/// the app itself, a few hundred megabytes, so this is far above real ones.
+pub const MAX_ENTRIES: usize = 200_000;
+/// Most partitions of one app whose cache is read.
+pub const MAX_PARTITIONS: usize = 256;
+/// Most different pairs of a host and another name kept for one cache
+/// folder. Each becomes a record.
+pub const MAX_CLOAKED: usize = 64;
+
+const CACHE: &str = "Cache";
+const CACHE_DATA: &str = "Cache_Data";
+const PARTITIONS: &str = "Partitions";
+/// The first file of Chromium's older "blockfile" cache, which this build
+/// has no reader for.
+const BLOCKFILE_MARKER: &str = "data_0";
+
+/// What reading the caches of one app gave.
+#[derive(Debug, Default)]
+pub(crate) struct Outcome {
+    pub(crate) records: Vec<Record>,
+    /// Cache entries read.
+    pub(crate) entries: u64,
+    /// Whether a cache folder of the app was listed: one that is there
+    /// and could not be read leaves a coverage note and is not counted.
+    pub(crate) found: bool,
+}
+
+/// The registrable domain of `host`: the public suffix and one label more.
+/// `None` under no suffix the list knows, as for an IP address.
+fn registrable(host: &str) -> Option<&str> {
+    let domain = psl::domain(host.as_bytes())?;
+    if !domain.suffix().is_known() {
+        return None;
+    }
+    std::str::from_utf8(domain.as_bytes()).ok()
+}
+
+/// The registrable domain an app id spells when its labels are read
+/// backwards. The same rule as the derivation's, which says whether a host
+/// is the app's own.
+pub(crate) fn own_domain(app_id: &str) -> Option<String> {
+    let lowercase = app_id.to_ascii_lowercase();
+    let mut labels: Vec<&str> = lowercase.split('.').collect();
+    labels.reverse();
+    let host = labels.join(".");
+    if !text::is_host(&host) {
+        return None;
+    }
+    registrable(&host).map(str::to_owned)
+}
+
+/// The data folders that were found for one app.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Folders {
+    /// Those that are this app's, each with its place from the home folder
+    /// on.
+    owned: Vec<(PathBuf, String)>,
+    /// The places of those that another scanned app, with another id, goes
+    /// by the name of just as much.
+    shared: Vec<String>,
+}
+
+/// Gives each data folder below `home` that one of `apps` declares the
+/// name of to one app id, and returns what each app got, in the order of
+/// `apps`.
+///
+/// Two installs of one app (the same id) keep the same data, so a folder is
+/// both's. A folder that apps with different ids declare the name of is
+/// nobody's: nothing in it says which of them wrote it.
+pub(crate) fn assign(home: &Path, apps: &[App]) -> Vec<Folders> {
+    let mut claims: BTreeMap<PathBuf, Vec<(usize, String)>> = BTreeMap::new();
+    for (index, app) in apps.iter().enumerate() {
+        for (folder, place) in data_folders(home, app) {
+            claims.entry(folder).or_default().push((index, place));
+        }
+    }
+    let mut assigned = vec![Folders::default(); apps.len()];
+    for (folder, claimants) in claims {
+        let ids: BTreeSet<&str> = claimants
+            .iter()
+            .filter_map(|(index, _)| apps.get(*index).map(|app| app.subject.id.as_str()))
+            .collect();
+        for (index, place) in claimants {
+            let Some(folders) = assigned.get_mut(index) else { continue };
+            if ids.len() == 1 {
+                folders.owned.push((folder.clone(), place));
+            } else {
+                folders.shared.push(place);
+            }
+        }
+    }
+    assigned
+}
+
+/// Reads the HTTP caches in the data `folders` of `app`.
+pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Outcome {
+    let mut outcome = Outcome::default();
+    let own = own_domain(&app.subject.id);
+    let mut left = MAX_ENTRIES;
+    for place in &folders.shared {
+        outcome.gap(app, CoverageReason::SharedName, place, 1);
+    }
+    for (folder, place) in &folders.owned {
+        let mut caches: Vec<(std::path::PathBuf, String)> =
+            vec![(folder.join(CACHE), format!("{place}/{CACHE}"))];
+        let partitions = folder.join(PARTITIONS);
+        if outside::is_real_dir(&partitions) {
+            match outside::list(&partitions, true, MAX_PARTITIONS) {
+                Listing::Names(names, over) => {
+                    caches.extend(names.iter().map(|name| {
+                        (
+                            partitions.join(name).join(CACHE),
+                            format!("{place}/{PARTITIONS}/{name}/{CACHE}"),
+                        )
+                    }));
+                    if over > 0 {
+                        outcome.gap(
+                            app,
+                            CoverageReason::OverBudget,
+                            &format!("{place}/{PARTITIONS}"),
+                            over,
+                        );
+                    }
+                }
+                Listing::Refused(reason) => {
+                    outcome.gap(app, reason, &format!("{place}/{PARTITIONS}"), 1);
+                }
+                Listing::Absent => {}
+            }
+        }
+        for (cache, place) in caches {
+            if !outside::is_real_dir(&cache) {
+                continue;
+            }
+            let data = cache.join(CACHE_DATA);
+            if outside::is_real_dir(&data) {
+                let place = format!("{place}/{CACHE_DATA}");
+                read_folder(&data, &place, app, own.as_deref(), matchers, &mut left, &mut outcome);
+            } else if outside::is_real_file(&cache.join(BLOCKFILE_MARKER)) {
+                outcome.gap(app, CoverageReason::UnsupportedFormat, &place, 1);
+            }
+        }
+    }
+    outcome
+}
+
+impl Outcome {
+    fn gap(&mut self, app: &App, reason: CoverageReason, place: &str, count: u64) {
+        let status = if reason == CoverageReason::ParseError {
+            CoverageStatus::Unrecognized
+        } else {
+            CoverageStatus::Skipped
+        };
+        self.records.push(outside::gap(
+            Collector::MacosHttpCache,
+            &app.subject,
+            status,
+            reason,
+            outside::place(place),
+            count,
+        ));
+    }
+}
+
+/// The folders `app` may keep its data in, each with its place from the
+/// home folder on: those in `Library/Application Support`, and for a
+/// sandboxed app in its container, whose name is one the app declares.
+/// Letter case is not told apart, as on the volumes macOS installs on.
+fn data_folders(home: &Path, app: &App) -> Vec<(PathBuf, String)> {
+    let mut roots = vec![outside::APPLICATION_SUPPORT.to_owned()];
+    if outside::is_component(&app.subject.id) {
+        roots.push(format!(
+            "Library/Containers/{}/Data/{}",
+            app.subject.id,
+            outside::APPLICATION_SUPPORT
+        ));
+    }
+    let mut found = Vec::new();
+    for root in roots {
+        let Some(folder) = outside::real_folder(home, &root) else { continue };
+        let Listing::Names(names, _) = outside::list(&folder, true, usize::MAX) else { continue };
+        for name in names {
+            if app.names.iter().any(|known| known.eq_ignore_ascii_case(&name)) {
+                found.push((folder.join(&name), format!("{root}/{name}")));
+            }
+        }
+    }
+    found
+}
+
+/// Whether `name` is the name of an entry file: sixteen hexadecimal digits
+/// and `_0`, the file that holds the key and the answer's description.
+fn is_entry_name(name: &str) -> bool {
+    name.strip_suffix("_0")
+        .is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+/// What one entry says, as far as it is read.
+struct Entry {
+    request: http_cache::Request,
+    aliases: Vec<String>,
+    /// The subject of the certificate: its common name as a host, and its
+    /// organization.
+    certificate: Option<(String, Option<String>)>,
+}
+
+/// Why an entry gave nothing.
+enum Miss {
+    /// It holds no `http` or `https` address: not a gap.
+    NoAddress,
+    Unreadable,
+    Malformed,
+    OverBudget,
+}
+
+impl From<FormatError> for Miss {
+    fn from(error: FormatError) -> Self {
+        match error {
+            FormatError::OverBudget(_) => Self::OverBudget,
+            FormatError::Malformed => Self::Malformed,
+        }
+    }
+}
+
+fn read_exact_at(file: &mut File, from: SeekFrom, length: usize) -> Result<Vec<u8>, Miss> {
+    let mut bytes = vec![0; length];
+    file.seek(from).and_then(|_| file.read_exact(&mut bytes)).map_err(|error| {
+        // A file shorter than its own header says is damaged, not refused.
+        if error.kind() == std::io::ErrorKind::UnexpectedEof {
+            Miss::Malformed
+        } else {
+            Miss::Unreadable
+        }
+    })?;
+    Ok(bytes)
+}
+
+/// Reads the two ends of the entry file at `path`. The body between them is
+/// never read.
+fn read_entry(path: &Path) -> Result<Entry, Miss> {
+    let mut file = File::open(path).map_err(|_| Miss::Unreadable)?;
+    let header = read_exact_at(&mut file, SeekFrom::Start(0), http_cache::HEADER_BYTES)?;
+    let span = http_cache::key_span(&header)?;
+    let head = read_exact_at(&mut file, SeekFrom::Start(0), span)?;
+    let request = http_cache::request(&head)?.ok_or(Miss::NoAddress)?;
+
+    let eof = i64::try_from(http_cache::EOF_BYTES).map_err(|_| Miss::Malformed)?;
+    let tail =
+        read_exact_at(&mut file, SeekFrom::End(eof.saturating_neg()), http_cache::EOF_BYTES)?;
+    let (back, size) = http_cache::stream0_span(&tail)?;
+    let back = i64::try_from(back).map_err(|_| Miss::Malformed)?;
+    let stream0 = read_exact_at(&mut file, SeekFrom::End(back.saturating_neg()), size)?;
+    let answer = http_cache::answer(&stream0)?;
+    let certificate = answer.certificate.and_then(|der| x509::names(der).ok()).and_then(|names| {
+        let name = names.common_name?.to_ascii_lowercase();
+        // A wildcard stands for every host under the rest of the name.
+        let host = name.strip_prefix("*.").unwrap_or(&name).to_owned();
+        text::is_host(&host).then_some((host, names.organization))
+    });
+    Ok(Entry { request, aliases: answer.aliases, certificate })
+}
+
+/// A beacon shape found in one cache folder.
+struct Beacon<'p> {
+    /// The smallest of the rule's tokens that a request carried.
+    token: &'p str,
+    /// How many requests had the shape.
+    count: u32,
+    /// The smallest description of such a request.
+    example: String,
+}
+
+/// What the entries of one cache folder add up to.
+#[derive(Default)]
+struct Tally<'p> {
+    hosts: HitAcc,
+    delivery: HitAcc,
+    beacons: BTreeMap<&'p str, Beacon<'p>>,
+    /// Per domain that answers for a host of the app's own, kind of name
+    /// and that host: how many answers, and the smallest description of the
+    /// name that answered.
+    cloaked: BTreeMap<(String, MatcherKind, String), (u32, String)>,
+    cloaked_dropped: u64,
+    malformed: u64,
+    unreadable: u64,
+    over_budget: u64,
+}
+
+fn read_folder(
+    folder: &Path,
+    place: &str,
+    app: &App,
+    own: Option<&str>,
+    matchers: &Matchers<'_>,
+    left: &mut usize,
+    outcome: &mut Outcome,
+) {
+    let names = match outside::list(folder, false, usize::MAX) {
+        Listing::Names(names, _) => names,
+        Listing::Refused(reason) => return outcome.gap(app, reason, place, 1),
+        Listing::Absent => return,
+    };
+    outcome.found = true;
+    let mut tally = Tally::default();
+    let mut skipped: u64 = 0;
+    for name in names.iter().filter(|name| is_entry_name(name)) {
+        if *left == 0 {
+            skipped = skipped.saturating_add(1);
+            continue;
+        }
+        *left = left.saturating_sub(1);
+        match read_entry(&folder.join(name)) {
+            Ok(entry) => {
+                outcome.entries = outcome.entries.saturating_add(1);
+                tally.add(&entry, own, matchers);
+            }
+            Err(Miss::NoAddress) => outcome.entries = outcome.entries.saturating_add(1),
+            Err(Miss::Unreadable) => tally.unreadable = tally.unreadable.saturating_add(1),
+            Err(Miss::Malformed) => tally.malformed = tally.malformed.saturating_add(1),
+            Err(Miss::OverBudget) => tally.over_budget = tally.over_budget.saturating_add(1),
+        }
+    }
+    let Some(location) = outside::place(place) else {
+        // A folder whose name no record can carry: what it holds was read
+        // and cannot be told.
+        return outcome.records.push(outside::gap(
+            Collector::MacosHttpCache,
+            &app.subject,
+            CoverageStatus::Skipped,
+            CoverageReason::Unreadable,
+            None,
+            1,
+        ));
+    };
+    tally.records(&app.subject, &location, matchers, &mut outcome.records);
+    for (reason, count) in [
+        (
+            CoverageReason::OverBudget,
+            skipped.saturating_add(tally.over_budget).saturating_add(tally.cloaked_dropped),
+        ),
+        (CoverageReason::ParseError, tally.malformed),
+        (CoverageReason::Unreadable, tally.unreadable),
+    ] {
+        if count > 0 {
+            outcome.gap(app, reason, place, count);
+        }
+    }
+}
+
+impl<'p> Tally<'p> {
+    fn add(&mut self, entry: &Entry, own: Option<&str>, matchers: &Matchers<'p>) {
+        let host = entry.request.host.as_str();
+        let host_domain = registrable(host);
+        let is_own = own.is_some() && host_domain == own;
+
+        // The host and the names that answer for it, against the hosts the
+        // rules name. A token counts an entry once, whichever name it hit.
+        let mut seen = HitAcc::new();
+        for name in std::iter::once(host).chain(entry.aliases.iter().map(String::as_str)) {
+            matchers.match_value(
+                MatcherKind::CacheHost,
+                Scope::Resource,
+                name.as_bytes(),
+                &mut seen,
+            );
+        }
+        for (pattern, _) in seen.iter() {
+            if let Some(example) = seen.example(pattern) {
+                self.hosts.hit_value(pattern, example);
+            }
+        }
+
+        if !entry.request.parameters.is_empty() {
+            let mut names = HitAcc::new();
+            for name in &entry.request.parameters {
+                matchers.match_value(
+                    MatcherKind::CacheParam,
+                    Scope::Resource,
+                    name.as_bytes(),
+                    &mut names,
+                );
+            }
+            // The rule's minimum is what makes a handful of short names a
+            // shape: below it the judge lets nothing through.
+            for finding in matchers.judge(&names).edges {
+                // The host is named only where that tells nothing about the
+                // user: it is the app's own, or the rule itself names it.
+                let named = is_own
+                    || seen.iter().any(|(pattern, _)| {
+                        matchers
+                            .pattern(pattern)
+                            .is_some_and(|token| token.rule.id == finding.rule.id)
+                    });
+                let shape = &entry.request.path_shape;
+                let example = if named { format!("{host}{shape}") } else { shape.clone() };
+                let example = text::clean(&example, text::MAX_EXAMPLE_BYTES);
+                let token = finding.token.lit.as_str();
+                match self.beacons.get_mut(finding.rule.id.as_str()) {
+                    Some(beacon) => {
+                        beacon.token = beacon.token.min(token);
+                        if example < beacon.example {
+                            beacon.example.clone_from(&example);
+                        }
+                    }
+                    None => {
+                        self.beacons
+                            .insert(finding.rule.id.as_str(), Beacon { token, count: 0, example });
+                    }
+                }
+            }
+            // One request is one beacon, however many of its names are the
+            // rule's.
+            let mut rules: Vec<&str> = matchers
+                .judge(&names)
+                .edges
+                .iter()
+                .map(|finding| finding.rule.id.as_str())
+                .collect();
+            rules.dedup();
+            for rule in rules {
+                if let Some(beacon) = self.beacons.get_mut(rule) {
+                    beacon.count = beacon.count.saturating_add(1);
+                }
+            }
+        }
+
+        if !is_own {
+            return;
+        }
+        // Who answers for a host of the app's own: a name under another
+        // domain is somebody else.
+        let aliases =
+            entry.aliases.iter().map(|alias| (MatcherKind::CacheAlias, alias.as_str(), None));
+        let certificate = entry.certificate.iter().map(|(name, organization)| {
+            (MatcherKind::CacheCertificate, name.as_str(), organization.as_ref())
+        });
+        for (kind, name, organization) in aliases.chain(certificate) {
+            if name == host || registrable(name) == host_domain || !text::is_host(name) {
+                continue;
+            }
+            let mut network = HitAcc::new();
+            matchers.match_value(
+                MatcherKind::CacheDelivery,
+                Scope::Resource,
+                name.as_bytes(),
+                &mut network,
+            );
+            if !network.is_empty() {
+                self.delivery.merge(&network);
+                continue;
+            }
+            // The finding is about whoever answers: the domain the other
+            // name is under, which is what a company can be known by.
+            let behind = registrable(name).unwrap_or(name);
+            let key = (behind.to_owned(), kind, host.to_owned());
+            if !self.cloaked.contains_key(&key) && self.cloaked.len() >= MAX_CLOAKED {
+                self.cloaked_dropped = self.cloaked_dropped.saturating_add(1);
+                continue;
+            }
+            // The name as the cache stored it, and for a certificate the
+            // organization it was issued to.
+            let seen = match organization {
+                Some(organization) => format!("{name} ({organization})"),
+                None => name.to_owned(),
+            };
+            let seen = text::clean(&seen, text::MAX_EXAMPLE_BYTES);
+            let slot = self.cloaked.entry(key).or_insert_with(|| (0, seen.clone()));
+            slot.0 = slot.0.saturating_add(1);
+            if seen < slot.1 {
+                slot.1 = seen;
+            }
+        }
+    }
+
+    fn records(
+        &self,
+        subject: &Subject,
+        location: &RelPath,
+        matchers: &Matchers<'p>,
+        records: &mut Vec<Record>,
+    ) {
+        let edge = |object: ObjectRef, rule: &str, matcher, token: &str, count, example| {
+            Record::Edge(EdgeRecord {
+                v: V1,
+                collector: Collector::MacosHttpCache,
+                subject: subject.clone(),
+                edge: EdgeType::Channel,
+                grade: MatcherKind::CacheHost.grade(),
+                object,
+                rule: rule.to_owned(),
+                proof: Proof {
+                    matcher,
+                    token: token.to_owned(),
+                    count,
+                    example,
+                    location: location.clone(),
+                    region: Region::HttpCache,
+                    // A cache is data the app wrote, not code it ships.
+                    scope: Scope::Resource,
+                    max_sdk: None,
+                    state: None,
+                },
+            })
+        };
+        let sdk = |rule: &str| ObjectRef { kind: ObjectKind::Sdk, id: rule.to_owned() };
+        for hits in [&self.hosts, &self.delivery] {
+            for finding in matchers.judge(hits).edges {
+                records.push(edge(
+                    sdk(&finding.rule.id),
+                    &finding.rule.id,
+                    finding.matcher,
+                    &finding.token.lit,
+                    finding.count,
+                    finding.example,
+                ));
+            }
+        }
+        for (rule, beacon) in &self.beacons {
+            records.push(edge(
+                sdk(rule),
+                rule,
+                MatcherKind::CacheParam,
+                beacon.token,
+                beacon.count.max(1),
+                Some(beacon.example.clone()),
+            ));
+        }
+        for ((behind, kind, host), (count, seen)) in &self.cloaked {
+            records.push(edge(
+                ObjectRef { kind: ObjectKind::Host, id: behind.clone() },
+                declared::CLOAKED_HOST,
+                *kind,
+                host,
+                *count,
+                Some(seen.clone()),
+            ));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_app_id_spells_the_app_s_own_domain() {
+        assert_eq!(own_domain("com.example.app").as_deref(), Some("example.com"));
+        assert_eq!(own_domain("com.Example.Desktop.Helper").as_deref(), Some("example.com"));
+        assert_eq!(own_domain("uk.co.example.app").as_deref(), Some("example.co.uk"));
+        assert_eq!(own_domain("Example"), None);
+        assert_eq!(own_domain("com"), None);
+        // Read backwards it ends in a label no public suffix is.
+        assert_eq!(own_domain("notasuffix.example.app"), None);
+    }
+
+    #[test]
+    fn only_entry_files_are_entries() {
+        assert!(is_entry_name("0123456789abcdef_0"));
+        assert!(!is_entry_name("0123456789abcdef_1"));
+        assert!(!is_entry_name("0123456789abcdef_s"));
+        assert!(!is_entry_name("0123456789abcde_0"));
+        assert!(!is_entry_name("0123456789abcdeg_0"));
+        assert!(!is_entry_name("index"));
+        assert!(!is_entry_name("_0"));
+    }
+}

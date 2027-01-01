@@ -122,7 +122,7 @@ fn channel(
         }
     }
     for &(app, claim) in &apps {
-        if let Some(hosts) = block_hosts(pack, claim, found.category.headline)
+        if let Some(hosts) = block_hosts(pack, view, claim, found.category.headline)
             && !hosts.is_empty()
         {
             let named = if hosts.len() <= NAMED_HOSTS + 1 {

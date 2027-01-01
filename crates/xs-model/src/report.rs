@@ -65,6 +65,12 @@ pub struct Report {
     /// holds it. A report written before the field existed has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<ScanScope>,
+    /// What the scan read besides the artifacts themselves, in the order of
+    /// the list. Like the scope it is a fact about the scan. Absent when
+    /// the scan read nothing else, and in a report written before a scan
+    /// could.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_read: Vec<AlsoRead>,
     /// The three counts a reader sees first. They are a tally of `claims`
     /// and say nothing the claims do not.
     pub headline: Headline,
@@ -90,6 +96,47 @@ pub enum ScanScope {
     /// Paths were given: what they name was scanned and nothing else. The
     /// installed-app folders were not searched.
     Given,
+}
+
+/// Something a scan read besides the artifacts themselves: files in the
+/// home folder of whoever ran it, or in the computer's shared folders.
+///
+/// A report stores which and never a sentence, like the scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlsoRead {
+    /// What the scanned apps set up outside their bundles so that one of
+    /// their programs is started without the app being opened.
+    InstalledItems,
+    /// The HTTP cache each scanned app keeps in the home folder. Only a
+    /// scan that was asked to reads it.
+    AppCache,
+}
+
+impl AlsoRead {
+    /// What was read and what was not, as a clause after "This scan also
+    /// read".
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::InstalledItems => {
+                "what the scanned apps set up outside their bundles to be started without \
+                 being opened: the job files in ~/Library/LaunchAgents, /Library/LaunchAgents \
+                 and /Library/LaunchDaemons, the helper tools in \
+                 /Library/PrivilegedHelperTools, and the Native Messaging manifests in the \
+                 folders of browsers, of each only the keys that name a program, an app or an \
+                 extension"
+            }
+            Self::AppCache => {
+                "the HTTP cache each scanned app keeps in your home folder, under \
+                 ~/Library/Application Support or in the app's container: of each cached \
+                 answer the host, the shape of the path, the names of the query parameters, \
+                 the DNS aliases and the names on the certificate, and never a page, a cookie, \
+                 a header or the value of a parameter; a host is kept only if a rule names it \
+                 or it is under the app's own domain"
+            }
+        }
+    }
 }
 
 impl fmt::Display for ScanScope {
@@ -213,19 +260,21 @@ impl Headline {
     }
 }
 
-/// What an Android scan ships beside the headline: the SDKs of companies in
-/// categories the headline does not count, such as crash reporting, push
-/// messaging and payments.
+/// What a scan found beside the headline, of companies in categories the
+/// headline does not count: what an Android scan ships, such as crash
+/// reporting, push messaging and payments ([`android`](Self::android)), or
+/// the connections that were recorded, such as to a fraud and bot-detection
+/// service ([`contacted`](Self::contacted)).
 ///
 /// On Android most of what ships is a large company's infrastructure, which
 /// the headline leaves out on principle (hosting is not receiving). Shown
 /// beside the three counts, it keeps a scan whose counts are zero from
-/// reading as "nothing found". It is a tally of claims like the headline,
-/// is never stored in a report, and is no score.
+/// reading as "nothing found", and a count of no recorded connection from
+/// reading as "no connection was recorded". It is a tally of claims like
+/// the headline, is never stored in a report, and is no score.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Uncounted<'a> {
-    /// For each company, the SDKs of it that the Android apps ship, by
-    /// object id.
+    /// For each company, what is tallied of it, by object id.
     pub by_company: BTreeMap<&'a str, BTreeSet<&'a str>>,
 }
 
@@ -252,7 +301,27 @@ impl<'a> Uncounted<'a> {
         Self { by_company }
     }
 
-    /// How many SDKs.
+    /// Tallies the recorded connections the headline leaves out: channels
+    /// at `contacts` or above, of an app on any platform, that name a
+    /// company and do not count in the headline. The same companies the
+    /// first count of the headline would take, were their category counted.
+    #[must_use]
+    pub fn contacted(claims: &'a [Claim]) -> Self {
+        let mut by_company: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for claim in claims {
+            let (EdgeType::Channel, false, Some(company)) =
+                (claim.edge, claim.headline, claim.company.as_deref())
+            else {
+                continue;
+            };
+            if claim.grade >= Grade::Contacts {
+                by_company.entry(company).or_default().insert(&claim.object.id);
+            }
+        }
+        Self { by_company }
+    }
+
+    /// How many SDKs, or other things of the companies.
     #[must_use]
     pub fn sdks(&self) -> u32 {
         let count: usize = self.by_company.values().map(BTreeSet::len).sum();
@@ -430,6 +499,42 @@ mod tests {
         let mut host = android("com.example.c", "w", "acme", "crash_reporting");
         host.object.kind = ObjectKind::Host;
         assert_eq!(Uncounted::android(&[macos, declared, component, host]), Uncounted::default());
+    }
+
+    #[test]
+    fn beside_the_headline_the_connections_it_leaves_out_are_counted() {
+        let found = |object: &str, company: &str, category: &str, grade: Grade| {
+            let mut claim = claim("com.example.a", 1, company, grade);
+            claim.object.id = object.into();
+            claim.category = category.into();
+            claim.headline = category == "analytics";
+            claim
+        };
+        let mut host = found("vendor-cdn.example", "riskco", "cloaked_host", Grade::Contacts);
+        host.object.kind = ObjectKind::Host;
+        let claims = [
+            found("sdk/riskco", "riskco", "fraud_detection", Grade::Contacts),
+            host,
+            found("sdk/captcha", "captchaco", "fraud_detection", Grade::Confirmed),
+            // Counted in the headline, so not beside it.
+            found("sdk/posthog", "posthog", "analytics", Grade::Contacts),
+            // No connection recorded.
+            found("sdk/other", "otherco", "fraud_detection", Grade::Contains),
+        ];
+        assert_eq!(Headline::of(&claims).companies_contacts, 1);
+        let beside = Uncounted::contacted(&claims);
+        assert_eq!(beside.companies(), 2);
+        assert_eq!(
+            beside.by_company.get("riskco").map(|what| what.iter().copied().collect()),
+            Some(vec!["sdk/riskco", "vendor-cdn.example"])
+        );
+
+        // Only channels, and only claims that name somebody.
+        let mut access = found("sdk/x", "acme", "fraud_detection", Grade::Contacts);
+        access.edge = EdgeType::Access;
+        let mut unnamed = found("sdk/y", "acme", "fraud_detection", Grade::Contacts);
+        unnamed.company = None;
+        assert_eq!(Uncounted::contacted(&[access, unnamed]), Uncounted::default());
     }
 
     /// A report as `scope` makes it, with nothing else in it.

@@ -13,7 +13,7 @@ rules/core/*.toml ──compile──▶ rules/dist/core.pack.json ──sign─
 |---|---|---|
 | `core/pack.toml` | Layer name, version, the fixed list of categories | CC BY 4.0 |
 | `core/entities.toml` | Companies, each with its sources and the identifiers of its own apps and hosts | CC BY 4.0 |
-| `core/sdk/*.toml` | One rule per SDK | CC BY 4.0 |
+| `core/sdk/*.toml` | One rule per SDK or service; `cdn-*.toml`, one per delivery network or hosting platform; `capability-*.toml`, one per kind of code that can inspect the device | CC BY 4.0 |
 | `core/fixes.toml` | What a person can do: apps' own opt-out settings, and hosts of SDKs to block | CC BY 4.0 |
 | `dist/core.pack.json` | The compiled `core` layer | CC BY 4.0 |
 | `dist/core.pack.json.minisig` | Its detached minisign signature | — |
@@ -182,6 +182,51 @@ rule that names it, under that rule's category. The claim names the company
 feed is reported only that way: `update_feed` is the kind of that proof, not a
 matcher a rule may list, and the compiler refuses a rule that does.
 
+## What the cache matchers are given
+
+With `--app-cache` a scan reads the HTTP cache an app keeps
+([What a scan reads](../docs/scanning.md#an-apps-own-http-cache)). Three
+matchers are given values from it. A hit is graded `contacts`: the app
+fetched from there on this device.
+
+| Matcher | The value | Boundaries | Example token |
+|---|---|---|---|
+| `cache_host` | The host a cached answer was fetched from, in lowercase, and each DNS alias stored with it | `host`, `exact` | `{ lit = "hexagon-cdn.com", at = "host" }` |
+| `cache_param` | The name of one query parameter of a cached request. Never a value | `exact` | `{ lit = "hardwareConcurrency", at = "exact" }` |
+| `cache_delivery` | A DNS alias, or the name a certificate was issued to, of a host under the app's own domain | `host` | `{ lit = "cloudfront.net", at = "host" }` |
+
+- A `cache_host` token may be a bare registrable domain, unlike a content
+  token: it is compared with a hostname, not searched for in a binary.
+- `cache_param` recognises a beacon by its shape, on any host, also one
+  under the app's own domain. Parameter names are short and common one by
+  one, so a rule that uses it must set `min_distinct = { cache_param = N }`
+  high enough that only the vendor's own request has that many of the names
+  at once. The Sift rule asks for 16 of 31.
+- `cache_delivery` is for the names a delivery network or a hosting platform
+  documents for pointing a customer's host at it. Such a rule is in the
+  category `content_delivery`, and its hit says that the app's own server is
+  reached through that network. Without such a rule the same alias would be
+  reported as a third party behind a first-party name.
+
+`cache_alias` and `cache_certificate` are the kinds of proof of a third
+party behind a first-party name (category `cloaked_host`, built-in rule
+`observed/cloaked-host`), and `installed_item` the kind of proof of what an
+app set up outside its bundle. They are not matchers a rule may list. Who is
+behind a domain that answers for an app's host is decided like for any host:
+by the `domains` an entity lists in `entities.toml`. So to have a cloaked
+host named, add the domain to its company there, with a source.
+
+## Rules with no company
+
+A rule with `component = true` names no company. Besides libraries such as
+updaters (category `component`), this is how code that can inspect the
+device is described (category `device_inspection`): one rule per kind of
+capability, with the npm packages, the names in scripts and the names of
+system functions that give it away. Write the name of an imported function
+as the binary stores it, with its leading underscore
+(`_CGEventTapCreate`), and with the `word` boundary. Leave out a name that
+nearly every app has: a finding that is in every app says nothing.
+
 ## What the Android matchers look at
 
 Each matcher is given the values of one table of an `.apk` file, and a
@@ -262,7 +307,15 @@ lands (build plan, task 13).
 Endpoints, class names and package names are facts; take them from the SDK's
 source and the vendor's documentation and cite the page. Do not copy entries
 from DuckDuckGo Tracker Radar, Ghostery TrackerDB, Disconnect, the IAB Europe
-vendor list or F-Droid's `suss.json`: their licences do not allow it.
+vendor list or F-Droid's `suss.json`: their licences do not allow it. The
+same holds for lists of CNAME-cloaked trackers and for EasyList and
+EasyPrivacy: the names a vendor or a delivery network uses are taken from
+its own documentation or from a public record such as a certificate
+transparency log, and cited.
+
+A rule needs a public signature. A name from a press report is not one: no
+rule is keyed on it until a technical source shows what the code leaves in
+an app.
 
 ## The signing key
 

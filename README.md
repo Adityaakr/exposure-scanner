@@ -101,10 +101,19 @@ statement links to a record you can check by hand.
 | **Hosts an app declares** | An update feed on `ranchero.com`, first party to NetNewsWire | `SUFeedURL` in `Info.plist`; tracking domains in privacy manifests |
 | **What each app may access** | Camera, microphone, location, contacts, files, other apps | Usage descriptions and entitlements on macOS; `uses-permission` on Android |
 | **Browser extensions with powerful permissions** | May read and change data on every website you visit; may read your browsing history | `manifest.json` of every extension in your Chrome, Edge, Brave, Arc, Dia, Vivaldi, Chromium and Firefox profiles |
+| **Fraud, bot-detection and device-fingerprinting services** | Sift, Fingerprint, DataDome, hCaptcha: services that collect what tells one device from another | The same markers as any SDK; with `--app-cache`, the hosts the app's own HTTP cache holds an answer from |
+| **A third party behind a first-party name** | `s-cdn.example.com`, a host under the app publisher's own domain, answered by a server of Sift Science, Inc. | With `--app-cache`: the DNS alias and the certificate the app's own HTTP cache stored for that host |
+| **Code that can inspect the device** | Keyboard and mouse monitoring outside the app, screen capture, hardware identifiers, listing other apps and windows | The names of the system functions a binary or native module imports, npm packages, and names in Electron scripts. Reported as what the app is able to do, with no company |
+| **What an app set up outside its bundle** | A job that starts one of its programs at login; a file in a browser's folder that lets two extensions start one | Job files in the `LaunchAgents` and `LaunchDaemons` folders, helper tools, login items, and Native Messaging manifests in the folders of browsers |
 
-The built-in rule pack recognises 48 SDKs across analytics, advertising,
-attribution, profiling, session replay, crash reporting and customer
-messaging ([full list](docs/scanning.md#the-built-in-rule-pack)).
+The built-in rule pack has 89 rules: 63 SDKs and services across analytics,
+advertising, attribution, profiling, session replay, crash reporting,
+customer messaging and fraud and bot detection; 18 delivery networks and
+hosting platforms, so that an app's own server behind one is named as that;
+and 8 kinds of code that can inspect the device
+([full list](docs/scanning.md#the-built-in-rule-pack)). How the last four
+rows came about, and what they cannot show:
+[Hidden modules](docs/hidden-modules.md).
 
 A scan of two of the repository's test fixtures, a synthetic Electron app and
 a synthetic Android package:
@@ -146,7 +155,7 @@ flowchart LR
         AN["Android: zip, DEX, manifest,<br/>resource table (APK and bundle)"]
         BX["Browser extensions:<br/>manifest.json"]
     end
-    RP[("Signed rule pack<br/>48 SDK rules, company map")] --> MT
+    RP[("Signed rule pack<br/>89 rules, company map")] --> MT
     COL --> MT["Matchers<br/>literal tokens with boundaries"]
     MT --> EV[("Evidence set<br/>records keyed by SHA-256")]
     COL -- "permissions, declared hosts" --> EV
@@ -243,7 +252,8 @@ $ exposure scan
 ```
 
 That is all. On macOS it reads the apps in `/Applications` and
-`~/Applications` and the extensions in your browser profiles, writes the
+`~/Applications`, what those apps set up outside their bundles to be started
+without being opened, and the extensions in your browser profiles, writes the
 report to `~/Library/Application Support/exposure/report.html`, opens it in
 your browser, and prints what needs your attention first. The output looks
 like this (the apps and counts here are made up):
@@ -278,7 +288,8 @@ the repository's test fixtures is committed.
 
 ```
 exposure scan [PATH...] [--html FILE] [--json FILE] [--no-open] [--threads N] [--no-cache]
-              [--fail-on CONDITION]...              scan apps, extensions, or folders of them
+              [--installed-items] [--app-cache] [--fail-on CONDITION]...
+                                                    scan apps, extensions, or folders of them
 exposure report FILE [--html FILE] [--json FILE] [--fail-on CONDITION]...
                                                     derive the report again from saved evidence
 exposure diff OLD NEW [--json FILE] [--fail-on CONDITION]...
@@ -297,6 +308,8 @@ exposure --help | --version
 | `--no-open` | Do not open the report in the browser. |
 | `--threads N` | Worker threads. Default: one per core. The report does not depend on it. |
 | `--no-cache` | Read every app again, and neither use nor keep the results cache. |
+| `--installed-items` | With a `PATH`: also read what the apps at the `PATH`s set up outside their bundles to be started without being opened, as a scan without a `PATH` does. |
+| `--app-cache` | Also read the HTTP cache each scanned app keeps in your home folder, as Electron apps do. It shows which hosts the app has contacted on this Mac, and finds a host under the app's own domain that another company answers for. Off unless given: see below. |
 | `--fail-on CONDITION` | Exit with status 3 when a finding meets `CONDITION`, after the reports are written: `headline` (a finding that counts in the headline), `category:ID` (such as `category:analytics`) or `company:ID` (such as `company:google`). `exposure rules show` lists the ids. Can be given more than once; any match fails. For `diff`, only the findings that newly meet it are checked: those `NEW` adds, and those that meet it in `NEW` but did not in `OLD`, such as a finding of the app's own vendor that moves from `declares` to `contains`. The summary on standard error names each such finding, its app and company, and why it is new: added, a grade change, now third-party, now counted in the headline, a new category or another company, so a finding the comparison does not list is still named. |
 
 | Exit status | Means |
@@ -324,6 +337,36 @@ name refers to one, its message catalogue) is read: never your history,
 cookies, bookmarks, saved logins or pages. Each powerful permission becomes
 an access claim such as "may read and change data on every website you
 visit", which names no company and is not counted in the headline.
+
+**What an app set up outside its bundle.** A scan without a `PATH` also
+reads the job files in `~/Library/LaunchAgents`, `/Library/LaunchAgents` and
+`/Library/LaunchDaemons`, the helper tools in
+`/Library/PrivilegedHelperTools`, and the Native Messaging manifests in the
+folders of browsers. Of each file only the keys that name a program, an app
+or an extension are read, and a file that names no scanned app is passed
+over. What an app ships in its bundle to be registered the same way is read
+with the bundle. Each becomes an access claim, such as "Background program
+at login" or "Link to browser extensions", which names no company. For a
+manifest the report lists the extensions it lets in, and says for each
+whether the browser is used on this account and whether the extension is
+installed. With a `PATH`, these folders are read only with
+`--installed-items`.
+
+**An app's own HTTP cache (`--app-cache`).** Electron and other
+Chromium-based apps keep an HTTP cache: the `Cache_Data` folders under
+`~/Library/Application Support/<the app's name or id>`, and under
+`~/Library/Containers` for a sandboxed app. A folder that two scanned apps
+declare the name of is read for neither, and the report says so. With
+`--app-cache` the scan reads,
+of each cached answer, the host, the shape of the path (numbers and
+identifiers taken out), the names of the query parameters, the DNS aliases
+and the name and organization on the certificate. It never reads a page, a
+cookie, a header or the value of a parameter. A host is kept in the report
+only if a rule names it or it is under the app's own domain; every other
+host is counted and forgotten. From this come findings at grade `contacts`,
+and the finding "Third party behind a first-party name". It is off unless
+given, because a cache says what you did with an app, which an app's files
+do not.
 
 **The results cache.** A scan keeps what it found in each app, one file per
 app, readable by its owner only, in `~/Library/Caches/exposure` on macOS (or
@@ -394,7 +437,7 @@ its evidence supports, and new evidence can raise a grade but never lower it.
 |---|---|---|---|
 | `declares` | declares | The app's own files name the endpoint, such as an update feed or a tracking domain in a privacy manifest | Reported now |
 | `contains` | ships | The app ships the SDK's code: a class, package, framework or endpoint literal | Reported now |
-| `contacts` | contacted | The OS or a capture recorded a connection | Milestone 2 |
+| `contacts` | contacted | A connection was recorded: the HTTP cache an app keeps holds an answer from there | Reported now, with `--app-cache` |
 | `confirmed` | confirmed | The receiver lists the sender, or a payload was inspected | Milestone 4 |
 
 What an app may access has its own ladder: `requested` (the app asks for it;
@@ -404,8 +447,8 @@ become "sends pictures to an analytics company".
 
 > [!NOTE]
 > `contains` proves presence, not use. An app can ship code it never calls,
-> or code of a service that has been retired. Only `contacts` shows a live
-> flow.
+> or code of a service that has been retired. Only `contacts` shows that a
+> service was reached, and it shows no more than that: not what was sent.
 
 **The headline is three counts, and there is no score:** companies at
 `contacts` or above, companies at `contains`, and apps with at least one
@@ -413,7 +456,7 @@ third-party channel.
 
 | Counted | Not counted |
 |---|---|
-| Claims that name a company, in five categories: advertising, analytics, attribution, profiling, session replay | Crash reporting, push delivery, payments and billing, customer messaging, update feeds, declared tracking domains no rule names, components (libraries with no company, such as updaters), unmapped hosts, and every access claim |
+| Claims that name a company, in five categories: advertising, analytics, attribution, profiling, session replay | Crash reporting, push delivery, payments and billing, customer messaging, fraud and bot detection, delivery networks, a third party behind a first-party name, update feeds, declared tracking domains no rule names, components (libraries with no company, such as updaters), code that can inspect the device, unmapped hosts, and every access claim |
 
 Each claim says whether it counts in its `headline` field, so the numbers can
 be recounted from the claims. A host under no domain the rule pack lists is
@@ -425,7 +468,9 @@ its **What you can do** checklist that matter most, each in one sentence with
 its first step. The whole checklist follows, and every finding has its steps
 too: an app's own opt-out where its publisher documents one;
 hosts to block with an outbound firewall such as LuLu or Little Snitch, given
-only for the counted categories and declared tracking domains; the
+only for the counted categories, declared tracking domains, fraud and bot
+detection, and a third party behind a first-party name, for which the host
+to block is the app's own; the
 **System Settings > Privacy & Security** pane, or the Android
 **Settings > Apps** page, of each permission; and how to narrow or remove a
 browser extension. The scanner applies none of it. What holds for one app or
@@ -444,8 +489,8 @@ discipline.
 | Guarantee | How it is enforced |
 |---|---|
 | **Local only.** Nothing leaves the machine. | There is no network code. `cargo deny` bans every crate that can open a socket; CI checks that the binary imports no socket function and runs a scan in a network namespace with no interfaces, under `strace`, and under a macOS sandbox that denies the network. |
-| **Read only.** A scan changes no app and executes nothing. | Collectors only open files for reading. Symbolic links inside an app are never followed. Nothing is extracted to disk. Of a browser profile, only the extensions are opened: their manifests, and Firefox add-on archives. The one process `exposure` starts is macOS's opener for the report it has just written, after the scan, in a terminal, unless `--no-open`; elsewhere it starts none. |
-| **Deterministic.** Same evidence, rule pack and scope, same bytes. | Derivation and rendering live in `no_std` crates that cannot read a clock, a file or the environment. Records hold paths inside an app, never paths of your machine. The HTML report holds no date, no device name and no path you gave. |
+| **Read only.** A scan changes no app and executes nothing. | Collectors only open files for reading. Symbolic links inside an app are never followed. Nothing is extracted to disk. Of a browser profile, only the extensions are opened: their manifests, and Firefox add-on archives; of a browser's folder, also the Native Messaging manifests, and whether an extension such a manifest names has a folder there. Of an app's HTTP cache, and only with `--app-cache`, the address and the stored description of each answer are read, never the answer. The one process `exposure` starts is macOS's opener for the report it has just written, after the scan, in a terminal, unless `--no-open`; elsewhere it starts none. |
+| **Deterministic.** Same evidence, rule pack and scope, same bytes. | Derivation and rendering live in `no_std` crates that cannot read a clock, a file or the environment. Records hold paths inside an app, and for what an app keeps outside its bundle a path from your home folder or from the system's `Library` on; never the path of your home folder or of an app. The HTML report holds no date, no device name and no path you gave. |
 | **Minimal storage.** | Only two things are written: the report (the file you name, or `report.html` in a private folder), and the results cache. Both are readable by their owner only, in folders only the owner can open. The cache holds the same records the report shows, no paths and no file lists; it can be deleted at any time and is off with `--no-cache`. |
 | **Rules are data.** | A rule is a literal and a boundary from a fixed list: no regular expressions, no scripts. The scanner only loads a pack whose signature verifies against a key built into the binary. |
 
@@ -456,9 +501,15 @@ A report is only as complete as what a device can show. It cannot see:
 - **What happens on servers.** What a company forwards to others from its own
   servers never touches the device.
 - **What is inside encrypted traffic.** TLS hides the payload; the current
-  build observes no traffic at all.
+  build observes no traffic at all. With `--app-cache` it reads what an app's
+  own HTTP cache stored about the answers it got, which is who answered and
+  never what was said.
 - **First-party proxying.** An app that sends data to a tracker through its
-  own domain looks like a first-party host.
+  own domain looks like a first-party host. One case leaves a trace: when the
+  tracker's own server answers under the app's domain, the app's HTTP cache
+  holds that server's other name and its certificate, and a scan with
+  `--app-cache` reports a third party behind a first-party name. A proxy on
+  the publisher's own server leaves nothing on the device.
 - **SDKs without a rule.** Only what the rule pack has a rule for is
   recognised. A clean report does not mean an app is clean.
 - **Use.** Shipping code is not running it.
@@ -490,7 +541,7 @@ Milestone 1 in detail:
 |---|---|
 | Workspace, guardrails, CI on Linux and macOS | Done |
 | Evidence format v1: canonical JSON, record ids, evidence set | Done |
-| Rule pack: source format, compiler and lints, signature check, signed built-in pack of 48 rules | Done |
+| Rule pack: source format, compiler and lints, signature check, signed built-in pack of 89 rules | Done |
 | Match engine: literal search with boundaries, exact and prefix tables, false-positive controls | Done |
 | Collectors: macOS bundles, Electron apps, Android packages | Done |
 | Browser extension collector (ahead of milestone 2) | Done |
@@ -531,7 +582,7 @@ flowchart TD
 | Crate | Role | Can use |
 |---|---|---|
 | `xs-model` | Evidence, claim and pack types; canonical JSON; record ids | `no_std` |
-| `xs-formats` | Parsers over byte slices: Mach-O, code signature, property lists, asar, zip, DEX, binary Android XML, extension manifests | std, without file, network, clock or environment APIs |
+| `xs-formats` | Parsers over byte slices: Mach-O, code signature, property lists, asar, zip, DEX, binary Android XML, extension manifests, HTTP cache entries and certificate names, launchd job files, Native Messaging manifests | std, without file, network, clock or environment APIs |
 | `xs-match` | Matchers compiled from a pack; controls against false positives | `no_std` |
 | `xs-rules` | Pack loader and signature check; the source compiler behind a tooling-only feature | std, without file access |
 | `xs-derive` | Evidence and pack in, claims out | `no_std` |
@@ -576,7 +627,7 @@ benchmark on the fixtures for its memory and determinism gates.
 
 | Property | Pass condition | Test | Runs |
 |---|---|---|---|
-| **Finds what is there** | At least 95% recall of planted SDK markers | `canary`: every token of every rule of the built-in pack is planted the way the SDK leaves it (framework folders, Objective-C classes and strings in Mach-O files, privacy manifests, DEX classes and strings, manifest components and files in APKs, npm packages and script literals in asar archives), one synthetic app per rule and kind of witness, and scanned through the real collectors: 231 of 231 plants found for the 48 rules. Real apps pinned by hash give their expected findings | Every change |
+| **Finds what is there** | At least 95% recall of planted SDK markers | `canary`: every token of every rule of the built-in pack is planted the way the SDK leaves it (framework folders, Objective-C classes and strings in Mach-O files, privacy manifests, DEX classes and strings, manifest components and files in APKs, npm packages and script literals in asar archives, hosts, parameter names and DNS aliases in the entries of an HTTP cache), one synthetic app per rule and kind of witness, and scanned through the real collectors: 359 of 359 plants found for the 89 rules. Real apps pinned by hash give their expected findings | Every change |
 | **Does not cry wolf** | No channel to another company than the app's publisher, at any grade, in a negative control | `negative_corpus`: 30 real apps pinned by hash, 15 for Android and 15 for macOS, including hard negatives: a browser that embeds Chromium (Cromite), two ad blockers (RethinkDNS, personalDNSfilter), Electron apps (VSCodium, Bitwarden desktop), an app whose bundled data names dozens of SDKs (TrackerControl), and one whose bundled documentation holds an analytics snippet (Bitwarden desktop). An app's own update feed is allowed even when another company, such as GitHub, hosts it | A subset of 8 on every change; all 30 nightly |
 | **Deterministic** | Same evidence and rule pack give a byte-identical report | Input order (sorted, reversed, shuffled), thread count, install location and cache state (off, empty, full, damaged); committed fixture reports reproduce on Linux and macOS | Every change |
 | **Private** | No socket opened during a scan | Dependency bans, symbol audit, network namespace, `strace`, macOS sandbox, each with a control that must be caught | Every change |
@@ -585,8 +636,9 @@ benchmark on the fixtures for its memory and determinism gates.
 
 Parsers also run under property tests with arbitrary and damaged input. The
 zip, DEX, Android manifest, Android resource table, app bundle and extension
-manifest parsers and the Android collector run under libFuzzer for 60 s per
-target in CI.
+manifest parsers, the readers of an HTTP cache entry, its certificate, a
+launchd job file and a Native Messaging manifest, and the Android collector
+run under libFuzzer for 60 s per target in CI.
 
 ```console
 $ cargo test --workspace --all-features

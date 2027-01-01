@@ -13,7 +13,14 @@
 //! * a `uses-permission` element in an Android manifest
 //!   ([`MatcherKind::AndroidPermission`]).
 //!
-//! All three say what the app **may** access, graded
+//! A fourth kind of witness is what an app sets up so that one of its
+//! programs is started without the app being opened
+//! ([`MatcherKind::InstalledItem`]): a login item, a launch agent or daemon,
+//! a helper tool that runs as root, or a Native Messaging manifest in the
+//! folder of a browser. The keys are the names of the folders the platform
+//! looks in.
+//!
+//! All of them say what the app **may** access, graded
 //! [`requested`](crate::record::Grade::Requested). None says that the user
 //! allowed it or that the app ever did it, and a report words it that way:
 //! "may access", never more.
@@ -65,7 +72,7 @@ pub const SANDBOX_ENTITLEMENT: &str = "com.apple.security.app-sandbox";
 const ANDROID_HEALTH_PREFIX: &str = "android.permission.health.";
 
 /// The categories, in the order a report lists them.
-pub const CATEGORIES: [Category; 10] = [
+pub const CATEGORIES: [Category; 11] = [
     Category { id: "capture", name: "Camera, microphone and screen" },
     Category { id: "location", name: "Location" },
     Category { id: "personal_data", name: "Personal data" },
@@ -76,6 +83,7 @@ pub const CATEGORIES: [Category; 10] = [
     Category { id: "system_control", name: "Control of other apps and the system" },
     Category { id: "tracking", name: "Tracking identifiers" },
     Category { id: "authentication", name: "Authentication" },
+    Category { id: "background", name: "Starting without being opened" },
 ];
 
 const fn permission_of(
@@ -87,8 +95,12 @@ const fn permission_of(
     Permission { id, name, phrase, category }
 }
 
+/// The category of what an app sets up so that a program of its own is
+/// started without the app being opened.
+pub const CATEGORY_BACKGROUND: &str = "background";
+
 /// Every permission, in id order.
-pub const PERMISSIONS: [Permission; 52] = [
+pub const PERMISSIONS: [Permission; 57] = [
     permission_of("accounts", "Accounts", "the list of accounts on your device", "personal_data"),
     permission_of(
         "advertising-id",
@@ -121,6 +133,13 @@ pub const PERMISSIONS: [Permission; 52] = [
         "Body sensors",
         "body sensors such as a heart-rate monitor",
         "personal_data",
+    ),
+    permission_of(
+        "browser-bridge",
+        "Link to browser extensions",
+        "your browsers, so that the extensions it names can start one of its programs and \
+         exchange messages with it",
+        "background",
     ),
     permission_of("calendars", "Calendars", "your calendars", "personal_data"),
     permission_of(
@@ -156,6 +175,20 @@ pub const PERMISSIONS: [Permission; 52] = [
         "system_control",
     ),
     permission_of(
+        "launch-agent",
+        "Background program at login",
+        "your login session, to run one of its programs in the background without being \
+         opened",
+        "background",
+    ),
+    permission_of(
+        "launch-daemon",
+        "Background program for the whole computer",
+        "the computer as a whole, to run one of its programs in the background for every \
+         user, as the system",
+        "background",
+    ),
+    permission_of(
         "local-network",
         "Local network",
         "devices on your local network",
@@ -167,6 +200,12 @@ pub const PERMISSIONS: [Permission; 52] = [
         "Location in the background",
         "your location while the app is in the background",
         "location",
+    ),
+    permission_of(
+        "login-item",
+        "Opens at login",
+        "your login session, to be opened when you log in",
+        "background",
     ),
     permission_of(
         "media-library",
@@ -224,6 +263,12 @@ pub const PERMISSIONS: [Permission; 52] = [
         "personal_data",
     ),
     permission_of("pictures-folder", "Pictures folder", "your Pictures folder", "files"),
+    permission_of(
+        "privileged-helper",
+        "Helper tool with administrator rights",
+        "the computer as an administrator, through a helper tool that runs as the system",
+        "background",
+    ),
     permission_of("reminders", "Reminders", "your reminders", "personal_data"),
     permission_of("removable-volumes", "Removable drives", "files on removable drives", "files"),
     permission_of(
@@ -408,6 +453,20 @@ const ANDROID_PERMISSIONS: &[(&str, &str)] = &[
     ("com.google.android.gms.permission.AD_ID", "advertising-id"),
 ];
 
+/// What an app sets up so that one of its programs is started without the
+/// app being opened, each with the permission it stands for. The keys are
+/// the names macOS and the browsers give the folders they look in, and the
+/// key of the `Info.plist` that names an app's helper tools (Apple, "Service
+/// Management"; Chrome for Developers, "Native messaging").
+const INSTALLED_ITEMS: &[(&str, &str)] = &[
+    ("LaunchAgents", "launch-agent"),
+    ("LaunchDaemons", "launch-daemon"),
+    ("LoginItems", "login-item"),
+    ("NativeMessagingHosts", "browser-bridge"),
+    ("PrivilegedHelperTools", "privileged-helper"),
+    ("SMPrivilegedExecutables", "privileged-helper"),
+];
+
 /// The built-in rules behind access edges, one per place an app asks in.
 /// Like the [`declared`](crate::record::declared) rules, they cannot collide
 /// with a pack rule, whose id starts with `sdk/`.
@@ -418,6 +477,28 @@ pub mod rule {
     pub const ENTITLEMENT: &str = "access/entitlement";
     /// A `uses-permission` element in an Android manifest.
     pub const ANDROID_PERMISSION: &str = "access/android-permission";
+    /// Something set up so that a program of the app is started without the
+    /// app being opened.
+    pub const INSTALLED_ITEM: &str = "access/installed-item";
+}
+
+/// The keys of [`MatcherKind::InstalledItem`], as a proof names them.
+pub mod item {
+    /// A launch agent: a property list in a `LaunchAgents` folder.
+    pub const LAUNCH_AGENTS: &str = "LaunchAgents";
+    /// A launch daemon: a property list in a `LaunchDaemons` folder.
+    pub const LAUNCH_DAEMONS: &str = "LaunchDaemons";
+    /// A login item: an app in the `Contents/Library/LoginItems` folder of
+    /// a bundle.
+    pub const LOGIN_ITEMS: &str = "LoginItems";
+    /// A Native Messaging manifest in the folder of a browser.
+    pub const NATIVE_MESSAGING_HOSTS: &str = "NativeMessagingHosts";
+    /// A helper tool installed in `/Library/PrivilegedHelperTools`, or
+    /// shipped in `Contents/Library/LaunchServices` to be installed there.
+    pub const PRIVILEGED_HELPER_TOOLS: &str = "PrivilegedHelperTools";
+    /// The key of an `Info.plist` that names the helper tools an app may
+    /// install.
+    pub const PRIVILEGED_EXECUTABLES: &str = "SMPrivilegedExecutables";
 }
 
 /// The keys of one kind of declaration, or `None` for a matcher kind that is
@@ -427,6 +508,7 @@ const fn keys(matcher: MatcherKind) -> Option<&'static [(&'static str, &'static 
         MatcherKind::UsageDescription => Some(USAGE_DESCRIPTIONS),
         MatcherKind::Entitlement => Some(ENTITLEMENTS),
         MatcherKind::AndroidPermission => Some(ANDROID_PERMISSIONS),
+        MatcherKind::InstalledItem => Some(INSTALLED_ITEMS),
         _ => None,
     }
 }
@@ -439,6 +521,7 @@ pub const fn rule_of(matcher: MatcherKind) -> Option<&'static str> {
         MatcherKind::UsageDescription => Some(rule::USAGE_DESCRIPTION),
         MatcherKind::Entitlement => Some(rule::ENTITLEMENT),
         MatcherKind::AndroidPermission => Some(rule::ANDROID_PERMISSION),
+        MatcherKind::InstalledItem => Some(rule::INSTALLED_ITEM),
         _ => None,
     }
 }
@@ -534,8 +617,12 @@ mod tests {
     use super::*;
     use crate::pack::is_category_id;
 
-    const DECLARATIONS: [MatcherKind; 3] =
-        [MatcherKind::UsageDescription, MatcherKind::Entitlement, MatcherKind::AndroidPermission];
+    const DECLARATIONS: [MatcherKind; 4] = [
+        MatcherKind::UsageDescription,
+        MatcherKind::Entitlement,
+        MatcherKind::AndroidPermission,
+        MatcherKind::InstalledItem,
+    ];
 
     #[test]
     fn electron_s_own_wording_is_told_from_an_app_s() {
@@ -618,6 +705,23 @@ mod tests {
         assert_eq!(declared(MatcherKind::PrivacyManifest, "NSCameraUsageDescription"), None);
         assert_eq!(rule_of(MatcherKind::PrivacyManifest), None);
         assert_eq!(rule_of(MatcherKind::Entitlement), Some(rule::ENTITLEMENT));
+    }
+
+    #[test]
+    fn what_an_app_sets_up_to_be_started_is_a_kind_of_its_own() {
+        let installed = |key| declared(MatcherKind::InstalledItem, key).map(|found| found.id);
+        assert_eq!(installed(item::LAUNCH_AGENTS), Some("launch-agent"));
+        assert_eq!(installed(item::LAUNCH_DAEMONS), Some("launch-daemon"));
+        assert_eq!(installed(item::LOGIN_ITEMS), Some("login-item"));
+        assert_eq!(installed(item::NATIVE_MESSAGING_HOSTS), Some("browser-bridge"));
+        assert_eq!(installed(item::PRIVILEGED_HELPER_TOOLS), Some("privileged-helper"));
+        assert_eq!(installed(item::PRIVILEGED_EXECUTABLES), Some("privileged-helper"));
+        assert_eq!(installed("launchagents"), None);
+        assert_eq!(declared(MatcherKind::Entitlement, item::LAUNCH_AGENTS), None);
+        assert_eq!(rule_of(MatcherKind::InstalledItem), Some(rule::INSTALLED_ITEM));
+        for id in ["launch-agent", "launch-daemon", "login-item", "browser-bridge"] {
+            assert_eq!(permission(id).unwrap().category, "background", "{id}");
+        }
     }
 
     #[test]

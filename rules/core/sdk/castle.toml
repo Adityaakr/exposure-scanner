@@ -1,0 +1,22 @@
+id = "sdk/castle"
+name = "Castle"
+entity = "castle"
+category = "fraud_detection"
+sources = [
+    "https://raw.githubusercontent.com/castle/castle-android/3.1.11/castle/src/main/java/io/castle/android/CastleConfiguration.java",
+    "https://raw.githubusercontent.com/castle/castle-ios/master/README.md",
+    "https://registry.npmjs.org/@castleio/castle-js/-/castle-js-2.8.5.tgz",
+    "https://registry.npmjs.org/@castleio/react-native-castle/-/react-native-castle-4.1.0.tgz",
+    "https://repo1.maven.org/maven2/io/castle/android/castle/4.2.2/castle-4.2.2.aar",
+]
+
+# Account-abuse and bot detection, built on a device fingerprint. Its SDKs
+# have an option for a custom API domain.
+[match]
+android_class_prefix = ["io.castle.android.", "io.castle.highwind."]
+npm_package = ["@castleio/castle-js", "@castleio/react-native-castle"]
+content_literal = [{ lit = "m.castle.io", at = "host" }]
+dex_string = [{ lit = "m.castle.io", at = "host" }]
+apple_framework = ["CastleSDK.framework"]
+macho_token = [{ lit = "m.castle.io", at = "host" }]
+cache_host = ["m.castle.io"]

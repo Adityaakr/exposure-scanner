@@ -218,16 +218,38 @@ fn scan_real(cache: &Path, app: &str) -> Report {
 }
 
 /// The SDKs the channel claims of a report name, other than components,
-/// which are libraries with no network side of their own and name no company.
+/// which are libraries with no network side of their own, and code that
+/// can inspect the device ([`capabilities`]). Neither names a company.
 fn companies_sdks(report: &Report) -> Vec<&str> {
     let mut sdks: Vec<&str> = report
         .claims
         .iter()
-        .filter(|claim| claim.edge == EdgeType::Channel && claim.category != "component")
+        .filter(|claim| {
+            claim.edge == EdgeType::Channel
+                && claim.category != "component"
+                && claim.category != "device_inspection"
+        })
         .map(|claim| claim.object.id.as_str())
         .collect();
     sdks.sort_unstable();
     sdks
+}
+
+/// What a report says the app's code can inspect of the device. Each is
+/// code that is present, names no company and counts nowhere.
+fn capabilities(report: &Report) -> Vec<&str> {
+    let mut found: Vec<&str> = report
+        .claims
+        .iter()
+        .filter(|claim| claim.edge == EdgeType::Channel && claim.category == "device_inspection")
+        .inspect(|claim| {
+            assert_eq!((claim.company.as_deref(), claim.headline), (None, false), "{claim:#?}");
+            assert_eq!(claim.grade, Grade::Contains, "{claim:#?}");
+        })
+        .map(|claim| claim.object.id.as_str())
+        .collect();
+    found.sort_unstable();
+    found
 }
 
 /// The components a report names. Each one names no company and counts
@@ -289,6 +311,20 @@ fn logseq_reports_sentry_and_posthog_from_app_code() {
     assert_eq!(companies_sdks(&report), ["sdk/posthog", "sdk/sentry"], "{:#?}", report.claims);
     // The updaters it ships: Electron's own, and electron-builder's.
     assert_eq!(components(&report), ["sdk/electron-updater", "sdk/squirrel"]);
+    // Among its packages is a web server, fastify, which lists the network
+    // interfaces to say which addresses it listens on. One name in a
+    // library's script: said, as what it is and where, at low confidence.
+    assert_eq!(capabilities(&report), ["sdk/capability-network-scan"]);
+    let listing = claim(&report, "sdk/capability-network-scan");
+    assert_eq!(listing.confidence, Confidence::Low);
+    assert_eq!(
+        proofs(&report, listing),
+        [format!(
+            "{} files dependency networkInterfaces 1 node_modules/fastify/lib/server.js in \
+             Contents/Resources/app.asar",
+            MatcherKind::ContentLiteral
+        )]
+    );
     assert_eq!(may_access(&report), TEMPLATE_ASKS_FOR);
     for (sdk, company, token) in [
         ("sdk/sentry", "sentry", "sentry.javascript."),
@@ -316,8 +352,15 @@ fn logseq_reports_sentry_and_posthog_from_app_code() {
 /// Build plan, task 7: "Bitwarden desktop and Obsidian report nothing."
 ///
 /// Nothing that names a company: what they report is the updaters they ship,
-/// which are components. Squirrel is part of Electron on macOS, so every
-/// Electron app has it.
+/// which are components, and for Bitwarden code that can list processes.
+/// Squirrel is part of Electron on macOS, so every Electron app has it.
+///
+/// Three markers were taken out of the rules because these apps showed them
+/// to say nothing: the packages that check for a container, which come with
+/// the package that opens a link (in Logseq and Bitwarden); the bare name
+/// of Electron's screen-capture module, which a list of Electron's modules
+/// holds (in Obsidian) and a library that wraps them (in Bitwarden); and
+/// the system call `gethostuuid`, which SQLite makes (in Bitwarden).
 ///
 /// Bitwarden's archive carries an analytics snippet in the demo page of a
 /// search library (`node_modules/lunr/index.html`), which is not the app's
@@ -329,6 +372,42 @@ fn bitwarden_desktop_reports_nothing() {
     let report = scan_real(&cache, app);
     assert!(companies_sdks(&report).is_empty(), "{:#?}", report.claims);
     assert_eq!(components(&report), ["sdk/electron-updater", "sdk/squirrel"]);
+    // A password manager that fills in other apps: its native module
+    // imports the call that lists every process, and its autofill
+    // extension asks which apps are running.
+    assert_eq!(capabilities(&report), ["sdk/capability-process-list"]);
+    let listing = claim(&report, "sdk/capability-process-list");
+    let mut imports: Vec<(&str, &str)> = listing
+        .evidence
+        .iter()
+        .map(|id| {
+            let Some(Record::Edge(edge)) = report.evidence.get(id) else {
+                panic!("the claim cites a record the report does not carry");
+            };
+            assert_eq!(edge.proof.matcher, MatcherKind::MachoToken);
+            (edge.proof.token.as_str(), edge.proof.location.as_str())
+        })
+        .collect();
+    imports.sort_unstable();
+    assert_eq!(
+        imports,
+        [
+            (
+                "_proc_listallpids",
+                "Contents/Resources/app.asar.unpacked/node_modules/@bitwarden/desktop-napi/\
+                 desktop_napi.darwin-arm64.node"
+            ),
+            (
+                "_proc_listallpids",
+                "Contents/Resources/app.asar.unpacked/node_modules/@bitwarden/desktop-napi/\
+                 desktop_napi.darwin-x64.node"
+            ),
+            (
+                "runningApplications",
+                "Contents/PlugIns/autofill-extension.appex/Contents/MacOS/autofill-extension"
+            ),
+        ]
+    );
     assert_eq!(may_access(&report), TEMPLATE_ASKS_FOR);
     assert_eq!(report.headline, Headline::default());
     assert!(bytes_scanned(&report) >= archive_len(&cache, app, "app.asar"));
@@ -341,6 +420,8 @@ fn obsidian_reports_nothing() {
     let report = scan_real(&cache, app);
     assert!(companies_sdks(&report).is_empty(), "{:#?}", report.claims);
     assert_eq!(components(&report), ["sdk/squirrel"]);
+    // The negative control stays one: no code that inspects the device.
+    assert_eq!(capabilities(&report), [""; 0]);
     assert_eq!(
         may_access(&report),
         [

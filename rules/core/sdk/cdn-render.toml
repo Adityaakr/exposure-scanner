@@ -1,0 +1,8 @@
+id = "sdk/cdn-render"
+name = "Render"
+entity = "render"
+category = "content_delivery"
+sources = ["https://render.com/docs/configure-other-dns"]
+
+[match]
+cache_delivery = ["onrender.com"]

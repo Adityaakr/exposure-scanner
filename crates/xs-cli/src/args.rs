@@ -9,7 +9,7 @@ use lexopt::prelude::*;
 pub(crate) const USAGE: &str = "\
 usage:
   exposure scan [PATH...] [--html FILE] [--json FILE] [--no-open] [--threads N] [--no-cache]
-                [--fail-on CONDITION]...
+                [--installed-items] [--app-cache] [--fail-on CONDITION]...
   exposure report FILE [--html FILE] [--json FILE] [--fail-on CONDITION]...
   exposure diff OLD NEW [--json FILE] [--fail-on CONDITION]...
   exposure rules show
@@ -37,6 +37,15 @@ commands:
            browser that cannot be read is reported as such and does not stop
            the scan. Nothing scanned is changed or executed, and nothing is
            sent anywhere.
+           Without a PATH the scan also reads what the apps it found set up
+           outside their bundles to be started without being opened: the job
+           files in ~/Library/LaunchAgents, /Library/LaunchAgents and
+           /Library/LaunchDaemons, the helper tools in
+           /Library/PrivilegedHelperTools, and the Native Messaging
+           manifests in the folders of browsers. Of each file only the keys
+           that name a program, an app or an extension are read, and a file
+           that names no scanned app is passed over. With a PATH this is
+           read only with --installed-items.
            With neither --html nor --json, the report for reading is written
            to report.html in a folder only you can read: ~/Library/
            Application Support/exposure on macOS, and ~/.local/share/exposure
@@ -75,6 +84,26 @@ options:
   --threads N   Worker threads for scan. Default: one per core. The report
                 does not depend on it.
   --no-cache    Read every app again, and neither use nor keep the cache.
+  --installed-items
+                With a PATH: also read what the apps at the PATHs set up
+                outside their bundles to be started without being opened,
+                as a scan without a PATH does.
+  --app-cache   Also read the HTTP cache each scanned app keeps in your home
+                folder, as Electron apps do: the Cache_Data folders under
+                ~/Library/Application Support/<the app's name or id>, and
+                under ~/Library/Containers for a sandboxed app. A folder
+                that two scanned apps declare the name of is read for
+                neither. It shows which hosts the app has contacted on this
+                Mac, and finds a host under the app's own domain that
+                another company answers for. Of each cached answer the
+                scan reads the host, the shape of the path, the names of
+                the query parameters, the DNS aliases and the names on the
+                certificate. It never reads a page, a cookie, a header or
+                the value of a parameter. A host is kept in the report only
+                if a rule names it or it is under the app's own domain; the
+                others are counted and forgotten. Off unless given, since a
+                cache says what you did with the app, which an app's files
+                do not.
   --fail-on CONDITION
                 Exit with status 3 when a finding meets CONDITION, after the
                 reports are written. For `diff`, only the findings that
@@ -119,6 +148,13 @@ pub(crate) struct Scan {
     /// Whether the report may be opened in the browser. It is only when
     /// it goes to the default place and the scan runs in a terminal.
     pub(crate) open: bool,
+    /// Whether a scan of given paths also reads what the apps set up
+    /// outside their bundles (`--installed-items`). A scan without a path
+    /// always does.
+    pub(crate) installed_items: bool,
+    /// Whether the scan reads the HTTP cache each app keeps in the home
+    /// folder (`--app-cache`).
+    pub(crate) app_cache: bool,
     /// When the scan exits with [`EXIT_MATCHED`](crate::EXIT_MATCHED).
     pub(crate) fail_on: Vec<FailOn>,
 }
@@ -207,6 +243,8 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
     let mut signature: Option<PathBuf> = None;
     let mut no_cache = false;
     let mut no_open = false;
+    let mut installed_items = false;
+    let mut app_cache = false;
     let mut fail_on: Vec<FailOn> = Vec::new();
 
     while let Some(arg) = parser.next().map_err(|error| error.to_string())? {
@@ -218,6 +256,8 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             Long("sig") => signature = Some(value(&mut parser, "--sig")?.into()),
             Long("no-cache") => no_cache = true,
             Long("no-open") => no_open = true,
+            Long("installed-items") => installed_items = true,
+            Long("app-cache") => app_cache = true,
             Long("fail-on") => {
                 let text = value(&mut parser, "--fail-on")?;
                 let text = text.to_str().ok_or("--fail-on takes text")?;
@@ -263,6 +303,8 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
                 threads: threads.unwrap_or(0),
                 cache,
                 open: !no_open,
+                installed_items,
+                app_cache,
                 fail_on,
             }))
         }
@@ -271,6 +313,8 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             reject("--threads", threads.is_some(), "report")?;
             reject("--no-cache", no_cache, "report")?;
             reject("--no-open", no_open, "report")?;
+            reject("--installed-items", installed_items, "report")?;
+            reject("--app-cache", app_cache, "report")?;
             match <[PathBuf; 1]>::try_from(rest) {
                 Ok([file]) => Ok(Command::Report(Report { file, html, json, fail_on })),
                 Err(_) => Err(String::from("report takes exactly one FILE")),
@@ -282,6 +326,8 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             reject("--threads", threads.is_some(), "diff")?;
             reject("--no-cache", no_cache, "diff")?;
             reject("--no-open", no_open, "diff")?;
+            reject("--installed-items", installed_items, "diff")?;
+            reject("--app-cache", app_cache, "diff")?;
             match <[PathBuf; 2]>::try_from(rest) {
                 Ok([old, new]) => Ok(Command::Diff(Diff { old, new, json, fail_on })),
                 Err(_) => Err(String::from("diff takes exactly two FILEs, OLD and NEW")),
@@ -294,6 +340,8 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             reject("--threads", threads.is_some(), "rules")?;
             reject("--no-cache", no_cache, "rules")?;
             reject("--no-open", no_open, "rules")?;
+            reject("--installed-items", installed_items, "rules")?;
+            reject("--app-cache", app_cache, "rules")?;
             let mut rest = rest.into_iter();
             let action = rest.next();
             let pack = rest.next();
@@ -336,6 +384,8 @@ mod tests {
             threads: 4,
             cache: Cache::Default,
             open: true,
+            installed_items: false,
+            app_cache: false,
             fail_on: vec![],
         });
         assert_eq!(
@@ -371,6 +421,8 @@ mod tests {
                 threads: 0,
                 cache: Cache::Default,
                 open: true,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -387,6 +439,8 @@ mod tests {
                 threads: 0,
                 cache: Cache::Default,
                 open: true,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -418,6 +472,14 @@ mod tests {
         };
         assert!(open(&["scan"]));
         assert!(!open(&["scan", "--no-open"]));
+        let outside = |words: &[&str]| match parse_words(words) {
+            Ok(Command::Scan(scan)) => (scan.installed_items, scan.app_cache),
+            other => panic!("{words:?} gave {other:?}"),
+        };
+        // Nothing outside the artifacts is read unless it is asked for.
+        assert_eq!(outside(&["scan", "x.app"]), (false, false));
+        assert_eq!(outside(&["scan", "x.app", "--installed-items"]), (true, false));
+        assert_eq!(outside(&["--app-cache", "scan"]), (false, true));
         for words in [&["scan", "x.app", "--cache-dir", "kept"][..], &["--cache-dir=kept", "scan"]]
         {
             assert!(parse_words(words).is_err(), "{words:?} should be refused");
@@ -435,6 +497,8 @@ mod tests {
                 threads: 0,
                 cache: Cache::Default,
                 open: true,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -447,6 +511,8 @@ mod tests {
                 threads: 2,
                 cache: Cache::Default,
                 open: true,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -463,6 +529,8 @@ mod tests {
                 threads: 0,
                 cache: Cache::Default,
                 open: true,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -546,6 +614,9 @@ mod tests {
             &["scan", "x.app", "--cache"],
             &["report", "a.json", "--no-cache"],
             &["rules", "show", "--no-cache"],
+            &["report", "a.json", "--app-cache"],
+            &["diff", "a.json", "b.json", "--installed-items"],
+            &["rules", "show", "--app-cache"],
             &["report", "a.json", "--no-open"],
             &["rules", "show", "--no-open"],
             &["scan", "--html", "-", "--json", "-"],

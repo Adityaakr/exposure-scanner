@@ -1,0 +1,10 @@
+id = "sdk/cdn-imperva"
+name = "Imperva"
+entity = "imperva"
+category = "content_delivery"
+sources = [
+    "https://www.imperva.com/blog/how-to-do-effortless-certificate-management-with-automated-cname-validation/",
+]
+
+[match]
+cache_delivery = ["impervadns.net"]

@@ -1,0 +1,35 @@
+id = "sdk/human"
+name = "HUMAN (PerimeterX)"
+entity = "human-security"
+category = "fraud_detection"
+sources = [
+    "https://docs.humansecurity.com/applications/generic-cdn-first-party-config.md",
+    "https://docs.humansecurity.com/applications/javascript-tag.md",
+    "https://docs.humansecurity.com/applications/sdk/v5/native-easiest-implementation.md",
+    "https://registry.npmjs.org/@humansecurity/expo-mobile-sdk",
+    "https://registry.npmjs.org/@humansecurity/react-native-sdk",
+]
+
+# Bot detection. The vendor documents serving its tag from the customer's
+# own domain ("first-party" configuration).
+[match]
+android_class_prefix = [
+    "com.humansecurity.mobile_sdk.",
+    "com.perimeterx.mobile_sdk.",
+    "com.perimeterx.msdk.",
+]
+npm_package = ["@humansecurity/expo-mobile-sdk", "@humansecurity/react-native-sdk"]
+content_literal = [
+    { lit = "captcha.px-cdn.net", at = "host" },
+    { lit = "client.perimeterx.net", at = "host" },
+]
+dex_string = [
+    { lit = "captcha.px-cdn.net", at = "host" },
+    { lit = "client.perimeterx.net", at = "host" },
+]
+apple_framework = ["PerimeterX_SDK.framework"]
+macho_token = [
+    { lit = "captcha.px-cdn.net", at = "host" },
+    { lit = "client.perimeterx.net", at = "host" },
+]
+cache_host = ["perimeterx.net", "px-cdn.net", "px-cloud.net"]

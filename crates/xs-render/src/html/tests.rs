@@ -96,6 +96,7 @@ fn meta(pack: &Pack) -> ReportMeta {
         scanner: Scanner { name: "exposure".into(), version: "0.1.0".into() },
         packs: pack.refs(),
         scope: Some(ScanScope::Given),
+        also_read: Vec::new(),
     }
 }
 
@@ -150,6 +151,7 @@ fn sdk(subject: &Subject, rule: &str, matcher: MatcherKind, example: Option<&str
             region: Region::DirEntries,
             scope: Scope::Dependency,
             max_sdk: None,
+            state: None,
         },
     })
 }
@@ -478,6 +480,7 @@ fn render_with(strings: &Strings) -> (Element, String) {
         scanner: Scanner { name: strings.scanner.into(), version: strings.scanner_version.into() },
         packs: pack.refs(),
         scope: Some(ScanScope::Given),
+        also_read: Vec::new(),
     };
     let document = html(&claims, &evidence, &meta, &pack).unwrap();
     (render(&claims, &evidence, &meta, &pack), document)
@@ -555,6 +558,7 @@ fn characters_a_record_may_not_hold_are_replaced_wherever_they_come_from() {
         scanner: Scanner { name: "exposure\u{202e}erusopxe".into(), version: "1\u{0}\n2".into() },
         packs: pack.refs(),
         scope: None,
+        also_read: Vec::new(),
     };
     let root = render(&claims(&evidence, &pack), &evidence, &meta, &pack);
     let about = section(&root, "about").text();
@@ -1141,6 +1145,69 @@ fn beside_zero_counts_android_names_the_sdks_they_leave_out() {
     assert!(root.descendants().into_iter().all(|e| !e.has_class("beside")));
 }
 
+/// A connection recorded to a company in a category the counts leave out
+/// is said beside them, with the company's name (the owner of the service,
+/// as everywhere in the report), so that "0 companies with a recorded
+/// connection" does not read as "no connection was recorded".
+#[test]
+fn beside_the_counts_the_connections_they_leave_out_are_named() {
+    let pack = pack();
+    let mail = subject(Platform::Macos, "com.example.mail", 2);
+    let Record::Edge(mut recorded) =
+        sdk(&mail, "sdk/crashlytics", MatcherKind::CacheHost, Some("api.firebaseio.com"))
+    else {
+        unreachable!()
+    };
+    recorded.collector = Collector::MacosHttpCache;
+    recorded.proof.token = "firebaseio.com".into();
+    recorded.proof.location =
+        RelPath::new("Library/Application Support/Mail/Cache/Cache_Data").unwrap();
+    recorded.proof.region = Region::HttpCache;
+    recorded.proof.scope = Scope::Resource;
+    let evidence = set([artifact(&mail, "Mail", None), Record::Edge(recorded)]);
+    let claims = claims(&evidence, &pack);
+    assert_eq!(claims.iter().map(|claim| claim.grade).collect::<Vec<_>>(), [Grade::Contacts]);
+    assert_eq!(xs_model::Headline::of(&claims), xs_model::Headline::default());
+
+    let root = render(&claims, &evidence, &meta(&pack), &pack);
+    let summary = section(&root, "summary");
+    let opener: Vec<String> = summary
+        .named("summary")
+        .into_iter()
+        .map(Element::text)
+        .filter(|text| text.starts_with("The three headline counts"))
+        .collect();
+    assert_eq!(
+        opener,
+        ["The three headline counts: 0 companies with a recorded connection, 0 companies \
+          whose code the apps ship and 0 apps with a third-party channel. None of the \
+          findings adds to them. Beside them, a connection was recorded to 1 company in \
+          other categories."]
+    );
+    let beside: Vec<String> = summary
+        .descendants()
+        .into_iter()
+        .filter(|e| e.has_class("beside"))
+        .map(Element::text)
+        .collect();
+    assert_eq!(
+        beside,
+        ["Beside these counts, a connection was recorded to 1 company in categories the \
+          counts leave out: Google LLC (Crashlytics). They are in the list of what was \
+          found and in the findings below."]
+    );
+
+    // Code that is only present is no recorded connection.
+    let evidence = set([
+        artifact(&mail, "Mail", None),
+        sdk(&mail, "sdk/crashlytics", MatcherKind::MachoObjcClass, None),
+    ]);
+    let present = xs_derive::derive(&evidence, &pack).unwrap();
+    let root = render(&present, &evidence, &meta(&pack), &pack);
+    assert!(root.descendants().into_iter().all(|e| !e.has_class("beside")));
+    assert!(!section(&root, "summary").text().contains("Beside them"));
+}
+
 /// The navigation is written from the sections that are on the page: one
 /// link per section, in the order of the page.
 #[test]
@@ -1276,12 +1343,12 @@ fn coverage_lists_every_app_and_everything_that_was_set_aside() {
 fn a_missing_main_executable_and_compiled_script_are_set_aside_in_plain_words() {
     let pack = pack();
     let app = subject(Platform::Macos, "org.example.notes", 1);
-    let gap = |reason, location: &str, count| {
+    let gap = |status, reason, location: &str, count| {
         Record::Coverage(CoverageRecord {
             v: V1,
             collector: Collector::MacosBundle,
             subject: app.clone(),
-            status: CoverageStatus::Skipped,
+            status,
             reason,
             location: Some(RelPath::new(location).unwrap()),
             bytes: None,
@@ -1290,8 +1357,13 @@ fn a_missing_main_executable_and_compiled_script_are_set_aside_in_plain_words() 
     };
     let evidence = set([
         artifact(&app, "Notes", None),
-        gap(CoverageReason::Missing, "Contents/MacOS/Notes", 1),
-        gap(CoverageReason::CompiledScript, "Contents/Resources/app.asar", 5),
+        gap(CoverageStatus::Skipped, CoverageReason::Missing, "Contents/MacOS/Notes", 1),
+        gap(
+            CoverageStatus::Unrecognized,
+            CoverageReason::CompiledScript,
+            "Contents/Resources/app.asar",
+            5,
+        ),
     ]);
     let root = render(&[], &evidence, &meta(&pack), &pack);
     let table = section(&root, "coverage").named("table")[1];
@@ -1314,9 +1386,11 @@ fn a_missing_main_executable_and_compiled_script_are_set_aside_in_plain_words() 
             [
                 "Notes",
                 "Contents/Resources/app.asar",
-                "Not read",
-                "Compiled JavaScript (V8 bytecode) is not searched: its text is not stored as \
-                 plain bytes, so an SDK inside it would not be found. 5 files.",
+                "Read, not understood",
+                "Compiled JavaScript (a V8 code cache, .jsc). It was searched as bytes for the \
+                 text it stores as plain characters, the way a script is. Its compiled code \
+                 was not decoded, so an SDK whose names are stored another way would not be \
+                 found, and what the code does was not read. 5 files.",
             ],
         ]
     );
@@ -1424,7 +1498,7 @@ fn coverage_says_where_the_scan_looked_or_that_it_is_not_on_record() {
 #[test]
 fn every_coverage_reason_and_matcher_has_words() {
     use CoverageReason::{
-        CompiledScript, EncryptedBinary, Missing, NoPrivilege, OverBudget, ParseError,
+        CompiledScript, EncryptedBinary, Missing, NoPrivilege, OverBudget, ParseError, SharedName,
         SupersededVersion, UnexpectedCase, Unreadable, UnrecognizedRecord, UnsupportedFormat,
     };
     let reasons = [
@@ -1439,6 +1513,7 @@ fn every_coverage_reason_and_matcher_has_words() {
         UnsupportedFormat,
         Missing,
         CompiledScript,
+        SharedName,
     ];
     let mut seen: Vec<&str> = reasons.into_iter().map(words::reason_words).collect();
     seen.extend(MatcherKind::ALL.into_iter().map(words::matcher_words));
@@ -1787,6 +1862,7 @@ fn asks(subject: &Subject, key: &str) -> Record {
             region: Region::PropertyList,
             scope: Scope::AppCode,
             max_sdk: None,
+            state: None,
         },
     })
 }
@@ -1823,6 +1899,7 @@ fn extension(
                 region: Region::ManifestKey,
                 scope: Scope::AppCode,
                 max_sdk: None,
+                state: None,
             },
         }));
     }

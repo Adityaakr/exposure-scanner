@@ -4,6 +4,76 @@ All notable changes to `exposure` are listed here. The project follows
 [Semantic Versioning](https://semver.org); while the version is 0.x, a minor
 version can change commands, the report format or the evidence format.
 
+## Unreleased
+
+What a scan misses when it only asks which SDKs an app ships: code that
+inspects the device, services that score a device for fraud, and third
+parties reached under the app publisher's own name. The study behind it, with
+its sources and what is still not covered, is
+[docs/hidden-modules.md](docs/hidden-modules.md).
+
+### Added
+
+- **Fraud, bot-detection and device-fingerprinting services**, as a category
+  of their own (`fraud_detection`), beside the headline: Sift, Fingerprint,
+  ThreatMetrix, HUMAN (PerimeterX), Arkose Labs, DataDome, Forter, Riskified,
+  Sardine, SEON, Incognia, Castle, hCaptcha, reCAPTCHA and Cloudflare
+  Turnstile, each under its parent company and each token with its source.
+- **`--app-cache`**: also read the HTTP cache an Electron or other
+  Chromium-based app keeps in the home folder. Off unless given. Of each
+  cached answer the scan reads the host, the shape of the path, the names of
+  the query parameters, the DNS aliases and the name and organization on the
+  certificate; never a page, a cookie, a header or the value of a parameter.
+  A host is kept only if a rule names it or it is under the app's own domain.
+  This is the first evidence graded `contacts`.
+- **A third party behind a first-party name** (`cloaked_host`): a host under
+  the app's own domain that a server of another party answers for, by a DNS
+  alias or by its certificate. The report names the app's host, the domain
+  that answers, the company when the rule pack lists one, and the proof; when
+  it lists none it says that it does not know who answers. Eighteen rules for
+  delivery networks and hosting platforms (`content_delivery`) keep an app's
+  own server behind one from being reported as hidden.
+- **Code that can inspect the device** (`device_inspection`): hardware
+  identifiers, system profiling, listing other apps and processes, virtual
+  machine checks, keyboard and mouse monitoring outside the app, screen
+  capture, network and nearby-device listing, and graphics and audio readout
+  in a page. Found in Electron scripts, npm packages and the names of system
+  functions that binaries and native modules import. Graded `contains`, with
+  no company: what the app is able to do, not that it does it.
+- **What an app set up outside its bundle**: launchd jobs in
+  `~/Library/LaunchAgents`, `/Library/LaunchAgents` and
+  `/Library/LaunchDaemons`, helper tools in `/Library/PrivilegedHelperTools`,
+  and Native Messaging manifests in the folders of browsers, with the
+  extension ids each lets in and whether that browser and that extension are
+  there; and the login items, jobs and helper tools a bundle ships. Each is an
+  access claim in the new category `background`. Read by a scan without a
+  `PATH`, and for a `PATH` with `--installed-items`. A file is reported for an
+  app only when it names that app.
+- **Compiled JavaScript (`.jsc`) is searched.** A V8 code cache stores the
+  text of a script as plain bytes, so hosts and names in it are found as in a
+  script. Its compiled code is not decoded.
+- The JSON report lists what a scan read besides the apps in `also_read`, and
+  a Native Messaging record says in `state` whether the browser and the
+  extension are installed. Both are optional fields of `exposure-report/1`.
+- Fuzz targets for the HTTP cache and certificate readers, and for the job
+  file and Native Messaging manifest readers.
+
+### Changed
+
+- The coverage note for a `.jsc` file is now `unrecognized`,
+  `compiled_script` (read, and not understood) where it was `skipped`.
+- The rule pack is version 9, with 89 rules.
+- Beside the three headline counts, the report and the terminal summary say
+  how many companies a connection was recorded to in categories the counts
+  leave out, and the report names them. The counts are defined as before.
+- A report can hold new values where it held a fixed set: matchers
+  (`cache_host`, `cache_param`, `cache_delivery`, `cache_alias`,
+  `cache_certificate`, `installed_item`), collectors (`macos.http_cache`,
+  `macos.installed_items`), regions, categories and permissions. A program
+  that reads reports should pass over a value it does not know.
+- A scan without a `PATH` now opens files outside the apps it scans: the
+  folders named above. `--help`, the README and the report say which.
+
 ## 0.2.0 (2026-11-22)
 
 Source only, as before; there are no prebuilt binaries. Install with

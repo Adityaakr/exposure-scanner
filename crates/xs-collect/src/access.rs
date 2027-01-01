@@ -7,8 +7,8 @@
 //! when it enters the evidence set.
 
 use xs_model::record::{
-    Collector, EdgeRecord, EdgeType, ObjectKind, ObjectRef, Proof, Record, Region, Scope, Subject,
-    V1,
+    Collector, EdgeRecord, EdgeType, ItemState, ObjectKind, ObjectRef, Proof, Record, Region,
+    Scope, Subject, V1,
 };
 use xs_model::{MatcherKind, RelPath, access, text};
 
@@ -31,6 +31,9 @@ pub(crate) struct Asked<'a> {
     /// For an Android permission, the highest API level the app asks on, if
     /// the manifest limits it.
     pub(crate) max_sdk: Option<u32>,
+    /// For a Native Messaging manifest, whether the browser and the
+    /// extension the proof names are there.
+    pub(crate) state: Option<ItemState>,
 }
 
 impl Asked<'_> {
@@ -61,6 +64,7 @@ impl Asked<'_> {
                 // The declaration is the app's own, wherever its code is from.
                 scope: Scope::AppCode,
                 max_sdk: self.max_sdk,
+                state: self.state,
             },
         }))
     }
@@ -113,6 +117,7 @@ mod tests {
             location,
             region: Region::PropertyList,
             max_sdk: None,
+            state: None,
         }
     }
 

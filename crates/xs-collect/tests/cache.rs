@@ -91,7 +91,12 @@ fn fixtures() -> Vec<PathBuf> {
 
 fn scan_with(paths: &[PathBuf], threads: usize, cache: Option<&Path>) -> ScanOutcome {
     let pack = pack();
-    scan(paths, &Matchers::build(&pack).unwrap(), ScanOptions { threads, cache }).unwrap()
+    scan(
+        paths,
+        &Matchers::build(&pack).unwrap(),
+        ScanOptions { threads, cache, ..ScanOptions::default() },
+    )
+    .unwrap()
 }
 
 /// Build plan, task 12: cached and uncached scans give the same evidence,

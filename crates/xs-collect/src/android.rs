@@ -1195,6 +1195,7 @@ fn records(
                 region,
                 scope: SCOPE,
                 max_sdk: None,
+                state: None,
             },
         }));
     };
@@ -1273,6 +1274,7 @@ fn records(
                 location,
                 region: Region::Permissions,
                 max_sdk,
+                state: None,
             }
             .edge(&subject)
         }));

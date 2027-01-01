@@ -183,6 +183,30 @@ pub struct Claim {
 /// not hide what it ships.
 pub const NOTE_CLAIMED_VENDOR: &str = "claims-vendor";
 
+/// The category of a claim about a domain that answers for a host under
+/// the app's own domain (see
+/// [`declared::CLOAKED_HOST`](crate::record::declared::CLOAKED_HOST)).
+pub const CATEGORY_CLOAKED_HOST: &str = "cloaked_host";
+
+/// The note on such a claim when the rule pack lists no company for the
+/// domain that answers: the report then says that another party answers for
+/// the app's host and that it does not know which.
+pub const NOTE_PARTY_NOT_LISTED: &str = "party-not-listed";
+
+/// The category of the rules for fraud, bot-detection and
+/// device-fingerprinting services. The report says of a finding in it what
+/// such a service is, which a category name alone does not.
+pub const CATEGORY_FRAUD_DETECTION: &str = "fraud_detection";
+
+/// The category of the rules for delivery networks and hosting platforms
+/// that answer for a host of the app's own.
+pub const CATEGORY_CONTENT_DELIVERY: &str = "content_delivery";
+
+/// The category of the rules for code that can read what identifies or
+/// describes the device. Its rules name no company: a finding in it is
+/// about a capability, and is worded as one.
+pub const CATEGORY_DEVICE_INSPECTION: &str = "device_inspection";
+
 impl Claim {
     /// The company the app names itself after without being confirmed as
     /// its vendor: the id after [`NOTE_CLAIMED_VENDOR`], if the claim carries

@@ -30,6 +30,7 @@
 //! |---|---|---|
 //! | `.js`, `.cjs`, `.mjs` outside `node_modules` | `app_code` | yes |
 //! | `.js`, `.cjs`, `.mjs` under a `node_modules` folder | `dependency` | yes |
+//! | `.jsc` in either place | as the script it was compiled from | as bytes |
 //! | anything else | | no |
 //!
 //! Scripts only. A page is not searched, the app's own or a dependency's:
@@ -38,9 +39,16 @@
 //! desktop 2026.10.4 carries an analytics snippet in
 //! `node_modules/lunr/index.html`, the demo page of a search library.
 //! Source maps are not searched for a like reason: a `.map` beside a
-//! bundle repeats the source of every dependency. V8 bytecode (`.jsc`)
-//! cannot be searched for literals at all, so each such file is reported as
-//! a gap instead of passing for clean.
+//! bundle repeats the source of every dependency.
+//!
+//! A `.jsc` file is a script V8 has already compiled: a code cache, which
+//! the runtime loads in place of the source or beside it. It is searched as
+//! bytes, like a script, and nothing in it is decoded or run. V8 stores a
+//! string of plain characters as those characters, so a host or a name the
+//! script holds is found; a string with a character outside Latin-1 is
+//! stored two bytes to the character and is not. What the compiled code
+//! does is not read at all. So each such file is also reported as a gap,
+//! read and not understood, instead of passing for clean.
 //!
 //! # One file at a time
 //!
@@ -110,7 +118,8 @@ pub(crate) const MAX_EDGES: usize = 1000;
 enum Code {
     /// JavaScript the runtime loads as is.
     Script,
-    /// V8 bytecode. Its literals are not contiguous bytes.
+    /// A V8 code cache. Its one-byte strings are contiguous bytes; its
+    /// instructions are not text.
     Bytecode,
     /// Not code.
     Other,
@@ -131,7 +140,7 @@ fn code_of(name: &str) -> Code {
 /// Whether the content of a file is searched. See the table in the module
 /// documentation.
 const fn searched(code: Code, scope: Scope) -> bool {
-    matches!((code, scope), (Code::Script, Scope::AppCode | Scope::Dependency))
+    matches!((code, scope), (Code::Script | Code::Bytecode, Scope::AppCode | Scope::Dependency))
 }
 
 /// Whether one of the folders in `folders`, a path, is `node_modules`.
@@ -524,7 +533,8 @@ fn scan_archive(
         let code = code_of(entry.name);
         if code == Code::Bytecode {
             bytecode = bytecode.saturating_add(1);
-        } else if searched(code, scope) && size > 0 && !engine.is_empty() {
+        }
+        if searched(code, scope) && size > 0 && !engine.is_empty() {
             members.push(Member { offset, size, entry: entry.index, scope });
         }
     }
@@ -578,7 +588,7 @@ fn scan_archive(
     add_gap(&mut gaps, unrecognized, CoverageReason::ParseError, unreadable);
     let unusable = usize::try_from(header.unusable()).unwrap_or(usize::MAX);
     add_gap(&mut gaps, unrecognized, CoverageReason::ParseError, unusable);
-    add_gap(&mut gaps, CoverageStatus::Skipped, CoverageReason::CompiledScript, bytecode);
+    add_gap(&mut gaps, unrecognized, CoverageReason::CompiledScript, bytecode);
     Ok((tables, gaps))
 }
 
@@ -589,7 +599,7 @@ struct Root {
     archive: bool,
     tables: Tables,
     /// For a loose folder: the paths inside it that evidence was drawn from
-    /// without reading the file, which is its bytecode files and, in
+    /// by their names, which is its compiled scripts and, in
     /// `Contents/Resources/app`, its `package.json` files under
     /// `node_modules`.
     listed: Vec<String>,
@@ -627,7 +637,7 @@ impl Roots {
     }
 
     /// Takes in a regular file the walk listed, read or not: in a loose
-    /// folder the listing alone names the bytecode, and in
+    /// folder the listing names the compiled scripts, and in
     /// `Contents/Resources/app` the npm packages. The packages of a
     /// `*.asar.unpacked` folder are the ones its archive's header lists.
     pub(crate) fn listed(&mut self, path: &RelPath, matchers: &Matchers<'_>) {
@@ -644,7 +654,8 @@ impl Roots {
             note_package(matchers, inner, &mut root.tables.packages);
         }
         if bytecode {
-            add_gap(&mut root.gaps, CoverageStatus::Skipped, CoverageReason::CompiledScript, 1);
+            let status = CoverageStatus::Unrecognized;
+            add_gap(&mut root.gaps, status, CoverageReason::CompiledScript, 1);
         }
     }
 
@@ -700,6 +711,7 @@ impl Roots {
                         region,
                         scope: Scope::Dependency,
                         max_sdk: None,
+                        state: None,
                     },
                 });
             }
@@ -726,6 +738,7 @@ impl Roots {
                             region: Region::Files,
                             scope,
                             max_sdk: None,
+                            state: None,
                         },
                     });
                 }
@@ -799,8 +812,12 @@ mod tests {
         assert!(!searched(Code::Script, Scope::Resource));
         for scope in [Scope::AppCode, Scope::Dependency, Scope::Runtime, Scope::Resource] {
             assert!(!searched(Code::Other, scope));
-            assert!(!searched(Code::Bytecode, scope));
         }
+        // A compiled script is searched where the script would be.
+        assert!(searched(Code::Bytecode, Scope::AppCode));
+        assert!(searched(Code::Bytecode, Scope::Dependency));
+        assert!(!searched(Code::Bytecode, Scope::Runtime));
+        assert!(!searched(Code::Bytecode, Scope::Resource));
     }
 
     #[test]
@@ -872,7 +889,7 @@ mod tests {
             ("Contents/Resources/app/node_modules/lunr/index.html", FileKind::Other),
             ("Contents/Resources/app/main.js.map", FileKind::Other),
             ("Contents/Resources/app/package.json", FileKind::Other),
-            ("Contents/Resources/app/main.jsc", FileKind::Other),
+            ("Contents/Resources/app/main.jsc", script(LOOSE_APP, "main.jsc", Scope::AppCode)),
             // Scripts and pages outside a code root are not this module's.
             ("Contents/Resources/LICENSES.chromium.html", FileKind::Other),
             ("Contents/Resources/help/index.js", FileKind::Other),
@@ -1333,9 +1350,30 @@ mod tests {
         assert_eq!(
             gaps,
             gaps_of(&[
-                (CoverageStatus::Skipped, CoverageReason::CompiledScript, 2),
+                (CoverageStatus::Unrecognized, CoverageReason::CompiledScript, 2),
                 (NOT_UNDERSTOOD.0, NOT_UNDERSTOOD.1, 2),
             ])
+        );
+    }
+
+    /// A code cache keeps the plain strings of its script as they are, so a
+    /// marker in one is found, and the file is still said to be not
+    /// understood.
+    #[test]
+    fn a_marker_a_compiled_script_stores_as_plain_bytes_is_found() {
+        // The start of a V8 code cache, then a string constant among bytes
+        // that are not text.
+        let mut cache = vec![0xd6, 0x06, 0xde, 0xc0, 0x53, 0x1d, 0x4c, 0x17, 0, 0, 0x01, 0x13];
+        cache.extend_from_slice(SENTRY.as_bytes());
+        cache.extend_from_slice(&[0x00, 0x9f, 0x02]);
+        let json = format!(r#"{{"files":{{"main.jsc":{{"offset":"0","size":{}}}}}}}"#, cache.len());
+        let (tables, gaps, _) = scan(&with_header(&json, &cache), 64, false);
+        let pack = pack();
+        let matchers = Matchers::build(&pack).unwrap();
+        assert_eq!(rows(&matchers, &tables.app_code), [row("sentry.javascript.", 1, "main.jsc")]);
+        assert_eq!(
+            gaps,
+            gaps_of(&[(CoverageStatus::Unrecognized, CoverageReason::CompiledScript, 1)])
         );
     }
 

@@ -1,0 +1,22 @@
+id = "sdk/capability-input-monitoring"
+name = "Keyboard and mouse monitoring outside the app"
+# Key presses and pointer events that are meant for other apps. Global
+# shortcuts and assistive tools are built on the same calls.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/documentation/appkit/nsevent/addglobalmonitorforevents(matching:handler:)",
+    "https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate(tap:place:options:eventsofinterest:callback:userinfo:)",
+    "https://developer.apple.com/documentation/coregraphics/cgeventsource/keystate(_:key:)",
+    "https://registry.npmjs.org/iohook",
+    "https://registry.npmjs.org/node-global-key-listener",
+    "https://registry.npmjs.org/uiohook-napi",
+]
+
+[match]
+npm_package = ["iohook", "node-global-key-listener", "uiohook-napi"]
+macho_token = [
+    { lit = "_CGEventSourceKeyState", at = "word" },
+    { lit = "_CGEventTapCreate", at = "word" },
+    { lit = "addGlobalMonitorForEventsMatchingMask:handler:", at = "word" },
+]

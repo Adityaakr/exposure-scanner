@@ -291,7 +291,35 @@ fn alttab_reports_app_center() {
         assert_eq!(proof.location.as_str(), "Contents/MacOS/AltTab");
         assert_eq!(proof.region, Region::ObjcClassname);
     }
-    assert_eq!(components(&report), ["sdk/plcrashreporter", "sdk/sparkle"]);
+    // AltTab switches windows: it lists the windows of other apps, watches
+    // for its shortcut while another app has the keyboard, and captures
+    // windows for their thumbnails. Its main binary imports the calls for
+    // each, and the scan says so without a company to name.
+    assert_eq!(
+        components(&report),
+        [
+            "sdk/capability-input-monitoring",
+            "sdk/capability-process-list",
+            "sdk/capability-screen-capture",
+            "sdk/plcrashreporter",
+            "sdk/sparkle"
+        ]
+    );
+    for capability in [
+        "sdk/capability-input-monitoring",
+        "sdk/capability-process-list",
+        "sdk/capability-screen-capture",
+    ] {
+        let claim = claim(&report, capability);
+        assert_eq!(claim.category, "device_inspection");
+        // Present in the code, which is all a file can show.
+        assert_eq!((claim.grade, claim.confidence), (Grade::Contains, Confidence::Medium));
+        assert_eq!((claim.company.as_deref(), claim.headline), (None, false));
+        for record in evidence(&report, claim) {
+            assert_eq!(record.proof.matcher, MatcherKind::MachoToken);
+            assert_eq!(record.proof.location.as_str(), "Contents/MacOS/AltTab");
+        }
+    }
 
     // AltTab sets its feed address in code, so its property list names none.
     assert!(report.claims.iter().all(|claim| claim.object.kind == ObjectKind::Sdk));
@@ -350,7 +378,9 @@ fn maccy_reports_no_sdk_and_a_graded_update_feed() {
     let Some(report) = scan(&MACCY) else { return };
 
     assert_eq!(company_claims(&report), []);
-    assert_eq!(components(&report), ["sdk/sparkle"]);
+    // A clipboard manager that shows its window over the one in front: its
+    // binary imports the call that lists the windows on screen.
+    assert_eq!(components(&report), ["sdk/capability-process-list", "sdk/sparkle"]);
     assert_feed(&report, "raw.githubusercontent.com", Some("microsoft"), Party::Third);
     assert_eq!(claim(&report, "raw.githubusercontent.com").vendor, unlisted("p0deje.org"));
     // Sandboxed, with no entitlement to open a connection.

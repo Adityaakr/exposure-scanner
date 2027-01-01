@@ -98,6 +98,25 @@ Scanning `Extensions` and the add-on must yield nine claims, every one an
 `EXPOSURE_BLESS=1 cargo test -p exposure` regenerates the add-on and the
 report.
 
+## `outside/`
+
+Three synthetic files of the kinds a scan reads outside an app's bundle.
+None was copied from a machine: each is written by a function in
+`crates/xs-cli/tests/hidden.rs`, and a test there fails if a file and its
+writer disagree. `EXPOSURE_BLESS=1 cargo test -p exposure` regenerates them.
+
+| Path | What it is |
+|---|---|
+| `beacon.cache-entry` | One entry of a Chromium HTTP cache, in the layout of its `Cache_Data` folder: a request to `s-cdn.example.com/images/482913.gif` whose query has the parameter names of Sift's beacon with made-up values, a response with a cookie among its headers, a DNS alias `b-0.hexagon-cdn.com`, and a certificate built in memory whose subject reads "Sift Science, Inc." and `b-0.hexagon-cdn.com`. The certificate is not a real one: it carries no key and no signature |
+| `com.example.notes.agent.plist` | A launchd job file that starts a program inside `/Applications/Notes.app`, with an argument that holds a made-up token, which a scan must never read |
+| `com.example.notes.bridge.json` | A Native Messaging manifest that lets two extension ids start a program inside the same app |
+
+They seed the `http_cache` and `installed_items` fuzz targets
+(`fuzz/run.sh`). The end-to-end test builds the same files into a temporary
+home folder beside a synthetic app, scans it with `--app-cache` and
+`--installed-items`, and requires the findings, and that no value, cookie or
+unrelated host reaches a report or the terminal.
+
 ## Real apps
 
 Real apps are pinned here by URL and SHA-256 and read from a cache folder
@@ -146,8 +165,24 @@ scanner only reads the apps; nothing in them is run.
 | App | Must report | Why |
 |---|---|---|
 | Logseq | Sentry and PostHog, both from `js/main.js` in `app.asar`, as `app_code` | Its `package.json` lists `@sentry/react` and `posthog-js`; both are bundled, and neither is among the 280 packages the archive lists |
-| Bitwarden desktop | Nothing | No analytics package among its packages. The archive does hold an analytics snippet, in `node_modules/lunr/index.html`, the demo page of a search library |
-| Obsidian | Nothing | Negative control. It ships two archives, `app.asar` and `obsidian.asar` |
+| Bitwarden desktop | No company | No analytics package among its packages. The archive does hold an analytics snippet, in `node_modules/lunr/index.html`, the demo page of a search library |
+| Obsidian | No company | Negative control. It ships two archives, `app.asar` and `obsidian.asar` |
+
+They are also the measure of the rules for code that can inspect the device,
+which names no company:
+
+| App | Must report | Why |
+|---|---|---|
+| Logseq | Network interface listing, at low confidence, from `node_modules/fastify/lib/server.js` | A web server among its packages calls `os.networkInterfaces()` to say which addresses it listens on |
+| Bitwarden desktop | Process listing, from its native module `desktop_napi` and its autofill extension | The module imports `proc_listallpids`; the extension asks which apps are running |
+| Obsidian | Nothing | Negative control |
+
+Three markers were taken out of those rules because these apps showed them
+to say nothing: the npm packages `is-docker`, `is-wsl` and
+`is-inside-container`, which come with the package that opens a link; the
+bare name `desktopCapturer`, which a list of Electron's modules holds and a
+library that wraps them; and the system call `gethostuuid`, which SQLite
+makes.
 
 ### macOS apps
 

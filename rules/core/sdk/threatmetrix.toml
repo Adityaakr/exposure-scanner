@@ -1,0 +1,29 @@
+id = "sdk/threatmetrix"
+name = "ThreatMetrix"
+entity = "lexisnexis-risk"
+category = "fraud_detection"
+sources = [
+    "https://lexisnexisrisk.com/en-us/business-services/products/threatmetrix",
+    "https://registry.npmjs.org/cordova-plugin-tmxprofilingplugin/-/cordova-plugin-tmxprofilingplugin-0.0.6.tgz",
+]
+
+# Device profiling for fraud scoring. The vendor's SDK is not public; the
+# tokens are read from a public package that bundles its binaries, whose
+# publisher is not confirmed to be the vendor.
+[match]
+android_class_prefix = ["com.threatmetrix.TrustDefender."]
+content_literal = [
+    { lit = "h-sdk.online-metrix.net", at = "host" },
+    { lit = "h.online-metrix.net", at = "host" },
+]
+dex_string = [
+    { lit = "h-sdk.online-metrix.net", at = "host" },
+    { lit = "h.online-metrix.net", at = "host" },
+]
+apple_framework = ["TMXProfiling.framework", "TMXProfilingConnections.framework"]
+macho_objc_class = ["TMXProfiling"]
+macho_token = [
+    { lit = "h-sdk.online-metrix.net", at = "host" },
+    { lit = "h.online-metrix.net", at = "host" },
+]
+cache_host = ["online-metrix.net"]

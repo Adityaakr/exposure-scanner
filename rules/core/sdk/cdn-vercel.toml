@@ -1,0 +1,11 @@
+id = "sdk/cdn-vercel"
+name = "Vercel"
+entity = "vercel"
+category = "content_delivery"
+sources = [
+    "https://vercel.com/docs/deployments/generated-urls",
+    "https://vercel.com/docs/domains/working-with-domains/add-a-domain",
+]
+
+[match]
+cache_delivery = ["vercel-dns-0.com", "vercel-dns-017.com", "vercel.app"]

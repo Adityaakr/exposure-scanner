@@ -1,0 +1,11 @@
+id = "sdk/cdn-fastly"
+name = "Fastly"
+entity = "fastly"
+category = "content_delivery"
+sources = [
+    "https://www.fastly.com/documentation/guides/concepts/routing-traffic-to-fastly/",
+    "https://www.fastly.com/documentation/guides/getting-started/domains/working-with-domains/working-with-cname-records-and-your-dns-provider/",
+]
+
+[match]
+cache_delivery = ["fastly.net"]

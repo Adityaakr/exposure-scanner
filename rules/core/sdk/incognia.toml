@@ -1,0 +1,26 @@
+id = "sdk/incognia"
+name = "Incognia"
+entity = "incognia"
+category = "fraud_detection"
+sources = [
+    "https://raw.githubusercontent.com/inloco/incognia-spm/master/Package.swift",
+    "https://registry.npmjs.org/@incognia/web-sdk/-/web-sdk-1.32.0.tgz",
+    "https://registry.npmjs.org/react-native-incognia/-/react-native-incognia-7.8.0.tgz",
+    "https://repo.incognia.com/android/com/incognia/incognia-core/6.34.1/incognia-core-6.34.1.aar",
+]
+
+# Device and location fingerprinting for fraud scoring. The web SDK has an
+# option for a custom domain for its requests. The collection hosts are the
+# ones its Android library names, all under these two.
+[match]
+manifest_component = [
+    "com.incognia.core.IncogniaCommonReceiver",
+    "com.incognia.core.JobTriggeredService",
+    "com.incognia.core.LocationService",
+]
+android_class_prefix = ["com.incognia.core.", "com.incognia.icg."]
+npm_package = ["@incognia/web-sdk", "react-native-incognia"]
+dex_string = [{ lit = "br.incognia.com", at = "host" }, { lit = "us.incognia.com", at = "host" }]
+apple_framework = ["Incognia.framework", "IncogniaCore.framework"]
+macho_objc_class = ["ICGIncognia"]
+cache_host = ["br.incognia.com", "us.incognia.com"]

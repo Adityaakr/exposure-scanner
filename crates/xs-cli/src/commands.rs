@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use xs_match::Matchers;
 use xs_model::record::{Record, SubjectKind};
-use xs_model::report::{ScanScope, Scanner};
+use xs_model::report::{AlsoRead, ScanScope, Scanner};
 use xs_model::{EvidenceSet, Headline, Pack, Report};
 use xs_render::{ReportMeta, Todo};
 use xs_rules::{SignedLayer, TRUSTED_KEYS};
@@ -234,10 +234,11 @@ fn render(
     pack: &Pack,
     scanner: Scanner,
     scope: Option<ScanScope>,
+    also_read: &[AlsoRead],
     outputs: Outputs<'_>,
 ) -> Result<Rendered> {
     let claims = xs_derive::derive(evidence, pack).map_err(|error| error.to_string())?;
-    let meta = ReportMeta { scanner, packs: pack.refs(), scope };
+    let meta = ReportMeta { scanner, packs: pack.refs(), scope, also_read: also_read.to_vec() };
     let json = xs_render::json(&claims, evidence, &meta).map_err(|error| error.to_string())?;
     let html = match outputs.html {
         Some(_) => Some(
@@ -302,7 +303,13 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         (None, None) => Some(default_report()?),
         _ => None,
     };
-    let options = xs_collect::ScanOptions { threads: args.threads, cache: cache_dir.as_deref() };
+    let options = xs_collect::ScanOptions {
+        threads: args.threads,
+        cache: cache_dir.as_deref(),
+        app_cache: args.app_cache,
+        installed_items: args.installed_items,
+        device: None,
+    };
     let outcome =
         xs_collect::scan(&args.paths, &matchers, options).map_err(|error| error.to_string())?;
     if let Some(page) = &default_page {
@@ -313,7 +320,14 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         json: args.json.as_deref(),
         checklist: default_page.is_some(),
     };
-    let report = render(&outcome.evidence, &pack, this_scanner(), Some(outcome.scope), outputs)?;
+    let report = render(
+        &outcome.evidence,
+        &pack,
+        this_scanner(),
+        Some(outcome.scope),
+        &outcome.also_read,
+        outputs,
+    )?;
     deliver_all(&report, outputs)?;
 
     let gaps =
@@ -340,10 +354,21 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         plural(headline.apps_third_party.into(), "app"),
         outcome.scope.words(&xs_render::unread_browsers(&report.unchecked)),
     );
+    for also in &outcome.also_read {
+        let _ = writeln!(std::io::stderr(), "exposure: also read: {}", also.words());
+    }
+    if args.app_cache {
+        let _ = writeln!(
+            std::io::stderr(),
+            "exposure: app caches: read {} of {}",
+            plural(stats.cache_entries, "entry"),
+            plural(stats.cached_apps, "app"),
+        );
+    }
     for line in not_checked_lines(&report.unchecked) {
         let _ = writeln!(std::io::stderr(), "{line}");
     }
-    if let Some(beside) = beside_the_headline(&report) {
+    for beside in beside_the_headline(&report) {
         let _ = writeln!(std::io::stderr(), "exposure: beside the headline: {beside}");
     }
     // What the cache did. It names no folder unless the folder is at fault.
@@ -399,17 +424,28 @@ fn not_checked_lines(unchecked: &[xs_render::NotChecked]) -> Vec<String> {
     lines
 }
 
-/// What Android apps ship beside the headline, in a few words, or nothing
-/// when they ship nothing it leaves out. It names no app and no company.
-fn beside_the_headline(report: &Rendered) -> Option<String> {
+/// What the scan found beside the headline, a line each in a few words:
+/// the connections recorded to companies in categories it leaves out, and
+/// what Android apps ship in those categories. Nothing when there is
+/// neither. It names no app and no company.
+fn beside_the_headline(report: &Rendered) -> Vec<String> {
+    let mut lines = Vec::new();
+    let contacted = xs_model::Uncounted::contacted(&report.findings);
+    if contacted.companies() > 0 {
+        lines.push(format!(
+            "{} with a recorded connection, in categories the headline does not count",
+            plural(contacted.companies().into(), "company"),
+        ));
+    }
     let uncounted = xs_model::Uncounted::android(&report.findings);
-    (uncounted.sdks() > 0).then(|| {
-        format!(
+    if uncounted.sdks() > 0 {
+        lines.push(format!(
             "{} of {} in the Android apps, in categories the headline does not count",
             plural(uncounted.sdks().into(), "SDK"),
             plural(uncounted.companies().into(), "company"),
-        )
-    })
+        ));
+    }
+    lines
 }
 
 /// How far the lines of a checklist entry are indented.
@@ -585,7 +621,7 @@ fn summary(report: &Rendered, scanned: &str, page: &Path, opened: bool) -> Strin
         plural(headline.companies_contains.into(), "company"),
         plural(headline.apps_third_party.into(), "app"),
     ));
-    if let Some(beside) = beside_the_headline(report) {
+    for beside in beside_the_headline(report) {
         out.push_str(&wrap(&format!("and beside these: {beside}"), "  "));
     }
     out.push('\n');
@@ -618,7 +654,8 @@ pub(crate) fn report(args: &args::Report) -> Result<Gate> {
     // The evidence was gathered by the scanner the file names; keep that.
     let outputs =
         Outputs { html: args.html.as_deref(), json: args.json.as_deref(), checklist: false };
-    let report = render(&saved.evidence, &pack, saved.scanner, saved.scope, outputs)?;
+    let report =
+        render(&saved.evidence, &pack, saved.scanner, saved.scope, &saved.also_read, outputs)?;
     deliver_all(&report, outputs)?;
     Ok(close_on(&conditions, report.findings.iter().map(|claim| (claim, None)), None))
 }
@@ -750,7 +787,8 @@ mod tests {
         let page = std::path::Path::new("/nowhere/report.html");
         let outputs = Outputs { html: Some(page), json: None, checklist: true };
         let rendered = |evidence: &EvidenceSet| {
-            render(evidence, &pack, this_scanner(), Some(ScanScope::Installed), outputs).unwrap()
+            render(evidence, &pack, this_scanner(), Some(ScanScope::Installed), &[], outputs)
+                .unwrap()
         };
 
         let mut evidence = EvidenceSet::new();

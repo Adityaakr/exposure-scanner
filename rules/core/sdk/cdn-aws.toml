@@ -1,0 +1,15 @@
+id = "sdk/cdn-aws"
+name = "Amazon Web Services"
+entity = "amazon"
+category = "content_delivery"
+sources = [
+    "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/CreatingCNAME.html",
+    "https://docs.aws.amazon.com/AmazonS3/latest/userguide/WebsiteEndpoints.html",
+    "https://docs.aws.amazon.com/elasticloadbalancing/latest/classic/using-domain-names-with-elb.html",
+    "https://docs.aws.amazon.com/global-accelerator/latest/dg/dns-addressing-custom-domains.dns-addressing.html",
+]
+
+# CloudFront, load balancers, S3 and Global Accelerator: the names a customer's
+# own host is pointed at.
+[match]
+cache_delivery = ["amazonaws.com", "awsglobalaccelerator.com", "cloudfront.net"]

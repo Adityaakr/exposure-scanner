@@ -1,0 +1,29 @@
+id = "sdk/arkose"
+name = "Arkose Labs"
+entity = "arkose-labs"
+category = "fraud_detection"
+sources = [
+    "https://developer.arkoselabs.com/docs/android-sdk-integration-in-xml-based-apps.md",
+    "https://developer.arkoselabs.com/docs/domain-policy.md",
+    "https://developer.arkoselabs.com/docs/ios-mobile-sdk.md",
+    "https://developer.arkoselabs.com/docs/standard-setup.md",
+]
+
+# Bot detection and challenges. The hosts are named one by one: the
+# company's own site is under the same domain.
+[match]
+android_class_prefix = ["com.arkoselabs.compose.sdk.", "com.arkoselabs.sdk."]
+content_literal = [
+    { lit = "cdn.arkoselabs.com", at = "host" },
+    { lit = "client-api.arkoselabs.com", at = "host" },
+]
+dex_string = [
+    { lit = "cdn.arkoselabs.com", at = "host" },
+    { lit = "client-api.arkoselabs.com", at = "host" },
+]
+apple_framework = ["ArkoseLabsKit.framework"]
+macho_token = [
+    { lit = "cdn.arkoselabs.com", at = "host" },
+    { lit = "client-api.arkoselabs.com", at = "host" },
+]
+cache_host = ["cdn.arkoselabs.com", "client-api.arkoselabs.com", "verify-api.arkoselabs.com"]
