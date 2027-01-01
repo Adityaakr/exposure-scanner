@@ -90,6 +90,10 @@ its sources and what is still not covered, is
   reports it wrote. `--no-table` keeps standard output empty. A report sent
   to standard output is still the only thing there: the table is not printed
   beside it.
+- The README starts with the install and the first scan, then shows each way
+  to use the scanner with its command and what that command printed. The
+  table of tests and the roadmap moved to [docs/testing.md](docs/testing.md)
+  and [docs/roadmap.md](docs/roadmap.md).
 - The coverage note for a `.jsc` file is now `unrecognized`,
   `compiled_script` (read, and not understood) where it was `skipped`.
 - The rule pack is version 9, with 89 rules.
