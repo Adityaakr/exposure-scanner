@@ -64,8 +64,9 @@ pub enum MatcherKind {
     /// asks for several names of one request with `min_distinct`.
     CacheParam,
     /// A DNS alias the cache stored for a host under the app's own domain,
-    /// for the rules that name the delivery network a company's own host
-    /// is served through.
+    /// or the name the certificate it answered with was issued to, for the
+    /// rules that name the delivery network a company's own host is served
+    /// through.
     CacheDelivery,
     /// A DNS alias the cache stored for a host under the app's own domain,
     /// which sits under another domain: somebody else answers for the host.

@@ -589,8 +589,9 @@ both.
 
 **Content delivery** rules hold the names networks and hosting platforms
 document for pointing a customer's host at them, such as `cloudfront.net`.
-They are matched only against the DNS aliases in an app's HTTP cache, so
-that an app's own server behind such a network is reported as that and not
+They are matched only against what an app's HTTP cache stored for a host
+under the app's own domain, its DNS aliases and the name its certificate
+was issued to, so that an app's own server behind such a network is reported as that and not
 as a hidden third party.
 
 **Code that can inspect the device** is found by what the code calls: an npm

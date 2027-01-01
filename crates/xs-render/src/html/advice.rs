@@ -30,6 +30,7 @@ use alloc::vec::Vec;
 use core::cmp::Reverse;
 
 use xs_model::Claim;
+use xs_model::MatcherKind;
 use xs_model::access;
 use xs_model::claim::{
     CATEGORY_CLOAKED_HOST, CATEGORY_CONTENT_DELIVERY, CATEGORY_DEVICE_INSPECTION,
@@ -39,7 +40,9 @@ use xs_model::fix::{AppFix, NoSetting, Setting};
 use xs_model::matcher::Boundary;
 use xs_model::pack::Pack;
 use xs_model::permission::{self, Permission};
-use xs_model::record::{Browser, EdgeType, ObjectKind, Platform, Record, SubjectKind, declared};
+use xs_model::record::{
+    Browser, EdgeRecord, EdgeType, ObjectKind, Platform, Record, SubjectKind, declared,
+};
 
 use super::view::{App, Finding, Found, View};
 use super::words::{list_words, plural};
@@ -310,10 +313,19 @@ pub(crate) fn block_hosts<'a>(
     }
     match claim.object.kind {
         ObjectKind::Host if is_cloaked_host(&claim.category) => {
-            // Named only when a company is: a domain nobody lists may be
-            // the publisher's own hosting.
-            claim.company.as_ref()?;
-            let mut hosts = own_hosts(view, claim);
+            let tracked = declares_tracking(view, claim);
+            // The app's own hosts are named only when a company is: a
+            // domain nobody lists may be the publisher's own hosting. A
+            // domain the app declares it tracks through is named either
+            // way, as it is without a host it answers for.
+            if claim.company.is_none() && !tracked {
+                return None;
+            }
+            let mut hosts =
+                if claim.company.is_some() { own_hosts(view, claim) } else { Vec::new() };
+            if tracked {
+                hosts.push(claim.object.id.as_str());
+            }
             hosts.sort_unstable();
             hosts.dedup();
             Some(hosts)
@@ -338,7 +350,7 @@ pub(crate) fn block_hosts<'a>(
             hosts.dedup();
             Some(hosts)
         }
-        ObjectKind::Host if is_tracking_domain(&claim.category) => {
+        ObjectKind::Host if declares_tracking(view, claim) => {
             Some(alloc::vec![claim.object.id.as_str()])
         }
         _ => None,
@@ -365,9 +377,8 @@ fn is_device_inspection(category: &str) -> bool {
     category == CATEGORY_DEVICE_INSPECTION
 }
 
-/// The hosts of the app's own that the evidence of `claim` names: those
-/// another domain was seen to answer for.
-fn own_hosts<'a>(view: &View<'a>, claim: &'a Claim) -> Vec<&'a str> {
+/// The edges `claim` rests on.
+fn evidence_edges<'a>(view: &View<'a>, claim: &'a Claim) -> Vec<&'a EdgeRecord> {
     let Some(app) = view.app_of(&claim.subject) else { return Vec::new() };
     claim
         .evidence
@@ -375,11 +386,34 @@ fn own_hosts<'a>(view: &View<'a>, claim: &'a Claim) -> Vec<&'a str> {
         .filter_map(|id| {
             let at = app.records.binary_search_by(|(other, _)| (*other).cmp(id)).ok()?;
             match app.records.get(at)? {
-                (_, Record::Edge(edge)) => Some(edge.proof.token.as_str()),
+                (_, Record::Edge(edge)) => Some(edge),
                 _ => None,
             }
         })
         .collect()
+}
+
+/// The hosts of the app's own that the evidence of `claim` names: those
+/// another domain was seen to answer for. Only a record of an alias or of
+/// a certificate names one; a claim about a domain may also rest on the
+/// app's declaration of that domain, whose record names a key.
+fn own_hosts<'a>(view: &View<'a>, claim: &'a Claim) -> Vec<&'a str> {
+    evidence_edges(view, claim)
+        .into_iter()
+        .filter(|edge| {
+            matches!(edge.proof.matcher, MatcherKind::CacheAlias | MatcherKind::CacheCertificate)
+        })
+        .map(|edge| edge.proof.token.as_str())
+        .collect()
+}
+
+/// Whether the app declares the host `claim` is about as a domain it
+/// tracks through, whatever category the claim has: a domain that is also
+/// seen to answer for a host of the app's own is one claim, in that other
+/// category.
+fn declares_tracking(view: &View<'_>, claim: &Claim) -> bool {
+    is_tracking_domain(&claim.category)
+        || evidence_edges(view, claim).iter().any(|edge| edge.rule == declared::TRACKING_DOMAIN)
 }
 
 /// What a finding in one of the categories this build knows by name is, for
@@ -446,11 +480,12 @@ const BLOCK_COST_CLOAKED: &str = ". This is the name the app itself asks for: a 
                                   the blocker follows DNS aliases. Blocking can stop features \
                                   that rely on the service, such as signing in.";
 
-/// What blocking costs for a finding of `category`.
-fn block_cost(category: &str) -> &'static str {
-    if is_fraud_detection(category) {
+/// What blocking costs for `claim`. Only a claim that names a company is
+/// blocked by hosts of the app's own.
+fn block_cost(claim: &Claim) -> &'static str {
+    if is_fraud_detection(&claim.category) {
         BLOCK_COST_FRAUD
-    } else if is_cloaked_host(category) {
+    } else if is_cloaked_host(&claim.category) && claim.company.is_some() {
         BLOCK_COST_CLOAKED
     } else {
         BLOCK_COST
@@ -540,7 +575,8 @@ fn channel_steps(
         return;
     }
     let Some(company) = finding.company else {
-        if is_cloaked_host(&claim.category) {
+        let tracked = declares_tracking(view, claim);
+        if is_cloaked_host(&claim.category) && !tracked {
             step(page, |page| {
                 page.raw(
                     "Nothing to do on this report's word: who runs this domain is not known \
@@ -558,7 +594,7 @@ fn channel_steps(
             });
             return;
         }
-        if !is_tracking_domain(&claim.category) {
+        if !tracked {
             step(page, |page| {
                 page.raw("Nothing to do on this report's word: no company is named for this host.");
             });
@@ -643,7 +679,7 @@ fn block_step(
             &hosts,
             |page| page.text(app.title()),
             firewall(app.subject.platform),
-            block_cost(&claim.category),
+            block_cost(claim),
             claim.party == Party::Unknown,
         ),
         Some(_) => step(page, |page| {
@@ -925,9 +961,8 @@ impl<'a> Entry<'_, 'a> {
 fn checklist<'v, 'a>(view: &'v View<'a>) -> Vec<(Priority, String, Entry<'v, 'a>)> {
     let mut entries: Vec<(Priority, String, Entry<'v, 'a>)> = Vec::new();
     for found in &view.found {
-        if found.edge != EdgeType::Channel
-            || (found.company.is_none() && !is_tracking_domain(category_id(found)))
-        {
+        let tracked = found.apps.values().any(|app| declares_tracking(view, app.claim));
+        if found.edge != EdgeType::Channel || (found.company.is_none() && !tracked) {
             continue;
         }
         let outside = found.apps.values().any(|app| app.claim.party != Party::First);
@@ -951,10 +986,7 @@ fn checklist<'v, 'a>(view: &'v View<'a>) -> Vec<(Priority, String, Entry<'v, 'a>
         let notable = is_fraud_detection(category_id(found)) || is_cloaked_host(category_id(found));
         let priority = if found.category.headline && !only_low {
             Priority::High
-        } else if found.category.headline
-            || is_tracking_domain(category_id(found))
-            || (notable && !only_low)
-        {
+        } else if found.category.headline || tracked || (notable && !only_low) {
             Priority::Medium
         } else {
             Priority::Low
@@ -1311,7 +1343,8 @@ fn channel_entry(
                 app_link(page, app, claim);
             }
         };
-        block(page, &hosts, apps, tool, block_cost(category_id(found)), unknown);
+        let cost = group.first().map_or(BLOCK_COST, |(_, claim)| block_cost(claim));
+        block(page, &hosts, apps, tool, cost, unknown);
     }
     for (app, claim, none) in none_said {
         step(page, |page| {

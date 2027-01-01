@@ -2665,3 +2665,82 @@ fn the_steps_that_do_something_come_first() {
     assert_eq!(under[1], "Droid documents no setting that turns off its analytics.");
     assert!(under.last().unwrap().starts_with("Or remove Droid"), "{under:#?}");
 }
+
+/// A domain an app declares and that its cache also shows answering for a
+/// host of the app's own is one finding. What it says to block is hosts:
+/// the app's own host from the cache records, and the domain itself when
+/// the app declares it for tracking. The property-list keys of the
+/// declarations are never given as hosts.
+#[test]
+fn a_domain_both_declared_and_seen_behind_the_app_s_host_blocks_hosts_and_never_keys() {
+    let notes = subject(Platform::Macos, "org.example.notes", 1);
+    let declared_as = |host: &str, rule: &str, matcher: MatcherKind, key: &str| {
+        let Record::Edge(mut edge) = feed(&notes, host) else { unreachable!() };
+        edge.rule = rule.into();
+        edge.grade = matcher.grade();
+        edge.proof.matcher = matcher;
+        edge.proof.token = key.into();
+        Record::Edge(edge)
+    };
+    let answered = |own: &str, behind: &str| {
+        let Record::Edge(mut edge) = feed(&notes, behind) else { unreachable!() };
+        edge.collector = Collector::MacosHttpCache;
+        edge.rule = declared::CLOAKED_HOST.into();
+        edge.grade = MatcherKind::CacheAlias.grade();
+        edge.proof.matcher = MatcherKind::CacheAlias;
+        edge.proof.token = own.into();
+        edge.proof.example = Some(format!("x.{behind}"));
+        edge.proof.location =
+            RelPath::new("Library/Application Support/Notes/Cache/Cache_Data").unwrap();
+        edge.proof.region = Region::HttpCache;
+        edge.proof.scope = Scope::Resource;
+        Record::Edge(edge)
+    };
+    let tracking_key = "NSPrivacyTrackingDomains";
+    let mut evidence = evidence_with_access();
+    for record in [
+        // A listed company's domain: the update feed is on it.
+        declared_as("acme.com", declared::UPDATE_FEED, MatcherKind::UpdateFeed, "SUFeedURL"),
+        answered("dl.example.org", "acme.com"),
+        // A domain nobody lists: declared for tracking.
+        declared_as(
+            "example-cdn.net",
+            declared::TRACKING_DOMAIN,
+            MatcherKind::PrivacyManifest,
+            tracking_key,
+        ),
+        answered("t.example.org", "example-cdn.net"),
+    ] {
+        evidence.insert(record).unwrap();
+    }
+    let mut layer = advised_layer();
+    layer.categories.push(Category {
+        id: "cloaked_host".into(),
+        name: "Third party behind a first-party name".into(),
+        headline: false,
+    });
+    let pack = Pack::new(vec![LoadedLayer { layer, sha256: Sha256Digest::of(b"pack") }]).unwrap();
+    let claims = claims(&evidence, &pack);
+    let root = render(&claims, &evidence, &meta(&pack), &pack);
+
+    let listed = finding(&root, &claims, "org.example.notes", "acme.com");
+    let steps_of = |finding: &Element| {
+        finding.named("ul").into_iter().find(|l| l.has_class("steps")).unwrap().text()
+    };
+    let listed = steps_of(listed);
+    assert!(listed.contains("Block this host for Notes"), "{listed}");
+    assert!(listed.contains("dl.example.org"), "{listed}");
+    assert!(!listed.contains("SUFeedURL"), "{listed}");
+
+    let unlisted = steps_of(finding(&root, &claims, "org.example.notes", "example-cdn.net"));
+    assert!(unlisted.contains("Block this host for Notes"), "{unlisted}");
+    assert!(unlisted.contains("example-cdn.net"), "{unlisted}");
+    // Nobody is named for the domain, so the app's own host is not offered.
+    assert!(!unlisted.contains("t.example.org"), "{unlisted}");
+    assert!(!unlisted.contains(tracking_key), "{unlisted}");
+
+    let actions = section(&root, "actions").text();
+    assert!(!actions.contains("SUFeedURL"), "{actions}");
+    assert!(!actions.contains(tracking_key), "{actions}");
+    assert!(actions.contains("example-cdn.net"), "{actions}");
+}
