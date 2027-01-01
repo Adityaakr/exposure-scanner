@@ -20,14 +20,18 @@ pub mod codesign;
 pub mod dex;
 pub mod extension_manifest;
 pub mod host;
+pub mod http_cache;
 pub mod info_plist;
+pub mod launchd;
 mod le;
 pub mod macho;
 #[cfg(any(test, feature = "testkit"))]
 pub mod macho_build;
+pub mod native_messaging;
 pub mod privacy_manifest;
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
+pub mod x509;
 pub mod zip;
 
 use std::fmt;

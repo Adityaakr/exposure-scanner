@@ -4,7 +4,10 @@ The parsers in `xs-formats` read files built by whoever ships an app, so
 each one that the Android collector uses has a libFuzzer target here, and
 the collector has one for the whole path from bytes to records. So do the
 reader of browser extension manifests and the readers a macOS app reaches
-first: Mach-O, code signatures, property lists and asar archives. The macOS
+first: Mach-O, code signatures, property lists and asar archives. So do the
+readers of what an app keeps and sets up outside its bundle, which are
+files the app itself wrote: an entry of its HTTP cache with the certificate
+in it, a launchd job file and a Native Messaging manifest. The macOS
 collector as a whole has none yet: it reads files from disk, and has no
 entry point for bytes in memory.
 
@@ -21,6 +24,8 @@ entry point for bytes in memory.
 | `codesign` | The code signature reader, fed in pieces whose size is the input's first byte, and the entitlements reader | A Team ID and the list of entitlements stay within their budgets |
 | `plist` | `Info.plist` and privacy manifests, XML or binary | A privacy manifest keeps no more domains than its budget |
 | `asar` | An Electron archive's prefix and JSON header, and the path of every entry | A header lists no more entries than its budget |
+| `http_cache` | An entry of an app's HTTP cache, read from both ends as the collector reads it: the address in its key, the DNS aliases and the certificate in its stream 0, and the names on that certificate | An address keeps no more parameter names than its budget, none over its budget, and a path shape without query or fragment; an answer keeps no more aliases than its budget; a certificate's names stay within theirs |
+| `installed_items` | A launchd job file, the helper tools an `Info.plist` names, and a Native Messaging manifest | A job's bundle ids and text, and a manifest's extension ids and text, stay within their budgets |
 
 ## Running
 
@@ -34,7 +39,8 @@ bundle (`tests/fixtures/android/Skeleton.apk` and `Skeleton.aab`) and their
 parts, the manifest
 target from the committed extensions (`tests/fixtures/browser/`), and the
 macOS targets from the binaries, property lists and asar archive of the
-committed app bundles (`tests/fixtures/macos/`), and keeps what
+committed app bundles (`tests/fixtures/macos/`), the last two from the
+cache entry, job file and manifest in `tests/fixtures/outside/`, and keeps what
 libFuzzer finds in `fuzz/corpus/`, which is not committed. A crash leaves
 its input in `fuzz/artifacts/<target>/`; `cargo fuzz run <target> <file>`
 from this folder replays it.
