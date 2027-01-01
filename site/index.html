@@ -345,20 +345,6 @@
     </li>
 
     <li class="step" data-os="mac linux android">
-      <h3>Get JSON for scripts</h3>
-      <p><code>--json FILE</code> writes the report a program reads: every finding, and every evidence record it cites. The report then goes to that file and nowhere else. A <code>FILE</code> of <code>-</code> prints it on standard output.</p>
-      <div data-os="mac">
-        <p class="os-only">macOS</p>
-        <div class="code" data-copy><pre><span class="p">$ </span>exposure scan /Applications/<span class="ph">YourApp</span>.app --json report.json</pre></div>
-      </div>
-      <div data-os="linux android">
-        <p class="os-only">Linux, or a computer for Android packages</p>
-        <div class="code" data-copy><pre><span class="p">$ </span>exposure scan ~/Downloads/<span class="ph">app-release</span>.apk --json report.json</pre></div>
-      </div>
-      <p>To compare two builds, or to stop a release that adds an SDK, see <a href="#developers">For developers</a>.</p>
-    </li>
-
-    <li class="step" data-os="mac linux android">
       <h3>Read the report</h3>
       <p>One HTML page that runs no script and loads nothing, grouped by company: three counts and no score, a checklist of what you can do, each finding with its grade and confidence, and every evidence record behind it, by its SHA-256 id. It lists the apps you use, so keep it private. <a href="#report">What it gives you</a> is just below.</p>
       <div class="try">
