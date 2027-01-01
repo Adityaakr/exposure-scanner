@@ -149,8 +149,10 @@ is personal information; copy only the claim and its records.
   area, as in `feat(xs-collect): add the Android package collector` or
   `fix(rules): narrow the Branch endpoint token`.
 - Update the documentation in the same pull request when behaviour changes:
-  [`README.md`](README.md), the pages under [`docs/`](docs/), and
-  [`rules/README.md`](rules/README.md) for rule format changes.
+  [`README.md`](README.md), the pages under [`docs/`](docs/),
+  [`AGENTS.md`](AGENTS.md) for what an AI agent is told about the command
+  line and the JSON report, and [`rules/README.md`](rules/README.md) for
+  rule format changes.
 - Explain in the description what changed and why, and how you checked it.
 
 A maintainer reviews every pull request. CI must pass before merging.

@@ -82,6 +82,14 @@ its sources and what is still not covered, is
   extension are installed. Both are optional fields of `exposure-report/1`.
 - Fuzz targets for the HTTP cache and certificate readers, and for the job
   file and Native Messaging manifest readers.
+- **[AGENTS.md](AGENTS.md)**, for an AI agent that a person asks to run the
+  scanner or that works on this repository: which command answers which
+  question, what each reads and never reads, the options, the exit statuses,
+  the JSON report field by field with `jq` recipes and their output, how to
+  sum a report up for a person, and the words to keep, such as that
+  `contains` is code that is shipped and not code that runs. A test fails
+  when the file names an option, a command, a category or a company the
+  binary does not have, or leaves out an option or a command it has.
 
 ### Changed
 
