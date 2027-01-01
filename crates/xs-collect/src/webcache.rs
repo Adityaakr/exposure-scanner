@@ -420,6 +420,16 @@ struct Tally<'p> {
     over_budget: u64,
 }
 
+/// Adds one entry's hits to a folder's: a cached answer counts once for a
+/// token, whichever and however many of its names hit it.
+fn count_once(folder: &mut HitAcc, entry: &HitAcc) {
+    for (pattern, _) in entry.iter() {
+        if let Some(example) = entry.example(pattern) {
+            folder.hit_value(pattern, example);
+        }
+    }
+}
+
 fn read_folder(
     folder: &Path,
     place: &str,
@@ -513,11 +523,7 @@ impl<'p> Tally<'p> {
                 &mut seen,
             );
         }
-        for (pattern, _) in seen.iter() {
-            if let Some(example) = seen.example(pattern) {
-                self.hosts.hit_value(pattern, example);
-            }
-        }
+        count_once(&mut self.hosts, &seen);
 
         if !entry.request.parameters.is_empty() {
             let mut names = HitAcc::new();
@@ -574,6 +580,9 @@ impl<'p> Tally<'p> {
         let certificate = entry.certificate.iter().map(|(name, organization)| {
             (MatcherKind::CacheCertificate, name.as_str(), organization.as_ref())
         });
+        let mut networks = HitAcc::new();
+        let mut counted = BTreeSet::new();
+        let mut dropped = false;
         for (kind, name, organization) in aliases.chain(certificate) {
             if name == host || registrable(name) == host_domain || !text::is_host(name) {
                 continue;
@@ -586,7 +595,7 @@ impl<'p> Tally<'p> {
                 &mut network,
             );
             if !network.is_empty() {
-                self.delivery.merge(&network);
+                networks.merge(&network);
                 continue;
             }
             // The finding is about whoever answers: the domain the other
@@ -594,7 +603,7 @@ impl<'p> Tally<'p> {
             let behind = registrable(name).unwrap_or(name);
             let key = (behind.to_owned(), kind, host.to_owned());
             if !self.cloaked.contains_key(&key) && self.cloaked.len() >= MAX_CLOAKED {
-                self.cloaked_dropped = self.cloaked_dropped.saturating_add(1);
+                dropped = true;
                 continue;
             }
             // The name as the cache stored it, and for a certificate the
@@ -604,12 +613,15 @@ impl<'p> Tally<'p> {
                 None => name.to_owned(),
             };
             let seen = text::clean(&seen, text::MAX_EXAMPLE_BYTES);
+            let first = u32::from(counted.insert(key.clone()));
             let slot = self.cloaked.entry(key).or_insert_with(|| (0, seen.clone()));
-            slot.0 = slot.0.saturating_add(1);
+            slot.0 = slot.0.saturating_add(first);
             if seen < slot.1 {
                 slot.1 = seen;
             }
         }
+        count_once(&mut self.delivery, &networks);
+        self.cloaked_dropped = self.cloaked_dropped.saturating_add(u64::from(dropped));
     }
 
     fn records(

@@ -438,6 +438,65 @@ fn a_delivery_network_is_named_as_one_and_the_host_is_not_called_cloaked() {
     assert_eq!(edge.proof.example.as_deref(), Some("d123.fastnet.example.org"));
 }
 
+/// `(matcher, object, token, count)` of every record the cache reader made.
+fn counts(evidence: &EvidenceSet) -> Vec<(MatcherKind, &str, &str, u32)> {
+    let mut counts: Vec<_> = edges(evidence, Collector::MacosHttpCache)
+        .into_iter()
+        .map(|edge| {
+            (
+                edge.proof.matcher,
+                edge.object.id.as_str(),
+                edge.proof.token.as_str(),
+                edge.proof.count,
+            )
+        })
+        .collect();
+    counts.sort();
+    counts
+}
+
+/// The count of a record is how many cached answers it is about. A chain of
+/// aliases gives one answer several names under one domain, and it is still
+/// one answer.
+#[test]
+fn one_cached_answer_counts_once_however_many_of_its_names_say_the_same() {
+    let own = x509::build::certificate(Some("Example Corp"), Some("*.example.com"));
+
+    let mut machine = Machine::new();
+    machine.entry(&answered(
+        "1/0/https://assets.example.com/app/main.js",
+        &[&own],
+        Some(&["assets.example.com", "d123.fastnet.example.org", "edge.fastnet.example.org"]),
+    ));
+    assert_eq!(
+        counts(&machine.cache()),
+        [(MatcherKind::CacheDelivery, "sdk/fastnet", "fastnet.example.org", 1)]
+    );
+
+    let mut machine = Machine::new();
+    let network = x509::build::certificate(None, Some("tls.fastnet.example.org"));
+    machine.entry(&answered(
+        "1/0/https://assets.example.com/app/main.js",
+        &[&network],
+        Some(&["d123.fastnet.example.org"]),
+    ));
+    assert_eq!(
+        counts(&machine.cache()),
+        [(MatcherKind::CacheDelivery, "sdk/fastnet", "fastnet.example.org", 1)]
+    );
+
+    let mut machine = Machine::new();
+    machine.entry(&answered(
+        "1/0/https://t.example.com/collect",
+        &[&own],
+        Some(&["a.hosted.example.net", "b.hosted.example.net"]),
+    ));
+    assert_eq!(
+        counts(&machine.cache()),
+        [(MatcherKind::CacheAlias, "example.net", "t.example.com", 1)]
+    );
+}
+
 #[test]
 fn a_host_answered_by_a_party_nobody_lists_is_still_reported() {
     let mut machine = Machine::new();
