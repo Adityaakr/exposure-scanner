@@ -53,7 +53,7 @@
 
 <main id="main">
 
-<!-- The hero: the claim, what the tests show, and a real scan -->
+<!-- The hero: the claim, what the tests show, and the table a real scan prints -->
 <section class="hero" aria-labelledby="hero-title">
   <div class="hero-grid">
     <div class="hero-copy">
@@ -77,11 +77,11 @@
     </div>
 
     <div class="hero-run">
-      <div class="term" data-play role="group" aria-label="Terminal: exposure scanning two test apps">
-        <div class="term-bar"><span class="term-title">~/exposure-scanner/tests/fixtures</span><span class="term-tag">exposure 0.2.0</span></div>
-<pre class="lines"><span class="ln"><span class="c"># two synthetic test apps from the repository</span></span><span class="ln h2"><span class="p">$ </span><span class="cmd">exposure scan android/Skeleton.apk macos/ElectronSkeleton.app</span></span><span class="ln"><span class="dim">…</span></span><span class="ln h2">Your report: /Users/you/Library/Application Support/exposure/report.html</span><span class="ln">It is open in your browser.</span><span class="ln"> </span><span class="ln"><span class="b">Scanned 2 apps.</span></span><span class="ln"> </span><span class="ln">What needs your attention first (1 of 2 things you can do):</span><span class="ln"> </span><span class="ln i2 h3">1. <span class="high">[High]</span> <span class="b">PostHog</span></span><span class="ln i7">Analytics by PostHog Inc., in ElectronSkeleton and Skeleton. In</span><span class="ln i7">ElectronSkeleton: found as text in the app's code (one kind of evidence),</span><span class="ln i7">not as a name read from a table the app declares.</span><span class="ln i7">Block app.posthog.com, eu.i.posthog.com, i.posthog.com and</span><span class="ln i7">us.i.posthog.com with an outbound firewall such as LuLu (free) or Little</span><span class="ln i7">Snitch.</span><span class="ln"> </span><span class="ln">1 more entry in the report, under What you can do.</span><span class="ln"> </span><span class="ln">The headline counts:</span><span class="ln i2 h2"><span class="hi">1</span> company whose code the scanned apps ship, in advertising, analytics and the like</span><span class="ln i2 h2"><span class="hi">2</span> apps with code or an endpoint of a company other than their publisher</span><span class="ln i2">and beside these: 1 SDK of 1 company in the Android apps, in categories the</span><span class="ln i2">headline does not count</span></pre>
+      <div class="term is-planned" id="table" data-play role="group" aria-label="Terminal: the table of findings exposure prints for a made-up app">
+        <div class="term-bar"><span class="term-title">Notes, a made-up app on a made-up account</span><span class="term-tag">main</span></div>
+<pre class="lines table" tabindex="0"><span class="ln w h2"><span class="p">$ </span><span class="cmd">exposure scan Applications/Notes.app --app-cache --installed-items --table-only</span></span><span class="ln"><span class="dim">App</span></span><span class="ln"><span class="dim">  Company</span></span><span class="ln"><span class="dim">    What was found       Category                  Grade, confidence</span></span><span class="ln"> </span><span class="ln"><span class="b">Notes 3.1.0</span> <span class="dim">(macOS app)</span></span><span class="ln">  Sift Science, Inc.</span><span class="ln">    Sift                 Fraud and bot detection   <span class="hi">contacts</span>, high</span><span class="ln">  FingerprintJS, Inc.</span><span class="ln">    Fingerprint          Fraud and bot detection   contains, medium</span><span class="ln">  Amazon Web Services, Inc.</span><span class="ln">    Amazon Web Services  Content delivery          <span class="hi">contacts</span>, high</span><span class="ln">  <span class="hi">Behind a first-party name</span></span><span class="ln">    s-cdn.example.com                              <span class="hi">contacts</span>, high</span><span class="ln">      Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a</span><span class="ln">      certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).</span><span class="ln">    status.example.com                             <span class="hi">contacts</span>, high</span><span class="ln">      Answered under the name hosted.example.org. Who runs example.org is not</span><span class="ln">      known to this report: it may be the publisher's own.</span><span class="ln">  <span class="hi">Code that can inspect the device</span></span><span class="ln">    Hardware identifier lookup                     contains, high</span><span class="ln">    Installed app and running process listing      contains, medium</span><span class="ln">    Keyboard and mouse monitoring outside the app  contains, medium</span><span class="ln">    Network interface and nearby device listing    contains, medium</span><span class="ln">    Screen capture                                 contains, medium</span><span class="ln">  Permissions: 2 (Background program at login, Link to browser extensions)</span><span class="ln"> </span><span class="ln"><span class="dim">contains: the app ships the code; that does not show that it runs.</span></span><span class="ln"><span class="dim">contacts: the app's cache holds an answer from there; not what was sent.</span></span><span class="ln"><span class="dim">Confidence is how direct the evidence is: high, medium or low.</span></span><span class="ln"> </span><span class="ln"><span class="b">Not read</span></span><span class="ln">  - 2 coverage notes: what the scan set aside or could not interpret, each in</span><span class="ln">    the report with its reason</span></pre>
       </div>
-      <p class="note">Real output of exposure 0.2.0 on two synthetic test apps from the repository. <a href="sample/">Open the report it is from</a>.</p>
+      <p class="note">Real output of <code>main</code> for Notes, a made-up app on a made-up account, which <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/crates/xs-cli/tests/hidden.rs">the test suite builds</a>. In a terminal the table is coloured. <span class="planned next">Next release</span> <span class="until-release">The table and the two options in the command are on <code>main</code> and not in 0.2.0, the release the install commands give you.</span> <a href="#what">What each part means</a>.</p>
     </div>
   </div>
 </section>
@@ -94,7 +94,7 @@
   <div class="plain-points">
     <div>
       <h3>What it tells you</h3>
-      <p>Most apps are built partly from code made by other companies: to show ads, to measure how people use the app, or to report crashes. exposure looks inside the apps on your Mac and lists the companies whose code each one carries, with where it found it. It also points out browser extensions that may read the websites you visit.</p>
+      <p>Most apps are built partly from code made by other companies: to show ads, to measure how people use the app, or to report crashes. exposure looks inside the apps on your Mac and lists the companies whose code each one carries, with where it found it. It also points out browser extensions that may read the websites you visit. <span class="planned next">Next release</span> The next release adds services that check a device for fraud, code that is able to inspect your Mac, and what an app set up to start by itself.</p>
     </div>
     <div>
       <h3>Why it matters</h3>
@@ -128,12 +128,39 @@
   <p class="fine">It runs on macOS, and on Linux, where you name what to scan. It does not run on Windows or on a phone. The report lists the apps you use, so it is kept in a folder only you can read; you decide what to do about each entry.</p>
 </section>
 
-<!-- What it does -->
+<!-- What it finds -->
 <section class="sec story" id="what" aria-labelledby="what-title">
-  <div class="sec-head"><span class="idx">01</span>What it does</div>
+  <div class="sec-head"><span class="idx">01</span>What it finds</div>
   <h2 id="what-title" data-type>It names the company, and shows <span class="em">the bytes that prove it</span>.</h2>
   <p>Analytics, advertising, attribution, session-replay and crash-reporting SDKs sit inside the apps you use. Each one is a channel from an app to a company you may never have heard of, and nothing on your computer lists them.</p>
   <p><strong>exposure</strong> reads the apps on your Mac and the Android packages you give it, finds the SDKs they ship, and names the company behind each one. Every finding has a grade and cites its raw records: the marker, the file, how many times.</p>
+  <ul class="uses" aria-label="What a scan finds">
+    <li>
+      <h3>The companies in an app</h3>
+      <p>Each SDK an app ships, under the company that owns it, with its category, its grade and how direct the evidence is. <span class="planned next">Next release</span> With <code class="is-planned">--app-cache</code>, also the companies the app's own HTTP cache holds an answer from, at the grade <span class="grade g-contacts">contacts</span>.</p>
+    </li>
+    <li>
+      <h3>Fraud and bot detection <span class="planned next">Next release</span></h3>
+      <p>Services that score a device for fraud, tell a person from a bot or fingerprint a device, such as Sift, Fingerprint, DataDome and hCaptcha: fifteen of them, each under its company. They collect what tells one device from another, so the report lists them, beside the headline counts.</p>
+    </li>
+    <li>
+      <h3>A third party behind a first-party name <span class="planned next">Next release</span></h3>
+      <p>A host under the app publisher's own domain that a server of another company answers for. The report names the host, the other name and the proof: the DNS alias and the certificate the app's cache kept. When no rule lists who runs the other name, it says so and names nobody.</p>
+    </li>
+    <li>
+      <h3>Code that can inspect the device <span class="planned next">Next release</span></h3>
+      <p>Hardware identifiers, listing other apps and processes, keyboard and mouse monitoring outside the app, screen capture, and listing network interfaces and nearby devices. It is reported as what the app is able to do, with no company, and not as something the app does.</p>
+    </li>
+    <li>
+      <h3>What each app may access</h3>
+      <p>Camera, microphone, location, contacts and files, and the powerful permissions a browser extension holds. <span class="planned next">Next release</span> Also what an app set up outside itself to start without being opened: a job at login, a helper tool, or a file that lets browser extensions start one of its programs.</p>
+    </li>
+    <li>
+      <h3>What was not read</h3>
+      <p>An app that cannot be read, or a file the scan does not understand, is a coverage note in the report with its reason, and never "nothing found". <span class="planned next">Next release</span> The terminal says it too, and names the option that reads what a scan left out.</p>
+    </li>
+  </ul>
+  <p><a href="#table">The table at the top of this page</a> has each of these for one made-up app. Below, one finding is followed from the app's files to the company.</p>
   <div class="duo">
     <figure class="scene">
       <ol class="tree reveal" aria-label="One marker traced from an app bundle to a company">
@@ -178,7 +205,7 @@
 <section class="sec story howto" id="install" aria-labelledby="steps-title">
   <div class="sec-head"><span class="idx">02</span>How to use it</div>
   <h2 id="steps-title" data-type>Install it, then scan <span class="em">one app or all of them</span>.</h2>
-  <p>Pick your system. Each step has the exact command and what it prints. Every command here works in exposure 0.2.0, the current release.</p>
+  <p>Pick your system. Each step has the exact command and what it prints. Every command here works in exposure 0.2.0, the current release<span class="until-release">, unless it is marked <span class="planned next">Next release</span>: that is merged on <code>main</code> and not in 0.2.0, so its command is faded and has no copy button</span>.</p>
 
   <fieldset class="os-pick">
     <legend>Your system</legend>
@@ -245,6 +272,7 @@
               <li><strong>The counts</strong> are of companies and apps, never a score. Crash reporting and other services are listed in the report, not counted.</li>
               <li><strong>What needs your attention first</strong> ranks steps by how much they matter: an app's own opt-out where one is documented, the hosts to block with a firewall, the System Settings pane for a permission. exposure applies none of them.</li>
               <li><strong>The report</strong> replaces the one before at each scan. An app that has not changed since is not read again.</li>
+              <li><span class="planned next">Next release</span> <strong>A table of what was found</strong>, app by app, is printed before these lines, and the scan also reads what those apps set up outside their bundles to start without being opened.</li>
             </ul>
           </div>
           <div class="split-side">
@@ -271,6 +299,7 @@
         <div class="split-main">
           <p>Name an app, and only that app is scanned. Drag it from Finder into the terminal to paste its path. You can name several apps, or a folder, at once.</p>
           <div class="code" data-copy><pre><span class="p">$ </span>exposure scan /Applications/<span class="ph">YourApp</span>.app</pre></div>
+          <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span><span class="planned next">Next release</span> Add <code class="is-planned">--table-only</code> to print the whole table of findings and nothing else: no report is written and nothing is opened.</span></p>
         </div>
         <div class="split-side">
           <p class="shows">What it prints, for a test app from the repository</p>
@@ -280,6 +309,20 @@
           </div>
         </div>
       </div>
+    </li>
+
+    <li class="step" data-os="mac">
+      <h3>See which companies an app contacted <span class="planned next">Next release</span></h3>
+      <p>Electron apps, and other apps built on Chromium, keep an HTTP cache in your home folder. With <code class="is-planned">--app-cache</code> a scan also reads who answered each request stored there. From it come findings at the grade <span class="grade g-contacts">contacts</span>, which means the app's cache holds an answer from there, and a third party that answers under a host of the app's own.</p>
+      <div class="code is-planned" role="group" aria-label="A command for the next release, not in 0.2.0"><pre><span class="p">$ </span>exposure scan /Applications/<span class="ph">YourApp</span>.app --app-cache</pre></div>
+      <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span>Off unless you give it, because a cache says what you did with an app, which its files do not. Of each cached answer the scan reads the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate: never a page, a cookie, a header or the value of a parameter.</span></p>
+    </li>
+
+    <li class="step" data-os="mac">
+      <h3>See what an app set up outside itself <span class="planned next">Next release</span></h3>
+      <p>An app can leave things outside its own folder that start it, or part of it, without you opening it: a job that runs at login, a helper tool, or a file in a browser's folder that lets extensions start one of its programs. A scan with no path reads these for every app it finds. With a path, ask for it with <code class="is-planned">--installed-items</code>.</p>
+      <div class="code is-planned" role="group" aria-label="A command for the next release, not in 0.2.0"><pre><span class="p">$ </span>exposure scan /Applications/<span class="ph">YourApp</span>.app --installed-items</pre></div>
+      <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span>Each is a finding about what the app may do, such as "Background program at login" or "Link to browser extensions", and names no company. Of each file only the keys that name a program, an app or an extension are read. <a href="#table">The table at the top of this page</a> is a scan with both options.</span></p>
     </li>
 
     <li class="step" data-os="mac linux android">
@@ -422,7 +465,7 @@
 <section class="sec story dev" id="developers" aria-labelledby="dev-title">
   <div class="sec-head"><span class="idx">05</span>For developers</div>
   <h2 id="dev-title" data-type>Compare two builds, and <span class="em">gate a release</span>.</h2>
-  <p>For teams that ship apps: scan each build on a machine you control, keep the JSON report with your privacy review, compare it with the last release, and stop a release that adds an SDK your policy does not allow. Every command here works in exposure 0.2.0.</p>
+  <p>For teams that ship apps: scan each build on a machine you control, keep the JSON report with your privacy review, compare it with the last release, and stop a release that adds an SDK your policy does not allow. Every command here works in exposure 0.2.0<span class="until-release">, unless it is marked <span class="planned next">Next release</span></span>.</p>
 
   <ol class="steps">
     <li class="step">
@@ -467,6 +510,7 @@
       <p>A <code>--json</code> file of <code>-</code> prints the JSON report on standard output. A summary goes to standard error, ending with a scope line that says where the scan looked; it names no app and no path. <code>exposure report</code> derives the report again from a saved JSON report.</p>
       <div class="code" data-copy><pre><span class="p">$ </span>exposure scan ~/Downloads/<span class="ph">app-release</span>.apk --json -</pre></div>
       <div class="code" data-copy><pre><span class="p">$ </span>exposure report old.json --html old.html</pre></div>
+      <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span><span class="planned next">Next release</span> A scan that writes its report to a file also prints the table of findings on standard output, and <code class="is-planned">--no-table</code> keeps it out of a build log. With <code>--json -</code> the report is still the only thing there.</span></p>
       <div class="try">
         <a class="link-more" href="docs/#commands">Every command and option</a>
       </div>
@@ -492,11 +536,11 @@
   <ul class="uses">
     <li>
       <h3>It reads the files, and only reads them.</h3>
-      <p>Mach-O binaries, <code>Info.plist</code> and privacy manifests on macOS; <code>app.asar</code> archives in Electron apps; DEX code and the manifest in Android packages; each browser extension's <code>manifest.json</code>. It never runs anything it scans, changes anything, or follows a symbolic link inside an app.</p>
+      <p>Mach-O binaries, <code>Info.plist</code> and privacy manifests on macOS; <code>app.asar</code> archives in Electron apps; DEX code and the manifest in Android packages; each browser extension's <code>manifest.json</code>. It never runs anything it scans, changes anything, or follows a symbolic link inside an app. <span class="planned next">Next release</span> Only when asked, a scan also reads what an app's HTTP cache stored about the answers it got, and what the app set up outside its bundle.</p>
     </li>
     <li>
       <h3>It matches 48 signed rules.</h3>
-      <p>A rule lists literal markers an SDK cannot avoid leaving: a class name, a framework folder, an endpoint. Each marker has a boundary rule and cites the SDK's own code or documentation. Rules are data, with no regular expressions and no scripts, and the scanner loads only a rule pack whose signature checks out.</p>
+      <p>A rule lists literal markers an SDK cannot avoid leaving: a class name, a framework folder, an endpoint. Each marker has a boundary rule and cites the SDK's own code or documentation. Rules are data, with no regular expressions and no scripts, and the scanner loads only a rule pack whose signature checks out. <span class="planned next">Next release</span> 89 rules: fraud and bot-detection services, delivery networks and hosting platforms, and kinds of code that can inspect the device are added.</p>
     </li>
     <li>
       <h3>It writes a report you can check by hand.</h3>
@@ -514,11 +558,11 @@
     <ol class="track track-grades" aria-label="The grades, from weakest to strongest evidence">
       <li><span class="chips"><span class="grade g-declares">declares</span><span class="planned today">Today</span></span><strong>An address</strong>the app's own files name the endpoint</li>
       <li class="key"><span class="chips"><span class="grade g-contains">contains</span><span class="planned today">Today</span></span><strong>Ships</strong>the app ships the SDK's code</li>
-      <li class="later"><span class="chips"><span class="grade g-contacts">contacts</span><span class="planned">Planned</span></span><strong>Contacted</strong>a connection was recorded</li>
+      <li class="later"><span class="chips"><span class="grade g-contacts">contacts</span><span class="planned next">Next release</span></span><strong>Contacted</strong>the app's own cache holds an answer from there</li>
       <li class="later"><span class="chips"><span class="grade g-confirmed">confirmed</span><span class="planned">Planned</span></span><strong>Confirmed</strong>the receiver lists the sender</li>
     </ol>
   </figure>
-  <p>The headline counts companies in five categories: advertising, analytics, attribution, profiling and session replay. Crash reporting, push messaging, payments and update feeds are listed under the company that runs them, and not counted. A crash report can still carry data about you, so the report shows every one.</p>
+  <p>The headline counts companies in five categories: advertising, analytics, attribution, profiling and session replay. Crash reporting, push messaging, payments and update feeds are listed under the company that runs them, and not counted. A crash report can still carry data about you, so the report shows every one. <span class="planned next">Next release</span> Fraud and bot detection, delivery networks, a third party behind a first-party name and code that can inspect the device are listed the same way, and not counted.</p>
 </section>
 
 <!-- Trust and privacy -->
@@ -553,7 +597,7 @@
       <p>The code is Apache-2.0. The rules and company map are CC BY 4.0, and every marker cites the vendor's own code or documentation.</p>
     </li>
   </ul>
-  <p class="fine">What a scan cannot see, and every report says so: what happens on a company's servers, what is inside encrypted traffic, tracking routed through an app's own domain, SDKs it has no rule for, and whether shipped code ever runs. A clean report does not mean a clean app. <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/threat-model.md">Read the threat model</a>.</p>
+  <p class="fine">What a scan cannot see, and every report says so: what happens on a company's servers, what is inside encrypted traffic, tracking routed through an app's own domain, SDKs it has no rule for, and whether shipped code ever runs. <span class="planned next">Next release</span> One case of tracking through an app's own domain leaves a trace that <code class="is-planned">--app-cache</code> reads: another company's server that answers under the app's own name. A clean report does not mean a clean app. <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/threat-model.md">Read the threat model</a>.</p>
 </section>
 
 <!-- Who it is for -->
@@ -582,11 +626,15 @@
 <section class="sec story" id="next" aria-labelledby="next-title">
   <div class="sec-head"><span class="idx">10</span>What's next</div>
   <h2 id="next-title" data-type>From a scan to <span class="em">a release gate</span>.</h2>
-  <p>Homebrew and the first three of these shipped in 0.2.0. The rest is planned.</p>
+  <p>Homebrew and the first three of these shipped in 0.2.0. <span class="until-release">The next four are merged on <code>main</code> and ship with the next release.</span> The rest is planned.</p>
   <ul class="uses">
     <li><h3>Compare two builds <span class="planned today">0.2.0</span></h3><p><code>exposure diff</code>: the SDKs a release added or dropped, per app.</p></li>
     <li><h3>A release gate <span class="planned today">0.2.0</span></h3><p><code>--fail-on</code>: a non-zero exit when a build ships an SDK your policy does not allow.</p></li>
     <li><h3>Android App Bundles <span class="planned today">0.2.0</span></h3><p>The <code>.aab</code> files uploaded to Google Play, scanned like the APKs they hold.</p></li>
+    <li><h3>A table in the terminal <span class="planned next">Next release</span></h3><p>Every scan prints what it found, app by app, before it says where the report is. <code class="is-planned">--table-only</code> prints nothing else, and <code class="is-planned">--no-table</code> leaves it out.</p></li>
+    <li><h3>An app's own cache <span class="planned next">Next release</span></h3><p><code class="is-planned">--app-cache</code>: the companies an app contacted, at the grade <span class="grade g-contacts">contacts</span>, and a third party behind a first-party name.</p></li>
+    <li><h3>Outside the bundle <span class="planned next">Next release</span></h3><p><code class="is-planned">--installed-items</code>: the jobs, helper tools and browser links an app set up to start without being opened.</p></li>
+    <li><h3>More kinds of finding <span class="planned next">Next release</span></h3><p>Fraud and bot-detection services, delivery networks, and code that can inspect the device: 89 rules<span class="until-release"> where 0.2.0 has 48</span>.</p></li>
     <li><h3>A GitHub Action <span class="planned">Planned</span></h3><p>Scans each build, comments the SDK difference against your last release, and fails on a policy breach.</p></li>
     <li><h3>A browser APK check <span class="planned">Planned</span></h3><p>Drop an <code>.apk</code> on a page. It is scanned in your browser, and nothing is uploaded.</p></li>
     <li><h3>More inputs <span class="planned">Planned</span></h3><p>Apps pulled from a phone over USB, and the App Privacy Report an iPhone exports.</p></li>
@@ -604,7 +652,7 @@
     </details>
     <details>
       <summary>If an app "ships" an SDK, does it send my data to that company?</summary>
-      <div class="answer"><p>Not necessarily. "Ships" means the code is in the app's files. The app may never call it, or may call it only for some users. Showing a live connection is a later milestone.</p></div>
+      <div class="answer"><p>Not necessarily. "Ships" means the code is in the app's files. The app may never call it, or may call it only for some users, and a scan of an app's files records no connection. <span class="planned next">Next release</span> With <code class="is-planned">--app-cache</code> a scan can show that an app reached a service, because the app's cache holds an answer from there. That still does not show what was sent.</p></div>
     </details>
     <details>
       <summary>Why is crash reporting not in the headline count?</summary>

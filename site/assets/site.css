@@ -498,7 +498,7 @@ strong { font-weight: 600; color: var(--ink); }
   user-select: none;
 }
 .code.is-planned .p { color: var(--faint); }
-code.is-planned { color: var(--muted); background: none; box-shadow: inset 0 0 0 1px var(--faint); }
+code.is-planned { color: var(--muted); background: none; box-shadow: inset 0 0 0 1px var(--faint); white-space: nowrap; }
 .code-note {
   display: flex;
   align-items: flex-start;
@@ -592,6 +592,24 @@ code.is-planned { color: var(--muted); background: none; box-shadow: inset 0 0 0
 /* Output of a command that ships with the next release. */
 .term.is-planned { border-style: dashed; box-shadow: none; }
 .term.is-planned .term-tag { color: var(--muted); }
+/* A table the scanner prints keeps its columns: where the window is
+   narrower than the table, it scrolls sideways instead of wrapping. A line
+   marked w is prose, and wraps as elsewhere. */
+.term pre.table { overflow-x: auto; }
+.term pre.table .ln { white-space: pre; }
+.term pre.table .ln.w { white-space: pre-wrap; }
+.term pre.table:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+@media (max-width: 40rem) {
+  .term:has(pre.table)::after {
+    content: "scroll sideways for the rest ->";
+    display: block;
+    padding: 0.45rem 1.1rem 0.55rem;
+    border-top: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+  }
+}
 
 /* ---------- Typing and playback (only with script and motion) ---------- */
 
