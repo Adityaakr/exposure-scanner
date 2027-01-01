@@ -66,21 +66,29 @@ fn options(text: &str) -> BTreeSet<&str> {
     found
 }
 
-/// The ids that follow `before` in `text`, such as the `analytics` of
-/// `category:analytics`. A placeholder in capitals, as in `category:ID`, is
-/// not an id.
-fn ids<'a>(text: &'a str, before: &str) -> BTreeSet<&'a str> {
-    text.match_indices(before)
-        .map(|(at, _)| {
-            leading(&text[at + before.len()..], |character| {
+/// The ids of one `field` (`category` or `company`) that `text` names, in
+/// each of the three forms the file uses: a condition of `--fail-on`
+/// (`category:analytics`), a comparison in a `jq` filter
+/// (`.category == "analytics"`), and a field of a report
+/// (`"category": "analytics"`). A placeholder in capitals, as in
+/// `category:ID`, is not an id.
+fn ids<'a>(text: &'a str, field: &str) -> BTreeSet<&'a str> {
+    let forms = [format!("{field}:"), format!("{field} == \""), format!("\"{field}\": \"")];
+    let mut found = BTreeSet::new();
+    for before in &forms {
+        for (at, _) in text.match_indices(before.as_str()) {
+            let id = leading(&text[at + before.len()..], |character| {
                 character.is_ascii_lowercase()
                     || character.is_ascii_digit()
                     || character == '_'
                     || character == '-'
-            })
-        })
-        .filter(|id| !id.is_empty())
-        .collect()
+            });
+            if !id.is_empty() {
+                found.insert(id);
+            }
+        }
+    }
+    found
 }
 
 /// The words that follow `exposure` where a command line starts: after the
@@ -183,22 +191,45 @@ fn every_category_and_company_the_file_names_is_in_the_rule_pack() {
     let (categories, companies) = (first_words(categories), first_words(companies));
     assert!(categories.contains("analytics") && companies.contains("google"));
 
-    let mut named: BTreeSet<&str> = ids(AGENTS_MD, "category:");
-    named.extend(ids(AGENTS_MD, "category == \""));
-    assert!(named.contains("analytics") && named.contains("cloaked_host"), "{named:?}");
+    let named = ids(AGENTS_MD, "category");
+    for expected in ["analytics", "cloaked_host", "fraud_detection"] {
+        assert!(named.contains(expected), "{expected} is not among {named:?}");
+    }
     for category in named {
         assert!(
             categories.contains(category),
             "AGENTS.md names the category `{category}`, which `exposure rules show` does not list"
         );
     }
-    let named = ids(AGENTS_MD, "company:");
-    assert!(named.contains("google"), "{named:?}");
+    let named = ids(AGENTS_MD, "company");
+    for expected in ["google", "sift"] {
+        assert!(named.contains(expected), "{expected} is not among {named:?}");
+    }
     for company in named {
         assert!(
             companies.contains(company),
             "AGENTS.md names the company `{company}`, which `exposure rules show` does not list"
         );
+    }
+}
+
+/// An id the rule pack does not have is found in each form the file writes
+/// ids in, so the check above cannot pass by overlooking one.
+#[test]
+fn a_category_or_a_company_the_rule_pack_lacks_is_found_in_every_form() {
+    let listing = exposure(&["rules", "show"]);
+    let known = first_words(&listing);
+    let text = concat!(
+        "`--fail-on category:adware`, `select(.category == \"stalking\")`, ",
+        "`\"category\": \"made_up\"`, `category:ID`, `--fail-on company:acme-corp`, ",
+        "`select(.company == \"nobody\")`, `\"company\": \"no-one\"`, `.company != null`",
+    );
+    let categories = ids(text, "category");
+    assert_eq!(categories, BTreeSet::from(["adware", "made_up", "stalking"]));
+    let companies = ids(text, "company");
+    assert_eq!(companies, BTreeSet::from(["acme-corp", "no-one", "nobody"]));
+    for id in categories.iter().chain(&companies) {
+        assert!(!known.contains(id), "the rule pack has `{id}`: pick another made-up id");
     }
 }
 

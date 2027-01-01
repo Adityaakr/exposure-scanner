@@ -210,8 +210,9 @@ their wording can change, and the table is cut to what a person takes in.
 
 The table is never printed into a report: when a report goes to standard
 output, to a device or to a pipe, the table is left out. Colour is used only
-when standard output is a terminal, and not when `NO_COLOR` is set to
-anything or `TERM` is `dumb`. Output an agent captures is plain text.
+when standard output is a terminal, and not when `NO_COLOR` is set to a
+value that is not empty or `TERM` is `dumb`. Output an agent captures is
+plain text.
 
 | Exit status | Means |
 |---|---|
