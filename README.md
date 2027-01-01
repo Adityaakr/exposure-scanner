@@ -34,6 +34,8 @@ nothing to set up. Without Homebrew, see [Install](#install).
 [JSON and CI gates](#get-json-for-scripts-and-fail-a-ci-build-on-a-new-tracker)
 and [comparing two scans](#compare-two-scans).
 
+**Asking an AI agent to run it for you?** Point it at [AGENTS.md](AGENTS.md).
+
 [![ci](https://github.com/Adityaakr/exposure-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/Adityaakr/exposure-scanner/actions/workflows/ci.yml)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
