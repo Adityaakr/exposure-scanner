@@ -57,7 +57,7 @@ A channel claim:
 
 Each evidence record of a finding carries its proof: the `matcher` (the kind
 of witness), the `token` that matched, a `count`, an `example`, and `where`
-it was read. Three kinds of finding came with the scan of
+it was read. Four kinds of finding came with the scan of
 [hidden modules](hidden-modules.md), and each is an ordinary claim:
 
 | Finding | Claim | Proof |

@@ -1036,7 +1036,7 @@ flowchart TD
     collect["xs-collect<br/>discovery, reading, scheduling, cache"]
     rules["xs-rules<br/>pack loader, signature check"]
     derive["xs-derive<br/>claims, grades, companies"]
-    render["xs-render<br/>JSON and HTML report"]
+    render["xs-render<br/>JSON document, HTML page,<br/>findings table in the terminal"]
     match["xs-match<br/>matchers, false-positive controls"]
     formats["xs-formats<br/>bounded parsers"]
     model["xs-model<br/>evidence and claim types"]
@@ -1056,7 +1056,7 @@ flowchart TD
 | `xs-match` | Matchers compiled from a pack; controls against false positives | `no_std` |
 | `xs-rules` | Pack loader and signature check; the source compiler behind a tooling-only feature | std, without file access |
 | `xs-derive` | Evidence and pack in, claims out | `no_std` |
-| `xs-render` | Claims and evidence in, the JSON and HTML report out | `no_std` |
+| `xs-render` | Claims and evidence in, report out: the JSON document, the HTML page and the findings table a scan prints in the terminal | `no_std` |
 | `xs-collect` | Discovery, scheduling, reading and the results cache; the only crate that opens files | std |
 | `exposure` | The command-line binary | std |
 | `xtask` | Developer tooling; never shipped | anything |
