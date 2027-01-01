@@ -72,11 +72,11 @@ flowchart TD
 | Crate | Role | May use |
 |---|---|---|
 | `xs-model` | Evidence, claim and pack types; canonical JSON; record ids; the fixed list of permissions | `no_std` |
-| `xs-formats` | Bounded parsers over byte slices: Mach-O, code signature, property lists, privacy manifests, asar, zip, DEX, binary Android XML, the Android resource table, an app bundle's protocol buffers, browser extension manifests | std without file, network, clock or environment APIs |
+| `xs-formats` | Bounded parsers over byte slices: Mach-O, code signature, property lists, privacy manifests, asar, zip, DEX, binary Android XML, the Android resource table, an app bundle's protocol buffers, browser extension manifests, HTTP cache entries and the names on their certificates, launchd job files, Native Messaging manifests | std without file, network, clock or environment APIs |
 | `xs-match` | Matchers compiled from a pack; hit collection; the controls against false positives | `no_std` |
 | `xs-rules` | Pack loader and signature check; the source compiler and lints behind a `compile` feature that only `xtask` enables | std without file access |
 | `xs-derive` | Evidence and pack in, claims out: grades, companies, vendors, parties, headline counts | `no_std` |
-| `xs-render` | Claims and evidence in, report out: the JSON document and the HTML page | `no_std` |
+| `xs-render` | Claims and evidence in, report out: the JSON document, the HTML page and the findings table a scan prints in the terminal | `no_std` |
 | `xs-collect` | Discovery, scheduling, reading and the results cache, one module per collector | std |
 | `exposure` (`crates/xs-cli`) | The `exposure` binary | std |
 | `xtask` | Developer tooling: pack compile and sign, guardrails, no-network checks, benchmark, differential test, fixtures. Never shipped | anything |
