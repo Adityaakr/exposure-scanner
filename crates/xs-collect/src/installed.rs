@@ -78,10 +78,6 @@ pub(crate) fn read(device: &Device<'_>, apps: &[App]) -> Vec<Record> {
     let mut out = Out { apps, records: Vec::new() };
     let home = device.home.map(|path| Base { path, region: Region::HomeFolder });
     let root = Base { path: device.root, region: Region::SystemFolder };
-    if apps.is_empty() {
-        return out.records;
-    }
-
     for (base, folder, key) in [
         (home, "Library/LaunchAgents", access::item::LAUNCH_AGENTS),
         (Some(root), "Library/LaunchAgents", access::item::LAUNCH_AGENTS),

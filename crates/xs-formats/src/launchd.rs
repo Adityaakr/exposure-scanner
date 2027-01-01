@@ -12,7 +12,6 @@
 //! | `Label` | the text: the name of the job |
 //! | `Program` | the text: the path of the program |
 //! | `ProgramArguments` | its first text entry: the path of the program when `Program` is absent. The arguments after it are not read |
-//! | `BundleProgram` | the text: the path of the program inside the bundle that registered the job |
 //! | `AssociatedBundleIdentifiers` | the text, or the text entries: the apps the job says it belongs to |
 //!
 //! The environment a job sets, its arguments and every other key are passed
@@ -56,9 +55,6 @@ pub struct Job {
     /// The path of the program: `Program`, or else the first entry of
     /// `ProgramArguments`.
     pub program: Option<String>,
-    /// `BundleProgram`: a path relative to the bundle that registered the
-    /// job.
-    pub bundle_program: Option<String>,
     /// `AssociatedBundleIdentifiers`, in file order.
     pub associated: Vec<String>,
 }
@@ -69,7 +65,6 @@ enum Key {
     Label,
     Program,
     Arguments,
-    BundleProgram,
     Associated,
     Other,
 }
@@ -80,7 +75,6 @@ impl Key {
             "Label" => Self::Label,
             "Program" => Self::Program,
             "ProgramArguments" => Self::Arguments,
-            "BundleProgram" => Self::BundleProgram,
             "AssociatedBundleIdentifiers" => Self::Associated,
             _ => Self::Other,
         }
@@ -196,7 +190,6 @@ pub fn parse(bytes: &[u8]) -> Result<Job, FormatError> {
     let mut single: Option<String> = None;
     let mut label: Option<String> = None;
     let mut program: Option<String> = None;
-    let mut bundle_program: Option<String> = None;
     let mut arguments_seen = false;
     walk(
         bytes,
@@ -204,7 +197,6 @@ pub fn parse(bytes: &[u8]) -> Result<Job, FormatError> {
             let slot = match Key::of(key) {
                 Key::Label => &mut label,
                 Key::Program => &mut program,
-                Key::BundleProgram => &mut bundle_program,
                 Key::Associated => &mut single,
                 Key::Arguments | Key::Other => return,
             };
@@ -230,7 +222,6 @@ pub fn parse(bytes: &[u8]) -> Result<Job, FormatError> {
     )?;
     job.label = label;
     job.program = program.or(first_argument);
-    job.bundle_program = bundle_program;
     job.associated = single.into_iter().chain(associated).collect();
     Ok(job)
 }
@@ -299,7 +290,6 @@ mod tests {
             found.program.as_deref(),
             Some("/Applications/Example.app/Contents/MacOS/agent")
         );
-        assert_eq!(found.bundle_program, None);
         assert_eq!(found.associated, ["com.example.app", "com.example.other"]);
     }
 
@@ -315,10 +305,6 @@ mod tests {
         ")
         .unwrap();
         assert_eq!(found.program.as_deref(), Some("/usr/local/bin/tool"));
-        assert_eq!(
-            found.bundle_program.as_deref(),
-            Some("Contents/Library/LoginItems/Helper.app/Contents/MacOS/Helper")
-        );
         assert_eq!(found.associated, ["com.example.app"]);
         assert_eq!(found.label.as_deref(), Some("first"));
     }

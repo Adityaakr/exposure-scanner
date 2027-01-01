@@ -56,8 +56,16 @@ $ exposure scan --json report.json
 exposure: scanned 16 apps and 8 browser extensions (11669 files, 6813657279 bytes): 136 claims, 4 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the apps installed in /Applications and ~/Applications; /System/Applications (Apple's own apps on the sealed system volume) was not searched: name the folder to scan it; the extensions installed in your profiles of Arc, Brave, Google Chrome, Chromium, Dia, Microsoft Edge, Firefox and Vivaldi
+exposure: not read: the HTTP cache each scanned app keeps in your home folder (--app-cache reads it)
 exposure: cache: 16 apps unchanged since an earlier scan and not read again, 0 apps read
 ```
+
+The `not read` line names what a scan of macOS apps can be asked to read and
+this one was not, with the option that reads it: the apps' own HTTP cache
+(`--app-cache`), and for a scan of given paths what the apps set up outside
+their bundles (`--installed-items`). A scan that read both, or that scanned
+no macOS app, prints no such line. The HTML report says the same at the end
+of its section on limits.
 
 A path that does not exist, or that is not something to scan, is a mistake
 in the command and is refused before anything is read. After that, nothing
@@ -345,9 +353,9 @@ program it starts is inside the app's bundle, a job lists the app's id under
 tool. A file that names no scanned app is passed over and never recorded.
 
 Of a job file only `Label`, `Program`, `ProgramArguments` (its first entry,
-the program), `BundleProgram` and `AssociatedBundleIdentifiers` are read; of
-a manifest, `name`, `path`, `allowed_origins` and `allowed_extensions`. No
-other argument, environment variable or description is read.
+the program) and `AssociatedBundleIdentifiers` are read; of a manifest,
+`path`, `allowed_origins` and `allowed_extensions`. No other argument,
+environment variable or description is read.
 
 Each finding is an access claim graded `requested`: the file asks the system
 to start something, and whether it ever did is not in the file. A record's
@@ -408,7 +416,7 @@ The cache a browser keeps per profile is elsewhere and is not looked at.
 |---|---|---|
 | The host of the address | `cache_host` | A service a rule names: the app fetched from it |
 | The names of the query parameters of one request | `cache_param` | A beacon whose shape a vendor's script fixes, such as Sift's: the request is recognised by its parameter names, even on a host under the app's own domain |
-| The DNS aliases, for a host under the app's own domain | `cache_alias` or `cache_delivery` | Another domain answers for the app's host. A delivery network or hosting platform a rule names is reported as that; anything else as a third party behind a first-party name |
+| The DNS aliases, for a host under the app's own domain | `cache_alias` or `cache_delivery` | Another domain answers for the app's host. A delivery network or hosting platform a rule names is reported as that; anything else as a third party behind a first-party name, or as another domain behind one when the rule pack lists no company for it |
 | The name and organization the first certificate was issued to, for a host under the app's own domain | `cache_certificate` | The same, when the certificate is another party's |
 
 What is never read: the body of an answer, its headers and so its cookies,
@@ -428,8 +436,10 @@ category `cloaked_host`. Its object is the domain that answers; each
 evidence record names the app's host in `token` and the other name in
 `example`, such as `b-0.hexagon-cdn.com (Sift Science, Inc.)`. The company
 is the one the rule pack lists that domain under. When it lists none, the
-claim has the note `party-not-listed`, and the report says that another
-party answers for the host and that the scanner does not know which.
+claim has the note `party-not-listed`, and the report does not call it a
+third party: it shows the finding as "Another domain behind a first-party
+name" and says that a name under another domain answers for the host, that
+who runs that domain is not known, and that it may be the publisher's own.
 
 These records are not kept in [the results cache](#the-results-cache) and
 are not part of an app's identity: the same build of an app is the same app
@@ -439,6 +449,7 @@ whatever is in the home folder of whoever scans it.
 $ exposure scan /Applications/Notes.app --app-cache --json report.json
 ...
 exposure: also read: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container: of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
+exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it)
 exposure: app caches: read 5 entries of 1 app
 ```
 
@@ -463,7 +474,7 @@ as "nothing found":
 | A zip64 archive or a DEX container file | `skipped`, `unsupported_format` |
 | The main executable `Info.plist` names, when there is no file at that place or only a link | `skipped`, `missing`, at that place |
 | JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
-| A cache entry that is damaged; a cache folder that cannot be listed; a cache in Chromium's older block-file layout, which this build has no reader for | `unrecognized`, `parse_error`; `skipped`, `unreadable` or `no_privilege`; `skipped`, `unsupported_format`; each under the app, by collector `macos.http_cache` |
+| A cache entry that is damaged; a cache entry whose fields after the certificate this build cannot read, so that its DNS aliases are not known (its host and its certificate are still used); a cache folder that cannot be listed; a cache in Chromium's older block-file layout, which this build has no reader for | `unrecognized`, `parse_error`; `unrecognized`, `unsupported_format`, with how many entries; `skipped`, `unreadable` or `no_privilege`; `skipped`, `unsupported_format`; each under the app, by collector `macos.http_cache` |
 | A data folder that scanned apps with different ids declare the name of | `skipped`, `shared_name`, under each of those apps: what it holds could not be said to be one app's |
 | A job file or a Native Messaging manifest that names a scanned app and cannot be parsed; one of the folders above that cannot be listed | `unrecognized`, `parse_error`, or `skipped`, `unreadable`, under the app or the folder, by collector `macos.installed_items` |
 | A damaged file, or a usage description under a key this build does not know | `unrecognized`, `parse_error` or `unrecognized_record` |

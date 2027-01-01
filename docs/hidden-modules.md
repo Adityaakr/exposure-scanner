@@ -135,8 +135,9 @@ Decisions that follow from the study:
   windows is in every window switcher. The finding says what the code can
   do and where it was found, and that a file cannot show more.
 - **An unknown party is reported as unknown.** When the domain that answers
-  is in no list, the report says that another party answers and that it
-  does not know which. Most such cases are hosting and help-desk platforms.
+  is in no list, the report says that a name under another domain answers,
+  that it does not know who runs it, and that it may be the publisher's
+  own. Most such cases are hosting and help-desk platforms.
 - **Lists are not copied.** AdGuard's list is MIT licensed; EasyList and
   EasyPrivacy are GPL or CC BY-SA [T2, T9]. The pack's entries are written
   from the vendors' own documentation and public artifacts, each with its

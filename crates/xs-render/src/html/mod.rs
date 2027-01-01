@@ -178,8 +178,9 @@ server to another never touches the device and leaves nothing on it to find.</li
 publisher's servers, which forward it to another company. On the device this looks like the \
 app talking to its publisher. One case does leave a trace: when another company's own server \
 answers under the publisher's name, the HTTP cache an app keeps can hold that server's other \
-name and its certificate, and a scan that was asked to read the cache reports it as a third \
-party behind a first-party name.</li>\n\
+name and its certificate, and a scan that was asked to read the cache reports that name: as \
+a third party behind a first-party name when the rule pack lists the company the name \
+belongs to, and otherwise as another domain whose owner it does not know.</li>\n\
 </ul>\n\
 <p>Four more limits apply to what is reported:</p>\n\
 <ul class=\"limits\">\n\
@@ -1007,7 +1008,7 @@ fn finding_block(page: &mut Markup, input: &Input<'_>, finding: &Finding<'_>) {
         }),
     }
     if claim.edge == EdgeType::Channel
-        && let Some(about) = advice::about_category(&claim.category)
+        && let Some(about) = advice::about_category(&claim.category, finding.company.is_some())
     {
         fact(page, "What it is", |page| page.raw(about));
     }
@@ -1053,8 +1054,9 @@ fn finding_block(page: &mut Markup, input: &Input<'_>, finding: &Finding<'_>) {
                  the person agrees.",
             ),
             None if note == NOTE_PARTY_NOT_LISTED => page.raw(
-                "Another party answers for the app's own host, and this report does not \
-                 know which: the rule pack lists no company for the domain.",
+                "A name under another domain answers for the app's own host. Who runs that \
+                 domain is not known to this report: the rule pack lists no company for \
+                 it, and it may be the publisher's own.",
             ),
             None if claim.claimed_vendor().is_some() => match finding.claimed {
                 Some(company) => claimed_words(page, claim.subject.platform, company),
@@ -1181,9 +1183,28 @@ fn coverage(page: &mut Markup, input: &Input<'_>) -> Result<(), RenderError> {
     Ok(())
 }
 
-/// What no scan of a device can see.
-fn limits(page: &mut Markup, _: &Input<'_>) -> Result<(), RenderError> {
+/// What no scan of a device can see, and what this one was not asked to
+/// read.
+fn limits(page: &mut Markup, input: &Input<'_>) -> Result<(), RenderError> {
     page.raw(LIMITS);
+    // What this scan could have read and was not asked to. A report saved
+    // before a scan could read any of it lists none, and read none.
+    let unread = crate::not_read(input.evidence, &input.meta.also_read);
+    if !unread.is_empty() {
+        page.open("p", &[]);
+        for (at, kind) in unread.into_iter().enumerate() {
+            if at > 0 {
+                page.raw(" ");
+            }
+            page.raw("This scan did not read ");
+            page.text(kind.unread_words());
+            page.raw(": a scan with <code>");
+            page.text(kind.flag());
+            page.raw("</code> reads it.");
+        }
+        page.close();
+        page.raw("\n");
+    }
     Ok(())
 }
 

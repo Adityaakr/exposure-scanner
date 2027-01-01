@@ -141,7 +141,9 @@ impl Lab {
             app_cache: false,
             installed_items: false,
         };
-        collect(&found, &matchers, &Pool::new(3).unwrap(), cache, &outside).unwrap()
+        let (evidence, stats, _) =
+            collect(&found, &matchers, &Pool::new(3).unwrap(), cache, &outside).unwrap();
+        (evidence, stats)
     }
 
     /// The file the cache keeps about the app at `name`.

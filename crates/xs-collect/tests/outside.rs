@@ -19,6 +19,7 @@ use xs_model::record::{
     Collector, CoverageReason, CoverageStatus, EdgeRecord, EdgeType, Grade, ItemState, ObjectKind,
     Record, Region, Scope, V1, declared,
 };
+use xs_model::report::AlsoRead;
 use xs_model::{EvidenceSet, MatcherKind, Pack, Sha256Digest};
 
 const CACHE: &str = "Library/Application Support/Example/Cache/Cache_Data";
@@ -453,6 +454,82 @@ fn a_host_answered_by_a_party_nobody_lists_is_still_reported() {
     assert_eq!(edge.proof.matcher, MatcherKind::CacheCertificate);
     assert_eq!(edge.proof.token, "t.example.com");
     assert_eq!(edge.proof.example.as_deref(), Some("unlisted-vendor.example"));
+}
+
+/// An entry whose fields after the certificate cannot be read still gives
+/// its certificate, and the scan says that its aliases are not known
+/// instead of passing for a cache that was read to the end.
+#[test]
+fn an_entry_read_only_as_far_as_its_certificate_is_a_coverage_note() {
+    let mut machine = Machine::new();
+    let certificate = x509::build::certificate(None, Some("*.unlisted-vendor.example"));
+    let aliases = ["t.example.com", "other-vendor.example"];
+    let chain: [&[u8]; 1] = [&certificate];
+    let entry = answered("1/0/https://t.example.com/collect", &chain, Some(&aliases));
+    machine.entry(&entry);
+    // The same entry with signed certificate timestamps, a field of
+    // varying size that Chromium's `HttpResponseInfo` marks with bit 20 of
+    // its flags, between the certificate and the aliases.
+    let mut file = entry.file();
+    let flags = file.len() - http_cache::EOF_BYTES - entry.stream0().len() + 4;
+    file[flags + 2] |= 1 << (20 - 16);
+    write(&machine.home.join(CACHE).join("00000000000000ff_0"), &file);
+
+    let outcome = machine.scan_with(true, false);
+    assert_eq!(outcome.stats.cache_entries, 2);
+    let mut found: Vec<(MatcherKind, &str, u32)> =
+        edges(&outcome.evidence, Collector::MacosHttpCache)
+            .iter()
+            .map(|edge| (edge.proof.matcher, edge.object.id.as_str(), edge.proof.count))
+            .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            (MatcherKind::CacheAlias, "other-vendor.example", 1),
+            (MatcherKind::CacheCertificate, "unlisted-vendor.example", 2),
+        ]
+    );
+    assert_eq!(
+        gaps(&outcome.evidence, Collector::MacosHttpCache),
+        [(
+            CoverageStatus::Unrecognized,
+            CoverageReason::UnsupportedFormat,
+            Some(CACHE.to_owned()),
+            1
+        )]
+    );
+}
+
+/// What a scan says it read besides the artifacts is what it read: with no
+/// macOS app there is nothing to read it for, whatever was asked.
+#[test]
+fn a_scan_states_that_it_read_outside_the_artifacts_only_when_it_had_an_app_to_read_for() {
+    let machine = Machine::new();
+    assert_eq!(
+        machine.scan_with(true, true).also_read,
+        [AlsoRead::InstalledItems, AlsoRead::AppCache]
+    );
+    assert_eq!(machine.scan_with(true, false).also_read, [AlsoRead::AppCache]);
+    assert_eq!(machine.scan_with(false, false).also_read, []);
+
+    let package =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/android/Skeleton.apk");
+    let pack = pack();
+    let outcome = scan(
+        &[package],
+        &Matchers::build(&pack).unwrap(),
+        ScanOptions {
+            threads: 2,
+            app_cache: true,
+            installed_items: true,
+            device: Some(Device { home: Some(&machine.home), root: &machine.root }),
+            ..ScanOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(outcome.stats.artifacts, 1);
+    assert_eq!(outcome.also_read, []);
 }
 
 #[test]

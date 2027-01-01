@@ -27,10 +27,11 @@ its sources and what is still not covered, is
   A host is kept only if a rule names it or it is under the app's own domain.
   This is the first evidence graded `contacts`.
 - **A third party behind a first-party name** (`cloaked_host`): a host under
-  the app's own domain that a server of another party answers for, by a DNS
+  the app's own domain that a name under another domain answers for, by a DNS
   alias or by its certificate. The report names the app's host, the domain
   that answers, the company when the rule pack lists one, and the proof; when
-  it lists none it says that it does not know who answers. Eighteen rules for
+  it lists none it does not call the domain a third party: it says that who
+  runs it is not known and that it may be the publisher's own. Eighteen rules for
   delivery networks and hosting platforms (`content_delivery`) keep an app's
   own server behind one from being reported as hidden.
 - **Code that can inspect the device** (`device_inspection`): hardware
@@ -52,6 +53,12 @@ its sources and what is still not covered, is
 - **Compiled JavaScript (`.jsc`) is searched.** A V8 code cache stores the
   text of a script as plain bytes, so hosts and names in it are found as in a
   script. Its compiled code is not decoded.
+- A scan of macOS apps that did not read their HTTP cache, or what they set
+  up outside their bundles, prints a `not read` line that names what was left
+  unread and the option that reads it. The HTML report says the same under
+  its limits.
+- A cache entry whose fields after the certificate cannot be read is counted
+  in a coverage note, since its DNS aliases are then not known.
 - The JSON report lists what a scan read besides the apps in `also_read`, and
   a Native Messaging record says in `state` whether the browser and the
   extension are installed. Both are optional fields of `exposure-report/1`.

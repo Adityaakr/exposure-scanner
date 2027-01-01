@@ -25,7 +25,7 @@
 //!   lists the host's domain under. A host under no listed domain is
 //!   unmapped: it is shown as itself, names no company and is counted
 //!   nowhere. No generic table of host owners is consulted.
-//! * **Hosts somebody else answers for.** An edge to a host under the
+//! * **Hosts another domain answers for.** An edge to a host under the
 //!   app's own domain whose DNS alias or certificate, as the app's cache
 //!   stored them, is under another domain. The claim is about the host and
 //!   names the company the pack lists that other name under: the party
@@ -351,9 +351,9 @@ fn finish(
             rule.notes.clone(),
         ),
         // The domain that answers for a host of the app's own. It names
-        // its owner like any other host, and it is the whole point of the
-        // finding that somebody does answer: when the pack lists nobody for
-        // the domain, the claim says so instead of saying nothing.
+        // its owner like any other host. When the pack lists nobody for
+        // the domain, the claim says so instead of saying nothing: who runs
+        // it is then not known, and it may be the publisher's own.
         Origin::Declared(category) if category == CATEGORY_CLOAKED_HOST => {
             let company = resolve::host_company(pack, &group.object.id);
             let notes = if company.is_none() {

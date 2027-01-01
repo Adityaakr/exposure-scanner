@@ -44,7 +44,7 @@ use xs_model::report::{AlsoRead, ReportSchema, ScanScope, Scanner};
 use xs_model::{Claim, EvidenceSet, Headline};
 
 pub use crate::html::{CONTENT_SECURITY_POLICY, checklist, html};
-pub use crate::unchecked::{NotChecked, not_checked, unread_browsers};
+pub use crate::unchecked::{NotChecked, not_checked, not_read, unread_browsers};
 
 /// How much an entry of the checklist exposes. Entries are listed with
 /// the highest first.

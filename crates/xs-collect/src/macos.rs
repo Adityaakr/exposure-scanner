@@ -804,11 +804,6 @@ fn declared_host(text: &str, reduce: impl Fn(&str) -> Option<String>) -> Option<
     reduce(text).filter(|host| text::is_host(host))
 }
 
-/// Turns a plan and what was read into records, with the number of files
-/// and of bytes that were read. Pure.
-///
-/// `results` pairs a file's place in [`Plan::sizes`] with what `read` made
-/// of it, in any order.
 /// Something a bundle ships to be started without the app being opened.
 struct Shipped {
     /// The key of [`xs_model::access`] it is a witness of.
@@ -880,6 +875,11 @@ fn shipped_items(files: &[(RelPath, u64)], helpers: &[String]) -> Vec<Shipped> {
     shipped
 }
 
+/// Turns a plan and what was read into records, with the number of files
+/// and of bytes that were read. Pure.
+///
+/// `results` pairs a file's place in [`Plan::sizes`] with what `read` made
+/// of it, in any order.
 pub(crate) fn finish(
     mut plan: Plan,
     results: Vec<(usize, FileRead)>,

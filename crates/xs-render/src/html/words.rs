@@ -272,6 +272,11 @@ pub(crate) const fn example_label(matcher: MatcherKind) -> &'static str {
     }
 }
 
+/// What a host of the app's own that a name under another domain answers
+/// for is called when the rule pack lists no company for that domain: the
+/// finding does not show that the domain is another party's.
+pub(crate) const UNLISTED_DOMAIN: &str = "Another domain behind a first-party name";
+
 /// Why something was not covered, in plain words.
 pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
     match reason {

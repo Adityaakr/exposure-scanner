@@ -384,8 +384,10 @@ fn own_hosts<'a>(view: &View<'a>, claim: &'a Claim) -> Vec<&'a str> {
 
 /// What a finding in one of the categories this build knows by name is, for
 /// a reader who has not met one: what it is and what it can see. The
-/// wording keeps to what the evidence can show.
-pub(crate) fn about_category(category: &str) -> Option<&'static str> {
+/// wording keeps to what the evidence can show: `named` is whether the
+/// finding names a company, without which a domain that answers for a host
+/// of the app's own is not shown to be another party's.
+pub(crate) fn about_category(category: &str, named: bool) -> Option<&'static str> {
     if is_fraud_detection(category) {
         Some(
             "A service that an app calls to judge whether a device or a person looks like a \
@@ -394,6 +396,14 @@ pub(crate) fn about_category(category: &str) -> Option<&'static str> {
              details, and it can link what it collects across the apps and sites that use \
              it. What this one collected here is not in the report: the scan reads no \
              request contents.",
+        )
+    } else if is_cloaked_host(category) && !named {
+        Some(
+            "The app asks for a host under its own publisher's domain, and the answer carries \
+             a name under this other domain: a DNS alias, or the name on the certificate. Who \
+             runs that domain is not known to this report. It may be another company, and it \
+             may be the publisher's own: publishers also serve their hosts under second \
+             domains of theirs and through hosting services.",
         )
     } else if is_cloaked_host(category) {
         Some(
@@ -534,8 +544,8 @@ fn channel_steps(
             step(page, |page| {
                 page.raw(
                     "Nothing to do on this report's word: who runs this domain is not known \
-                     to it. It may be a hosting, help-desk or mailing service the app's \
-                     publisher uses.",
+                     to it. It may be the publisher's own, or a hosting, help-desk or \
+                     mailing service the publisher uses.",
                 );
             });
             return;

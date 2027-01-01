@@ -357,6 +357,13 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
     for also in &outcome.also_read {
         let _ = writeln!(std::io::stderr(), "exposure: also read: {}", also.words());
     }
+    let unread: Vec<String> = xs_render::not_read(&outcome.evidence, &outcome.also_read)
+        .into_iter()
+        .map(|kind| format!("{} ({} reads it)", kind.unread_words(), kind.flag()))
+        .collect();
+    if !unread.is_empty() {
+        let _ = writeln!(std::io::stderr(), "exposure: not read: {}", unread.join("; "));
+    }
     if args.app_cache {
         let _ = writeln!(
             std::io::stderr(),

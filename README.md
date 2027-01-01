@@ -123,6 +123,7 @@ $ exposure scan tests/fixtures/macos/ElectronSkeleton.app tests/fixtures/android
 exposure: scanned 2 apps (6 files, 6777 bytes): 4 claims, 0 coverage notes
 exposure: headline: 0 companies at contacts or above, 1 company at contains, 2 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
+exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it); the HTTP cache each scanned app keeps in your home folder (--app-cache reads it)
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 2 apps read
 ```
 

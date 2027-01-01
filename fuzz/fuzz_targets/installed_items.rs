@@ -14,7 +14,7 @@ use xs_formats::{launchd, native_messaging};
 fuzz_target!(|bytes: &[u8]| {
     if let Ok(job) = launchd::parse(bytes) {
         assert!(job.associated.len() <= launchd::MAX_NAMES);
-        let texts = [&job.label, &job.program, &job.bundle_program];
+        let texts = [&job.label, &job.program];
         for text in texts.into_iter().flatten().chain(&job.associated) {
             assert!(text.len() <= launchd::MAX_TEXT_BYTES);
         }
@@ -30,8 +30,8 @@ fuzz_target!(|bytes: &[u8]| {
         for id in &host.extensions {
             assert!(id.len() <= native_messaging::MAX_ID_BYTES);
         }
-        for text in [&host.name, &host.path].into_iter().flatten() {
-            assert!(text.len() <= native_messaging::MAX_TEXT_BYTES);
+        if let Some(path) = &host.path {
+            assert!(path.len() <= native_messaging::MAX_TEXT_BYTES);
         }
     }
 });

@@ -428,6 +428,17 @@ fn a_fraud_service_behind_the_app_s_own_host_is_named_with_its_proof() {
     assert_eq!(unknown.category, "cloaked_host");
     assert_eq!((unknown.company.as_deref(), unknown.party), (None, Party::Unknown));
     assert_eq!(unknown.notes, ["party-not-listed"]);
+    // The page does not call a domain nobody lists another party: it may
+    // be the publisher's own.
+    let text = words(&page);
+    for sentence in [
+        "Another domain behind a first-party name",
+        "A name under another domain answers for the app's own host.",
+        "it may be the publisher's own",
+    ] {
+        assert!(text.contains(sentence), "the page lacks {sentence:?}");
+    }
+    assert!(!text.contains("Another party answers"));
 
     // None of the new kinds is a headline count. So that "0 companies at
     // contacts" does not read as "no connection was recorded", the summary
@@ -491,6 +502,9 @@ fn no_value_a_request_carried_and_no_other_site_reaches_any_output() {
     // What was read is said where the person sees it.
     assert!(printed.contains("exposure: also read: the HTTP cache each scanned app keeps"));
     assert!(printed.contains("exposure: app caches: read 5 entries of 1 app"));
+    // Both were read, so nothing is said to be unread.
+    assert!(!printed.contains("not read:"), "{printed}");
+    assert!(!words(&page).contains("This scan did not read"));
 }
 
 /// Off unless asked for: a scan of a path reads the path.
@@ -508,8 +522,37 @@ fn a_scan_that_is_not_asked_reads_neither_the_cache_nor_the_folders_outside() {
         Record::Coverage(gap) => !outside.contains(&gap.collector),
         Record::Artifact(_) => true,
     }));
-    assert!(!String::from_utf8_lossy(&output.stderr).contains("also read"));
+    let printed = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(!printed.contains("also read"));
     assert!(!words(&page).contains("It also read"));
+    // It says so, in one line, with the option that reads each.
+    let lines: Vec<&str> = printed.lines().filter(|line| line.contains("not read:")).collect();
+    assert_eq!(
+        lines,
+        ["exposure: not read: what the scanned apps set up outside their bundles to be started \
+          without being opened (--installed-items reads it); the HTTP cache each scanned app \
+          keeps in your home folder (--app-cache reads it)"]
+    );
+    let text = words(&page);
+    for sentence in [
+        "This scan did not read what the scanned apps set up outside their bundles to be \
+         started without being opened: a scan with --installed-items reads it.",
+        "This scan did not read the HTTP cache each scanned app keeps in your home folder: a \
+         scan with --app-cache reads it.",
+    ] {
+        assert!(text.contains(sentence), "the page lacks {sentence:?}");
+    }
+
+    // A scan that read one of the two names only the other.
+    let (output, _, page) = machine.scan(&["--app-cache"]);
+    let printed = String::from_utf8_lossy(&output.stderr).into_owned();
+    let lines: Vec<&str> = printed.lines().filter(|line| line.contains("not read:")).collect();
+    assert_eq!(
+        lines,
+        ["exposure: not read: what the scanned apps set up outside their bundles to be started \
+          without being opened (--installed-items reads it)"]
+    );
+    assert!(!words(&page).contains("This scan did not read the HTTP cache"));
 }
 
 /// Code that can inspect the device is found in the binary, the script and

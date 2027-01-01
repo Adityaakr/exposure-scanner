@@ -256,6 +256,10 @@ pub struct Answer<'a> {
     /// one spelling [`host`] produces, in byte order. The host itself is
     /// usually among them. Empty when the entry holds none.
     pub aliases: Vec<String>,
+    /// Whether the fields after the certificate chain could not be read, so
+    /// that the aliases the entry may hold are not known. `aliases` is then
+    /// empty, and that does not mean the entry holds none.
+    pub aliases_unread: bool,
     /// The first certificate of the chain the server presented, in DER, for
     /// [`crate::x509::names`]. `None` for a response that did not come over
     /// TLS.
@@ -315,8 +319,9 @@ impl<'a> Pickle<'a> {
 ///
 /// The reader follows `HttpResponseInfo::InitFromPickle` field by field,
 /// because the aliases come after fields of varying length. Where an entry
-/// holds a field this reader does not know the size of, it stops and gives
-/// back what it has: the certificate comes before all of them.
+/// holds a field this reader does not know the size of, it stops, gives
+/// back what it has and says that the aliases were not read: the
+/// certificate comes before all of them.
 ///
 /// # Errors
 ///
@@ -366,7 +371,10 @@ fn required<'a>(pickle: &mut Pickle<'a>, answer: &mut Answer<'a>) -> Option<()> 
         }
     }
     // From here on a field of unknown size ends the reading, not the entry.
-    let _ = aliases(pickle, flags).map(|aliases| answer.aliases = aliases);
+    match aliases(pickle, flags) {
+        Some(aliases) => answer.aliases = aliases,
+        None => answer.aliases_unread = true,
+    }
     Some(())
 }
 
@@ -663,6 +671,39 @@ mod tests {
         let answer = answer(&stream).unwrap();
         assert_eq!(answer.certificate, Some(&b"leaf"[..]));
         assert!(answer.aliases.is_empty());
+        assert!(answer.aliases_unread);
+    }
+
+    /// Chromium's `HttpVaryData::Persist` writes the kind of hash before
+    /// the hash. An entry with anything else in that place, such as a bare
+    /// digest, holds aliases this reader cannot reach.
+    #[test]
+    fn vary_data_of_an_unknown_kind_says_the_aliases_were_not_read() {
+        let entry = Entry {
+            key: "1/0/https://example.com/",
+            certificates: &[b"leaf"],
+            aliases: Some(&["alias.example.net"]),
+            vary: true,
+            ..Entry::default()
+        };
+        let known = entry.stream0();
+        let read = answer(&known).unwrap();
+        assert_eq!(read.aliases, ["alias.example.net"]);
+        assert!(!read.aliases_unread);
+
+        // Where the vary data starts: after the pickle's size, the flags,
+        // the extra flags, three times, the headers, the chain of one
+        // certificate, the certificate status and the connection status.
+        let headers = usize_at(&known, 36).unwrap();
+        let chain = 40 + headers.next_multiple_of(4);
+        let kind = chain + 4 + 4 + 4 + 4 + 4;
+        assert_eq!(known[kind..kind + 4], 1u32.to_le_bytes());
+        let mut unknown = known;
+        unknown[kind..kind + 4].copy_from_slice(&0xd41d_8cd9u32.to_le_bytes());
+        let read = answer(&unknown).unwrap();
+        assert_eq!(read.certificate, Some(&b"leaf"[..]));
+        assert!(read.aliases.is_empty());
+        assert!(read.aliases_unread);
     }
 
     #[test]

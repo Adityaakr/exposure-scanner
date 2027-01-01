@@ -67,8 +67,8 @@ pub struct Report {
     pub scope: Option<ScanScope>,
     /// What the scan read besides the artifacts themselves, in the order of
     /// the list. Like the scope it is a fact about the scan. Absent when
-    /// the scan read nothing else, and in a report written before a scan
-    /// could.
+    /// the scan read nothing else, which a scan that found no macOS app
+    /// never does, and in a report written before a scan could.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also_read: Vec<AlsoRead>,
     /// The three counts a reader sees first. They are a tally of `claims`
@@ -114,6 +114,32 @@ pub enum AlsoRead {
 }
 
 impl AlsoRead {
+    /// Every kind, in the order a report lists them.
+    pub const ALL: [Self; 2] = [Self::InstalledItems, Self::AppCache];
+
+    /// The option of `exposure scan` that has a scan read this. A scan with
+    /// no `PATH` reads the installed items without it.
+    #[must_use]
+    pub const fn flag(self) -> &'static str {
+        match self {
+            Self::InstalledItems => "--installed-items",
+            Self::AppCache => "--app-cache",
+        }
+    }
+
+    /// What a scan that did not read this left unread, as a clause after
+    /// "This scan did not read".
+    #[must_use]
+    pub const fn unread_words(self) -> &'static str {
+        match self {
+            Self::InstalledItems => {
+                "what the scanned apps set up outside their bundles to be started without \
+                 being opened"
+            }
+            Self::AppCache => "the HTTP cache each scanned app keeps in your home folder",
+        }
+    }
+
     /// What was read and what was not, as a clause after "This scan also
     /// read".
     #[must_use]

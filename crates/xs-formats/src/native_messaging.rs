@@ -8,7 +8,6 @@
 //!
 //! | Key | What is taken |
 //! |---|---|
-//! | `name` | the text: the name of the host |
 //! | `path` | the text: the path of the program |
 //! | `allowed_origins` | the extension id of every entry of the form `chrome-extension://<id>/` (Chromium family) |
 //! | `allowed_extensions` | the text entries: extension ids (Firefox) |
@@ -27,7 +26,7 @@ use crate::{Budget, FormatError};
 pub const MAX_BYTES: usize = 64 * 1024;
 /// Most extension ids kept from one manifest.
 pub const MAX_EXTENSIONS: usize = 64;
-/// Longest name or path kept, in bytes.
+/// Longest path kept, in bytes.
 pub const MAX_TEXT_BYTES: usize = 4096;
 /// Longest extension id kept, in bytes. A Chromium id is 32 letters; a
 /// Firefox id is an address-like name or a UUID in braces.
@@ -38,8 +37,6 @@ const ORIGIN_PREFIX: &str = "chrome-extension://";
 /// What a Native Messaging manifest says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Host {
-    /// `name`.
-    pub name: Option<String>,
     /// `path`: the program the browser starts.
     pub path: Option<String>,
     /// The ids of the extensions that may start it, in byte order, each
@@ -104,7 +101,6 @@ pub fn parse(json: &[u8]) -> Result<Host, FormatError> {
         return Err(FormatError::OverBudget(Budget::Items));
     }
     Ok(Host {
-        name: text(object.get("name")),
         path: text(object.get("path")),
         extensions: extensions.into_iter().collect(),
         firefox,
@@ -130,7 +126,6 @@ mod tests {
                     "chrome-extension://short/"]}}"#
         );
         let host = parse(json.as_bytes()).unwrap();
-        assert_eq!(host.name.as_deref(), Some("com.example.bridge"));
         assert_eq!(host.path.as_deref(), Some("/Applications/Example.app/Contents/Helpers/bridge"));
         assert_eq!(host.extensions, [ID_A, ID_B]);
         assert!(!host.firefox);

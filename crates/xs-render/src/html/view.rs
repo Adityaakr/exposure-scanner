@@ -11,6 +11,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::cmp::Reverse;
 
+use xs_model::claim::CATEGORY_CLOAKED_HOST;
 use xs_model::pack::{Entity, Pack};
 use xs_model::record::{
     Browser, CoverageRecord, EdgeType, Grade, ObjectKind, Record, RecordId, Subject,
@@ -19,6 +20,7 @@ use xs_model::{Claim, EvidenceSet, Headline, MatcherKind, SubjectDigest, Uncount
 use xs_model::{access, permission};
 
 use crate::RenderError;
+use crate::html::words;
 
 /// What tells one build from another: its digest. A package that could not
 /// be read has no hash, and is told from the others by the rest of its
@@ -417,9 +419,16 @@ fn finding<'a>(claim: &'a Claim, pack: &'a Pack) -> Result<Finding<'a>, RenderEr
     let entity = |id: &'a str| pack.entity(id).ok_or_else(|| unknown("company", id));
 
     let category = match claim.edge {
-        EdgeType::Channel => pack
-            .category(&claim.category)
-            .map(|category| Category { name: &category.name, headline: category.headline }),
+        EdgeType::Channel => pack.category(&claim.category).map(|category| Category {
+            // The pack's name for the category says a third party answers,
+            // which only a claim that names a company shows.
+            name: if claim.category == CATEGORY_CLOAKED_HOST && claim.company.is_none() {
+                words::UNLISTED_DOMAIN
+            } else {
+                &category.name
+            },
+            headline: category.headline,
+        }),
         EdgeType::Access if claim.category == permission::CATEGORY => {
             Some(Category { name: permission::CATEGORY_NAME, headline: false })
         }

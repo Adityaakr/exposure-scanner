@@ -706,7 +706,7 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 <ul class="limits">
 <li><strong>What is sent.</strong> Apps encrypt their traffic, so the content of a request cannot be read from the device. No finding here says which data was sent, or that any was.</li>
 <li><strong>What companies pass on between their own servers.</strong> Sharing from one server to another never touches the device and leaves nothing on it to find.</li>
-<li><strong>What is sent through the app's own domain.</strong> An app can send data to its publisher's servers, which forward it to another company. On the device this looks like the app talking to its publisher. One case does leave a trace: when another company's own server answers under the publisher's name, the HTTP cache an app keeps can hold that server's other name and its certificate, and a scan that was asked to read the cache reports it as a third party behind a first-party name.</li>
+<li><strong>What is sent through the app's own domain.</strong> An app can send data to its publisher's servers, which forward it to another company. On the device this looks like the app talking to its publisher. One case does leave a trace: when another company's own server answers under the publisher's name, the HTTP cache an app keeps can hold that server's other name and its certificate, and a scan that was asked to read the cache reports that name: as a third party behind a first-party name when the rule pack lists the company the name belongs to, and otherwise as another domain whose owner it does not know.</li>
 </ul>
 <p>Four more limits apply to what is reported:</p>
 <ul class="limits">
@@ -715,6 +715,7 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 <li><strong>Some code hides its markers.</strong> Heavily obfuscated code, an encrypted binary, short text inside Swift code and compiled JavaScript can each keep an SDK from being recognised. What the scan set aside is listed under <a href="#coverage">coverage</a>.</li>
 <li><strong>Names are as the files give them.</strong> An app's name, its id and the Team ID in its signature are read from the app and are not verified.</li>
 </ul>
+<p>This scan did not read what the scanned apps set up outside their bundles to be started without being opened: a scan with <code>--installed-items</code> reads it. This scan did not read the HTTP cache each scanned app keeps in your home folder: a scan with <code>--app-cache</code> reads it.</p>
 </section>
 <section id="records">
 <h2>Evidence records</h2>

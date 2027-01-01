@@ -265,6 +265,8 @@ fn is_entry_name(name: &str) -> bool {
 struct Entry {
     request: http_cache::Request,
     aliases: Vec<String>,
+    /// Whether the entry's aliases could not be read.
+    aliases_unread: bool,
     /// The subject of the certificate: its common name as a host, and its
     /// organization.
     certificate: Option<(String, Option<String>)>,
@@ -323,7 +325,12 @@ fn read_entry(path: &Path) -> Result<Entry, Miss> {
         let host = name.strip_prefix("*.").unwrap_or(&name).to_owned();
         text::is_host(&host).then_some((host, names.organization))
     });
-    Ok(Entry { request, aliases: answer.aliases, certificate })
+    Ok(Entry {
+        request,
+        aliases: answer.aliases,
+        aliases_unread: answer.aliases_unread,
+        certificate,
+    })
 }
 
 /// A beacon shape found in one cache folder.
@@ -347,6 +354,8 @@ struct Tally<'p> {
     /// name that answered.
     cloaked: BTreeMap<(String, MatcherKind, String), (u32, String)>,
     cloaked_dropped: u64,
+    /// Entries that were read as far as their certificate and no further.
+    aliases_unread: u64,
     malformed: u64,
     unreadable: u64,
     over_budget: u64,
@@ -411,10 +420,25 @@ fn read_folder(
             outcome.gap(app, reason, place, count);
         }
     }
+    if tally.aliases_unread > 0 {
+        // Read, and not to the end: what such an entry says of its host and
+        // its certificate is kept, and its aliases are not known.
+        outcome.records.push(outside::gap(
+            Collector::MacosHttpCache,
+            &app.subject,
+            CoverageStatus::Unrecognized,
+            CoverageReason::UnsupportedFormat,
+            Some(location),
+            tally.aliases_unread,
+        ));
+    }
 }
 
 impl<'p> Tally<'p> {
     fn add(&mut self, entry: &Entry, own: Option<&str>, matchers: &Matchers<'p>) {
+        if entry.aliases_unread {
+            self.aliases_unread = self.aliases_unread.saturating_add(1);
+        }
         let host = entry.request.host.as_str();
         let host_domain = registrable(host);
         let is_own = own.is_some() && host_domain == own;
@@ -494,7 +518,7 @@ impl<'p> Tally<'p> {
             return;
         }
         // Who answers for a host of the app's own: a name under another
-        // domain is somebody else.
+        // domain, whoever runs it.
         let aliases =
             entry.aliases.iter().map(|alias| (MatcherKind::CacheAlias, alias.as_str(), None));
         let certificate = entry.certificate.iter().map(|(name, organization)| {

@@ -125,7 +125,8 @@ pub struct ScanOutcome {
     /// Why the cache the scan was given could not be used, in which case
     /// every artifact was read. `None` if it was used, or if none was given.
     pub cache_failure: Option<CacheError>,
-    /// What the scan read besides the artifacts. Like the scope, it is not
+    /// What the scan read besides the artifacts, for the macOS apps it
+    /// scanned: nothing when it scanned none. Like the scope, it is not
     /// evidence.
     pub also_read: Vec<AlsoRead>,
 }
@@ -252,14 +253,7 @@ pub fn scan(
         app_cache: options.app_cache,
         installed_items: options.installed_items || scope == ScanScope::Installed,
     };
-    let (evidence, stats) = collect(&found, matchers, &pool, cache.as_ref(), &outside)?;
-    let mut also_read = Vec::new();
-    if outside.installed_items {
-        also_read.push(AlsoRead::InstalledItems);
-    }
-    if outside.app_cache && outside.device.home.is_some() {
-        also_read.push(AlsoRead::AppCache);
-    }
+    let (evidence, stats, also_read) = collect(&found, matchers, &pool, cache.as_ref(), &outside)?;
     Ok(ScanOutcome { evidence, stats, scope, cache_failure, also_read })
 }
 
@@ -305,14 +299,17 @@ enum Done {
     Package(android::Package),
 }
 
-/// Reads `found` on `pool` and returns the evidence with the scan's totals.
+/// Reads `found` on `pool` and returns the evidence with the scan's totals
+/// and what was read besides the artifacts.
 ///
 /// Four steps. Every artifact is listed, which only looks at names, sizes
 /// and times, and one that `cache` holds in the state listed is done with.
 /// Every file to read of the others, of whatever artifact, is read as a
 /// task of its own, largest first. What was read is turned into records,
 /// one artifact at a time, which touches no file. And the records of each
-/// artifact that was read are stored in `cache`.
+/// artifact that was read are stored in `cache`. What `outside` asks for is
+/// read last, for the macOS apps among the artifacts: with none of them
+/// there is nothing to read it for, and it is not read.
 ///
 /// # Errors
 ///
@@ -323,7 +320,7 @@ fn collect<'c>(
     pool: &Pool,
     cache: Option<&'c Cache>,
     outside: &Outside<'_>,
-) -> Result<(EvidenceSet, ScanStats), EvidenceError> {
+) -> Result<(EvidenceSet, ScanStats, Vec<AlsoRead>), EvidenceError> {
     // Listing is stat-bound and independent per artifact.
     let bundles: Vec<Listed<'c, macos::Plan>> = pool.map_io(&found.bundles, |root| {
         let plan = macos::plan(root);
@@ -451,12 +448,14 @@ fn collect<'c>(
         evidence.insert(android::unread(name, count))?;
     }
     extensions(found, &mut evidence, &mut stats)?;
-    if outside.installed_items {
+    let mut also_read = Vec::new();
+    if outside.installed_items && !apps.is_empty() {
         for record in installed::read(&outside.device, &apps) {
             evidence.insert(record)?;
         }
+        also_read.push(AlsoRead::InstalledItems);
     }
-    if let (true, Some(home)) = (outside.app_cache, outside.device.home) {
+    if let (true, Some(home), false) = (outside.app_cache, outside.device.home, apps.is_empty()) {
         // One app after the other: a cache is many small files, and what is
         // kept of one is a handful of records.
         for (app, folders) in apps.iter().zip(webcache::assign(home, &apps)) {
@@ -467,8 +466,9 @@ fn collect<'c>(
                 evidence.insert(record)?;
             }
         }
+        also_read.push(AlsoRead::AppCache);
     }
-    Ok((evidence, stats))
+    Ok((evidence, stats, also_read))
 }
 
 /// Reads the browser extensions of `found`, one after the other, and adds
