@@ -1,0 +1,331 @@
+name: release
+
+# Builds the ready-made binaries of a release and attaches them to it.
+#
+# When a tag such as v1.2.3 is pushed, every binary is built twice from a
+# clean export of the tagged commit and must come out the same both times
+# (`cargo xtask dist`). Each is then run: it must say its version, list the
+# rules and give the committed reports for the committed fixtures. The
+# installer installs it, and Homebrew pours its bottle. Only then are the
+# files attached to the release of the tag. If that release does not exist
+# yet, it is made as a draft, for a person to read and publish.
+#
+# On a pull request that changes what a release is made from, and on demand,
+# everything but the last job runs, on that commit: a dry run. It publishes
+# nothing; what it built is kept for a week as the run's `release` artifact.
+#
+# docs/releasing.md says what a person does before and after.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "xtask/**"
+      - "install.sh"
+      - "Formula/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+  workflow_dispatch:
+
+# No job but the last can write to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  # A release that has started is never cut short.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ENV_HINTS: "1"
+
+jobs:
+  # What is being built, and, for a tag, whether it may be released.
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Read the version, and check a tag against it
+        id: version
+        run: |
+          # The one `version =` under [workspace.package].
+          version=$(awk '/^\[workspace\.package\]/ { inside = 1; next } /^\[/ { inside = 0 } inside && /^version = "/ { gsub(/^version = "|"$/, ""); print; exit }' Cargo.toml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Cargo.toml names no plain version (got '$version')"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::the tag is $GITHUB_REF_NAME but Cargo.toml says $version"; exit 1; }
+            git fetch --quiet origin main
+            git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD || { echo "::error::$GITHUB_REF_NAME is not a commit of main"; exit 1; }
+            echo "releasing $version from $GITHUB_SHA"
+          else
+            echo "::notice::dry run: building $version from $GITHUB_SHA, publishing nothing"
+          fi
+
+      - name: The installer is plain POSIX shell
+        run: |
+          shellcheck --shell=sh --severity=warning install.sh
+          dash -n install.sh
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Both Macs from one runner: the x86-64 binary is run under Rosetta.
+          - runner: macos-15
+            name: macos
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+          - runner: ubuntu-24.04
+            name: linux-x86_64
+            targets: x86_64-unknown-linux-musl
+          - runner: ubuntu-24.04-arm
+            name: linux-aarch64
+            targets: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TARGETS: ${{ matrix.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned toolchain and the targets
+        run: |
+          rustup toolchain install || rustup show
+          # shellcheck disable=SC2086 # one word for each target
+          rustup target add $TARGETS
+
+      # Nothing is restored from a cache: a release is built from the
+      # commit and the locked dependencies alone.
+      - name: Build each binary twice, require one result, and pack it
+        run: |
+          set -- --out "$GITHUB_WORKSPACE/dist"
+          for target in $TARGETS; do set -- "$@" --target "$target"; done
+          cargo xtask dist "$@"
+          ls -l dist
+
+      - name: Each binary says its version, lists the rules and gives the committed reports
+        run: |
+          for target in $TARGETS; do
+            run=""
+            if [ "$target" = "x86_64-apple-darwin" ] && [ "$(uname -m)" = "arm64" ]; then
+              arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
+              run="arch -x86_64"
+            fi
+            mkdir -p "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/home-$target"
+            tar -xzf "dist/exposure-$VERSION-$target.tar.gz" -C "$RUNNER_TEMP/unpacked"
+            exposure="$RUNNER_TEMP/unpacked/exposure-$VERSION-$target/exposure"
+            file "$exposure"
+            got=$($run "$exposure" --version)
+            [ "$got" = "exposure $VERSION" ] || { echo "::error::$target says '$got', not 'exposure $VERSION'"; exit 1; }
+            $run "$exposure" rules show > "$RUNNER_TEMP/rules-$target.txt"
+            grep -E '^[0-9]+ rules$' "$RUNNER_TEMP/rules-$target.txt" || { echo "::error::$target does not list its rules"; exit 1; }
+            for fixture in android/Skeleton.apk macos/Skeleton.app macos/ElectronSkeleton.app; do
+              HOME="$RUNNER_TEMP/home-$target" $run "$exposure" scan --no-cache --json - "tests/fixtures/$fixture" 2>/dev/null |
+                cmp - "tests/fixtures/${fixture%.*}.report.json" || { echo "::error::$target gives another report for $fixture"; exit 1; }
+            done
+            # A scan told to keep nothing wrote nothing.
+            [ -z "$(ls -A "$RUNNER_TEMP/home-$target")" ] || { echo "::error::$target wrote to the home folder"; exit 1; }
+            echo "ok: $target"
+          done
+
+      - name: A Linux binary needs nothing of the system it runs on
+        if: runner.os == 'Linux'
+        run: |
+          for target in $TARGETS; do
+            kind=$(file --brief "$RUNNER_TEMP/unpacked/exposure-$VERSION-$target/exposure")
+            echo "$target: $kind"
+            case "$kind" in
+              *"statically linked"* | *"static-pie linked"*) ;;
+              *) echo "::error::$target is not linked statically"; exit 1 ;;
+            esac
+          done
+
+      - name: The installer checks the download and installs it, without sudo
+        run: |
+          cat dist/*.sha256 > dist/SHA256SUMS
+          home="$RUNNER_TEMP/installer-home"
+          mkdir -p "$home"
+          HOME="$home" EXPOSURE_BASE_URL="file://$GITHUB_WORKSPACE/dist" sh install.sh --version "$VERSION"
+          got=$("$home/.local/bin/exposure" --version)
+          [ "$got" = "exposure $VERSION" ] || { echo "::error::installed '$got', not 'exposure $VERSION'"; exit 1; }
+          test -f "$home/.local/share/doc/exposure/THIRD-PARTY-LICENSES.txt"
+          # An archive that is not the one the checksums name is refused,
+          # and nothing is installed.
+          mkdir -p "$RUNNER_TEMP/tampered" "$RUNNER_TEMP/tampered-home"
+          cp dist/SHA256SUMS "$RUNNER_TEMP/tampered/"
+          for archive in dist/exposure-"$VERSION"-*.tar.gz; do
+            { cat "$archive"; echo tampered; } > "$RUNNER_TEMP/tampered/$(basename "$archive")"
+          done
+          if HOME="$RUNNER_TEMP/tampered-home" EXPOSURE_BASE_URL="file://$RUNNER_TEMP/tampered" sh install.sh --version "$VERSION"; then
+            echo "::error::the installer installed an archive that does not match its checksum"; exit 1
+          fi
+          [ -z "$(ls -A "$RUNNER_TEMP/tampered-home")" ] || { echo "::error::a refused download left files behind"; exit 1; }
+          rm dist/SHA256SUMS
+
+      # The formula as the release will have it, but with the bottles read
+      # from this folder: Homebrew must pour one, not build from source.
+      - name: Homebrew pours the bottle
+        run: |
+          if ! command -v brew >/dev/null; then
+            if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+              eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+            else
+              echo "::notice::this runner has no Homebrew: the bottle of $TARGETS is built, and not poured here"
+              exit 0
+            fi
+          fi
+          tap="$RUNNER_TEMP/tap"
+          mkdir -p "$tap/Formula"
+          cargo xtask formula --tag "v$VERSION" --revision "$GITHUB_SHA" \
+            --dir dist --root-url "file://$GITHUB_WORKSPACE/dist" --out "$tap/Formula/exposure.rb"
+          git -C "$tap" init --quiet
+          git -C "$tap" add Formula
+          git -C "$tap" -c user.name=release -c user.email=release@localhost commit --quiet --message "the formula of a dry run"
+          brew tap exposure-release/check "$tap"
+          # Homebrew 7 asks for a tap to be trusted before it loads it.
+          brew trust exposure-release/check 2>/dev/null || true
+          # The formula is laid out as Homebrew asks.
+          [ "$RUNNER_OS" != "macOS" ] || brew style exposure-release/check
+          brew install exposure-release/check/exposure
+          brew info --json=v2 exposure-release/check/exposure |
+            jq --exit-status '.formulae[0].installed[0].poured_from_bottle' ||
+            { echo "::error::Homebrew built exposure from source instead of pouring the bottle"; exit 1; }
+          brew test exposure-release/check/exposure
+          got=$("$(brew --prefix)/bin/exposure" --version)
+          [ "$got" = "exposure $VERSION" ] || { echo "::error::Homebrew installed '$got', not 'exposure $VERSION'"; exit 1; }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.name }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Everything a release carries, in one folder.
+  assemble:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install || rustup show
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Every archive is here and is the one that was built
+        run: |
+          cd dist
+          for file in \
+            "exposure-$VERSION-aarch64-apple-darwin.tar.gz" \
+            "exposure-$VERSION-x86_64-apple-darwin.tar.gz" \
+            "exposure-$VERSION-aarch64-unknown-linux-musl.tar.gz" \
+            "exposure-$VERSION-x86_64-unknown-linux-musl.tar.gz" \
+            "exposure-$VERSION.arm64_big_sur.bottle.tar.gz" \
+            "exposure-$VERSION.big_sur.bottle.tar.gz" \
+            "exposure-$VERSION.arm64_linux.bottle.tar.gz" \
+            "exposure-$VERSION.x86_64_linux.bottle.tar.gz"
+          do
+            test -f "$file" || { echo "::error::$file was not built"; exit 1; }
+            cat "$file.sha256" >> SHA256SUMS
+          done
+          sha256sum --check --strict SHA256SUMS
+          [ "$(find . -type f | wc -l)" -eq 17 ] || { echo "::error::dist holds more than the release's files"; ls; exit 1; }
+          cat SHA256SUMS
+
+      - name: Write the formula, the installer and the notes of the release
+        run: |
+          mkdir release
+          # The formula that installs this release: its tag, its commit and
+          # its bottles, at the addresses the release gives them.
+          cargo xtask formula --tag "v$VERSION" --revision "$GITHUB_SHA" --dir dist --out release/exposure.rb
+          mv dist/*.tar.gz dist/SHA256SUMS release/
+          cp install.sh release/
+          # The notes are the changelog's section for this version. A dry
+          # run made before that is written takes what is unreleased.
+          if grep -q "^## $VERSION " CHANGELOG.md; then
+            section="$VERSION "
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"; exit 1
+          else
+            section="Unreleased"
+          fi
+          awk -v start="## $section" 'index($0, start) == 1 { inside = 1; next } /^## / { inside = 0 } inside' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::CHANGELOG.md says nothing under '## $section'"; exit 1; }
+          {
+            cat "$RUNNER_TEMP/notes.md"
+            echo
+            echo "### Ready-made binaries"
+            echo
+            echo "Built twice from this tag by the release workflow, with one result. \`SHA256SUMS\` lists the SHA-256 of each archive; \`exposure.rb\` is the Homebrew formula of this release, and \`install.sh\` the installer. How to install and how to check a download: [Install](https://github.com/$GITHUB_REPOSITORY#install)."
+          } > release/NOTES.md
+          ls -l release
+          (cd release && sha256sum --check --strict SHA256SUMS)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that can write, and it runs for a pushed tag alone.
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [version, assemble]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Attach the files to the release of the tag
+        run: |
+          cd release
+          sha256sum --check --strict SHA256SUMS
+          mv NOTES.md "$RUNNER_TEMP/notes.md"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # The release is there already: its text is left alone, and a
+            # file it has is never replaced.
+            gh release upload "$GITHUB_REF_NAME" ./*
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+              --title "exposure $VERSION" --notes-file "$RUNNER_TEMP/notes.md" ./*
+            echo "::notice::the release of $GITHUB_REF_NAME is a draft: read it and publish it"
+          fi

@@ -58,6 +58,12 @@ jobs:
       - name: A scan opens no socket
         run: cargo xtask no-network --strict
 
+      # Light to get and light to run: the release binary may not grow past
+      # its budget, nor be built from more crates than are stated. Both
+      # numbers, and what they were set from, are in xtask/src/weight.rs.
+      - name: The binary is within its size budget and is built from the stated crates
+        run: cargo xtask weight
+
       # macOS schedules small files on fewer threads than other systems
       # (xs-collect/src/schedule.rs), so the reports of the two builds are
       # compared here too, over the committed fixtures and the corpus made
