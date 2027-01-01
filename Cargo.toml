@@ -93,7 +93,10 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 panic = "abort"
-strip = "debuginfo"
+# Debug information and the names of the binary's own functions. The names
+# are 0.6 MB of a binary nobody runs under a debugger, and a panic still says
+# which file and line it came from. `cargo xtask weight` holds the size.
+strip = "symbols"
 
 [profile.dev.package."*"]
 # Hashing in debug builds is otherwise slow enough to distort test timings.

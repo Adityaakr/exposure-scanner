@@ -481,7 +481,6 @@ dependencies = [
 name = "xs-collect"
 version = "0.2.0"
 dependencies = [
- "psl",
  "rayon",
  "rustix",
  "serde",
@@ -525,6 +524,7 @@ dependencies = [
 name = "xs-model"
 version = "0.2.0"
 dependencies = [
+ "psl",
  "serde",
  "serde_json",
  "sha2",

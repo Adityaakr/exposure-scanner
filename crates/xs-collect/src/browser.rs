@@ -89,6 +89,7 @@ use std::path::{Path, PathBuf};
 use xs_formats::extension_manifest::{self, Host, Manifest, Scheme, SitePattern};
 use xs_formats::{Budget, FormatError, ReadError, host, zip};
 use xs_model::digest::BundleManifest;
+use xs_model::domain::is_public_suffix;
 use xs_model::permission::{self, ManifestKey, Permission};
 use xs_model::record::{
     ArtifactRecord, Browser, Collector, CoverageReason, CoverageRecord, CoverageStatus, EdgeRecord,
@@ -788,14 +789,6 @@ impl Breadth {
             Self::Broad => Permission::BroadSites,
         }
     }
-}
-
-/// Whether `domain` is a suffix under which unrelated parties register
-/// names, such as `com`, `co.uk` or `github.io`, by the Public Suffix List
-/// compiled into this build.
-fn is_public_suffix(domain: &str) -> bool {
-    psl::suffix(domain.as_bytes())
-        .is_some_and(|suffix| suffix.is_known() && suffix.as_bytes() == domain.as_bytes())
 }
 
 /// Whether the path of a site pattern narrows what it covers.

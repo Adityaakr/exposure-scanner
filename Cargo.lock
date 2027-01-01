@@ -875,7 +875,6 @@ name = "xs-collect"
 version = "0.2.0"
 dependencies = [
  "proptest",
- "psl",
  "rayon",
  "rustix",
  "serde",
@@ -891,7 +890,6 @@ name = "xs-derive"
 version = "0.2.0"
 dependencies = [
  "proptest",
- "psl",
  "serde_json",
  "xs-model",
 ]
@@ -921,6 +919,7 @@ name = "xs-model"
 version = "0.2.0"
 dependencies = [
  "proptest",
+ "psl",
  "serde",
  "serde_json",
  "serde_json_canonicalizer",
