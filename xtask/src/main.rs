@@ -7,13 +7,16 @@
 
 mod bench;
 mod difftest;
+mod dist;
 mod fixtures;
+mod formula;
 mod guard;
 mod key;
 mod net;
 mod pack;
 mod repro;
 mod symbols;
+mod weight;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -47,6 +50,28 @@ release
   repro [REV]             build the exposure binary twice from REV (default HEAD), each
                           from its own copy of the commit, and check the binaries are
                           the same bytes
+  dist [--rev REV] --target TRIPLE [--target TRIPLE]... --out DIR
+                          make the ready-made binary of a release: build REV (default
+                          HEAD) for each TRIPLE twice, from two copies of the commit,
+                          require one binary that names no folder of this machine and
+                          is within the size budget, and write to DIR, each with its
+                          .sha256: exposure-VERSION-TRIPLE.tar.gz for a person, and the
+                          same files as a Homebrew bottle.
+                          TRIPLE: aarch64-apple-darwin, x86_64-apple-darwin,
+                          x86_64-unknown-linux-musl or aarch64-unknown-linux-musl
+  formula [--tag TAG] [--revision COMMIT] [--dir DIR [--root-url URL]] [--out FILE] [FILE]
+                          write what a release changes in the Homebrew formula FILE
+                          (default Formula/exposure.rb), to FILE or to --out: the tag
+                          (default: the one it names), the commit the tag points at,
+                          and the bottles `dist` left in DIR, found at URL (default:
+                          the release of the tag). What is not given is left out: with
+                          --tag alone the formula builds that tag from source
+
+weight
+  weight [FILE]           fail if the release binary is over its size budget, or if
+                          more crates are built into it than the budget allows, and
+                          print both. Without a FILE: the release build of the
+                          working tree for this machine
 
 speed
   bench [--strict] [PATH...]  time a scan at 1, 2, 4 and 8 threads, with an empty
@@ -91,6 +116,9 @@ fn main() -> ExitCode {
         ["difftest", rest @ ..] => difftest::run(rest),
         ["repro"] => repro::run("HEAD"),
         ["repro", rev] => repro::run(rev),
+        ["dist", rest @ ..] => dist::run(rest),
+        ["formula", rest @ ..] => formula::run(rest),
+        ["weight", rest @ ..] => weight::run(rest),
         _ => {
             eprint!("{USAGE}");
             return ExitCode::from(2);

@@ -17,7 +17,7 @@
 //! cannot yet trim (`trim-paths` is unstable in 1.97).
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::{Result, cargo, repo_root};
@@ -39,17 +39,32 @@ pub(crate) fn run(rev: &str) -> Result<()> {
     outcome
 }
 
-fn check(root: &Path, commit: &str, work: &Path) -> Result<()> {
+/// The two folders a commit is built in: paths of different lengths and
+/// names, so that a path that reached the binary would show.
+pub(crate) const BUILD_FOLDERS: [&str; 2] = ["a", "second-build-at-a-longer-path"];
+
+/// Exports `commit` with `git archive` into `work`, and returns the archive.
+pub(crate) fn export(root: &Path, commit: &str, work: &Path) -> Result<PathBuf> {
     let archive = work.join("source.tar");
     git(root, &["archive", "--format=tar", "--output", path_text(&archive)?, commit])?;
-    // Two paths of different lengths and names, so that a path that
-    // reached the binary would show.
+    Ok(archive)
+}
+
+/// Unpacks an export of a commit into a new folder `work/name/exposure-scanner`,
+/// and returns that folder.
+pub(crate) fn unpack(archive: &Path, work: &Path, name: &str) -> Result<PathBuf> {
+    let source = work.join(name).join("exposure-scanner");
+    fs::create_dir_all(&source)
+        .map_err(|error| format!("cannot create {}: {error}", source.display()))?;
+    run_tool(Command::new("tar").arg("-xf").arg(archive).arg("-C").arg(&source), "tar")?;
+    Ok(source)
+}
+
+fn check(root: &Path, commit: &str, work: &Path) -> Result<()> {
+    let archive = export(root, commit, work)?;
     let mut hashes = Vec::new();
-    for name in ["a", "second-build-at-a-longer-path"] {
-        let source = work.join(name).join("exposure-scanner");
-        fs::create_dir_all(&source)
-            .map_err(|error| format!("cannot create {}: {error}", source.display()))?;
-        run_tool(Command::new("tar").arg("-xf").arg(&archive).arg("-C").arg(&source), "tar")?;
+    for name in BUILD_FOLDERS {
+        let source = unpack(&archive, work, name)?;
         let target = source.join("target");
         println!("building {} in {}", short(commit), source.display());
         run_tool(
@@ -76,16 +91,16 @@ fn check(root: &Path, commit: &str, work: &Path) -> Result<()> {
     }
 }
 
-fn short(commit: &str) -> &str {
+pub(crate) fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-fn path_text(path: &Path) -> Result<&str> {
+pub(crate) fn path_text(path: &Path) -> Result<&str> {
     path.to_str().ok_or_else(|| format!("{} is not UTF-8", path.display()))
 }
 
 /// Runs git in `root` and returns what it printed, trimmed.
-fn git(root: &Path, args: &[&str]) -> Result<String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -102,7 +117,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-fn run_tool(command: &mut Command, name: &str) -> Result<()> {
+pub(crate) fn run_tool(command: &mut Command, name: &str) -> Result<()> {
     let status = command.status().map_err(|error| format!("cannot run {name}: {error}"))?;
     if status.success() { Ok(()) } else { Err(format!("{name} failed")) }
 }
