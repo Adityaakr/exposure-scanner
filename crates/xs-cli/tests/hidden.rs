@@ -474,7 +474,6 @@ fn a_fraud_service_behind_the_app_s_own_host_is_named_with_its_proof() {
     }
 }
 
-/// The brief of the cache reader: names, and nothing a request carried.
 /// Vercel's documentation gives `cname.vercel-dns.com` as the value of a
 /// CNAME record for a subdomain. An app's own host pointed there is the
 /// app's own server on Vercel, and no unknown party.
@@ -505,6 +504,7 @@ fn an_own_host_aliased_to_a_hosting_platform_s_documented_name_is_content_delive
     assert!(words(&page).contains("Vercel"));
 }
 
+/// The brief of the cache reader: names, and nothing a request carried.
 #[test]
 fn no_value_a_request_carried_and_no_other_site_reaches_any_output() {
     let machine = Machine::new();
