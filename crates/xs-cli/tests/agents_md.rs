@@ -16,6 +16,9 @@ use std::process::Command;
 
 const AGENTS_MD: &str = include_str!("../../../AGENTS.md");
 
+/// The made-up macOS apps of this repository.
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/macos");
+
 /// Options the file names that are not the scanner's: those of `cargo`,
 /// `brew`, and the one made up to show what a usage error looks like.
 const OF_OTHER_PROGRAMS: &[&str] = &[
@@ -233,8 +236,15 @@ fn a_category_or_a_company_the_rule_pack_lacks_is_found_in_every_form() {
     }
 }
 
-/// The schema tag an agent is told to expect is the one a report carries.
+/// The schema tag an agent is told to expect is the one a report carries:
+/// the `schema` field of the JSON report a scan of the made-up apps prints.
 #[test]
 fn the_file_names_the_schema_of_a_report() {
-    assert!(AGENTS_MD.contains(&format!("`{}`", xs_model::report::ReportSchema::TAG)));
+    let printed = exposure(&["scan", FIXTURES, "--no-cache", "--no-open", "--json", "-"]);
+    let report: serde_json::Value = serde_json::from_str(&printed).unwrap();
+    let schema = report["schema"].as_str().expect("a report has a `schema` that is a string");
+    assert!(
+        AGENTS_MD.contains(&format!("`{schema}`")),
+        "a report has the schema `{schema}`, which AGENTS.md does not name"
+    );
 }
