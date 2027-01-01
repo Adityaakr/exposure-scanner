@@ -62,7 +62,7 @@ it was read. Three kinds of finding came with the scan of
 
 | Finding | Claim | Proof |
 |---|---|---|
-| A fraud, bot-detection or fingerprinting service | `channel` to an SDK, category `fraud_detection` | Like any SDK. With `--app-cache` also `cache_host` (the host of a cached answer) and `cache_param` (the names of a beacon's query parameters, with the host and the shape of the path as the example) |
+| A fraud, bot-detection or fingerprinting service | `channel` to an SDK, category `fraud_detection` | Like any SDK. With `--app-cache` also `cache_host` (the host of a cached answer, or a DNS alias stored with it) and `cache_param` (the names of a beacon's query parameters, with the host and the shape of the path as the example) |
 | A third party behind a first-party name | `channel` to a host, category `cloaked_host`. The object is the domain that answers | `cache_alias` or `cache_certificate`: `token` is the app's own host, `example` the name that answers for it, such as `b-0.hexagon-cdn.com (Sift Science, Inc.)` |
 | Code that can inspect the device | `channel` to an SDK, category `device_inspection`, `company` null | The package, the name in a script, or the imported function, and the file it is in |
 | What an app set up outside its bundle | `access`, category `background` | `installed_item`: the file, from the home folder or the root of the disk on; for a Native Messaging manifest the extension id, and in `state` whether the browser and the extension are there |

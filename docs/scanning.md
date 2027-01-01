@@ -414,7 +414,7 @@ The cache a browser keeps per profile is elsewhere and is not looked at.
 
 | Read of an entry | Witness | Finds |
 |---|---|---|
-| The host of the address | `cache_host` | A service a rule names: the app fetched from it |
+| The host of the address, or a DNS alias stored with the answer | `cache_host` | A service a rule names: the app fetched from it |
 | The names of the query parameters of one request | `cache_param` | A beacon whose shape a vendor's script fixes, such as Sift's: the request is recognised by its parameter names, even on a host under the app's own domain |
 | The DNS aliases, for a host under the app's own domain | `cache_alias` or `cache_delivery` | Another domain answers for the app's host. A delivery network or hosting platform a rule names is reported as that; anything else as a third party behind a first-party name, or as another domain behind one when the rule pack lists no company for it |
 | The name and organization the first certificate was issued to, for a host under the app's own domain | `cache_certificate` | The same, when the certificate is another party's |

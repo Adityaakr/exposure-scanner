@@ -449,20 +449,12 @@ fn a_fraud_service_behind_the_app_s_own_host_is_named_with_its_proof() {
     }
     let printed = String::from_utf8_lossy(&output.stderr).into_owned();
     assert!(printed.contains("exposure: headline: 0 companies at contacts or above"), "{printed}");
-    let recorded: std::collections::BTreeSet<&str> = report
-        .claims
-        .iter()
-        .filter(|claim| claim.edge == EdgeType::Channel && claim.grade >= Grade::Contacts)
-        .filter_map(|claim| claim.company.as_deref())
-        .collect();
-    assert!(recorded.contains("sift"), "{recorded:?}");
-    let companies = if recorded.len() == 1 { "company" } else { "companies" };
+    // Two: Sift, and Amazon, whose network delivers the app's own files.
     assert!(
-        printed.contains(&format!(
-            "\nexposure: beside the headline: {} {companies} with a recorded connection, in \
-             categories the headline does not count\n",
-            recorded.len()
-        )),
+        printed.contains(
+            "\nexposure: beside the headline: 2 companies with a recorded connection, in \
+             categories the headline does not count\n"
+        ),
         "{printed}"
     );
     assert_eq!(report.also_read, [AlsoRead::AppCache]);
@@ -483,6 +475,36 @@ fn a_fraud_service_behind_the_app_s_own_host_is_named_with_its_proof() {
 }
 
 /// The brief of the cache reader: names, and nothing a request carried.
+/// Vercel's documentation gives `cname.vercel-dns.com` as the value of a
+/// CNAME record for a subdomain. An app's own host pointed there is the
+/// app's own server on Vercel, and no unknown party.
+#[test]
+fn an_own_host_aliased_to_a_hosting_platform_s_documented_name_is_content_delivery() {
+    let machine = Machine::new();
+    let own = x509::build::certificate(Some("Example Corp"), Some("docs.example.com"));
+    let entry = Entry {
+        key: "1/0/https://docs.example.com/guide.html",
+        body: b"<html></html>",
+        certificates: &[&own],
+        aliases: Some(&["cname.vercel-dns.com"]),
+        vary: true,
+    };
+    let cache = machine.home.join("Library/Application Support/Notes/Cache/Cache_Data");
+    write(&cache.join("00000000000000b1_0"), entry.file());
+    let (_, report, page) = machine.scan(&["--app-cache"]);
+
+    let platform = claim(&report, "sdk/cdn-vercel");
+    assert_eq!(platform.category, "content_delivery");
+    assert_eq!((platform.company.as_deref(), platform.party), (Some("vercel"), Party::Third));
+    assert_eq!(platform.grade, Grade::Contacts);
+    assert_eq!(
+        proofs(&report, "sdk/cdn-vercel"),
+        [(MatcherKind::CacheDelivery, "vercel-dns.com", 1, Some("cname.vercel-dns.com"))]
+    );
+    assert!(!objects(&report).contains(&"vercel-dns.com"));
+    assert!(words(&page).contains("Vercel"));
+}
+
 #[test]
 fn no_value_a_request_carried_and_no_other_site_reaches_any_output() {
     let machine = Machine::new();
