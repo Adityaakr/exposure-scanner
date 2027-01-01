@@ -51,7 +51,7 @@ use xs_model::claim::{
 use xs_model::pack::{Entity, Pack};
 use xs_model::record::{
     Collector, CoverageReason, CoverageRecord, EdgeRecord, EdgeType, Grade, ObjectKind, Platform,
-    Record, RecordId, Subject,
+    Record, RecordId, Subject, SubjectKind,
 };
 use xs_model::{Claim, EvidenceSet, Headline};
 use xs_model::{canon, permission};
@@ -854,8 +854,12 @@ fn app_line(page: &mut Markup, subject: &Subject) {
     }
     page.raw(" · ");
     page.raw(words::platform_name(subject.platform));
-    page.raw(" · build ");
-    build(page, subject);
+    if subject.kind == SubjectKind::Folders {
+        page.raw(" · folders outside the apps, not an app");
+    } else {
+        page.raw(" · build ");
+        build(page, subject);
+    }
     page.close();
     page.raw("\n");
 }
@@ -1320,16 +1324,18 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
     page.open("tr", &[]);
     page.element("td", &[], app.title());
     page.open("td", &[]);
+    let folders = note.subject.kind == SubjectKind::Folders;
     match &note.location {
         Some(location) => {
             // A place outside the app is told from one inside it.
             match note.collector {
                 Collector::MacosHttpCache => page.raw("In your home folder: "),
-                Collector::MacosInstalledItems => page.raw("Outside the app: "),
+                Collector::MacosInstalledItems if !folders => page.raw("Outside the app: "),
                 _ => {}
             }
             code(page, location.as_str());
         }
+        None if folders => page.raw("a folder there"),
         None => page.raw("the app as a whole"),
     }
     page.close();
@@ -1344,6 +1350,7 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
     if note.count > 1 {
         let (one, many) = match note.reason {
             CoverageReason::CompiledScript => ("file", "files"),
+            _ if folders => ("folder", "folders"),
             _ => ("item", "items"),
         };
         page.raw(" ");

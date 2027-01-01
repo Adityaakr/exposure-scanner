@@ -80,6 +80,7 @@ pub fn not_checked(evidence: &EvidenceSet) -> Vec<NotChecked> {
         match record {
             Record::Coverage(note)
                 if note.location.is_none()
+                    && note.subject.kind != SubjectKind::Folders
                     && matches!(
                         note.reason,
                         CoverageReason::NoPrivilege | CoverageReason::Unreadable

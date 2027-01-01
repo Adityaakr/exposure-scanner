@@ -14,7 +14,7 @@ use core::cmp::Reverse;
 use xs_model::claim::category_name;
 use xs_model::pack::{Entity, Pack};
 use xs_model::record::{
-    Browser, CoverageRecord, EdgeType, Grade, ObjectKind, Record, RecordId, Subject,
+    Browser, CoverageRecord, EdgeType, Grade, ObjectKind, Record, RecordId, Subject, SubjectKind,
 };
 use xs_model::{Claim, EvidenceSet, Headline, MatcherKind, SubjectDigest, Uncounted};
 use xs_model::{access, permission};
@@ -68,7 +68,12 @@ impl<'a> App<'a> {
     }
 
     /// The name to show: the one the app declares, or else its app id.
+    /// The folders outside the apps are no app, and are called what they
+    /// are.
     pub(crate) fn title(&self) -> &'a str {
+        if self.subject.kind == SubjectKind::Folders {
+            return super::words::folders_words(&self.subject.id);
+        }
         self.name.unwrap_or(&self.subject.id)
     }
 

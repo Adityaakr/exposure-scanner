@@ -11,7 +11,9 @@ use alloc::format;
 use alloc::string::String;
 
 use xs_model::matcher::MatcherKind;
-use xs_model::record::{CoverageReason, CoverageStatus, Grade, ItemState, Platform, Region, Scope};
+use xs_model::record::{
+    CoverageReason, CoverageStatus, FOLDERS_HOME, Grade, ItemState, Platform, Region, Scope,
+};
 use xs_model::{Claim, Confidence, access};
 
 /// The channel ladder, lowest rung first.
@@ -308,6 +310,12 @@ pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
              could not be said to be one app's. It was not read."
         }
     }
+}
+
+/// What the folders outside the apps are called, by the id of their
+/// subject: the user's own, or those every user of the computer shares.
+pub(crate) fn folders_words(id: &str) -> &'static str {
+    if id == FOLDERS_HOME { "Your home folder" } else { "This computer's shared folders" }
 }
 
 pub(crate) const fn status_words(status: CoverageStatus) -> &'static str {

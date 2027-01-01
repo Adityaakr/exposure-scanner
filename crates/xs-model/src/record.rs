@@ -149,6 +149,9 @@ impl Record {
         if read && self.subject().kind == SubjectKind::Browser {
             return Err(RecordError::BrowserSubject);
         }
+        if read && self.subject().kind == SubjectKind::Folders {
+            return Err(RecordError::FoldersSubject);
+        }
         match self {
             Self::Coverage(record) if read || record.status == CoverageStatus::Skipped => {
                 record.validate()
@@ -198,6 +201,10 @@ pub enum RecordError {
     /// artifact: the only record about one is a `coverage` record that says
     /// its extensions were not read.
     BrowserSubject,
+    /// The subject is the folders outside the artifacts and carries a
+    /// digest. They are not an artifact: the only record about them is a
+    /// `coverage` record that says a folder there was not read.
+    FoldersSubject,
 }
 
 impl fmt::Display for RecordError {
@@ -234,6 +241,10 @@ impl fmt::Display for RecordError {
             Self::BrowserSubject => f.write_str(
                 "a browser is not an artifact, so the only record about it is a coverage \
                  record that says its extensions were skipped",
+            ),
+            Self::FoldersSubject => f.write_str(
+                "the folders outside the artifacts are not an artifact, so the only record \
+                 about them is a coverage record that says a folder there was skipped",
             ),
         }
     }
@@ -276,6 +287,12 @@ impl Subject {
         {
             return Err(RecordError::BadText("subject.id"));
         }
+        if self.kind == SubjectKind::Folders
+            && (self.platform != Platform::Macos
+                || ![FOLDERS_HOME, FOLDERS_SYSTEM].contains(&self.id.as_str()))
+        {
+            return Err(RecordError::BadText("subject.id"));
+        }
         Ok(())
     }
 }
@@ -293,7 +310,22 @@ pub enum SubjectKind {
     /// record that says the extensions of a browser could not be read, and
     /// of no other record. Its id is a [`Browser`] id.
     Browser,
+    /// The folders outside the artifacts that a scan of macOS apps looks
+    /// into for all of them: those of the user's home folder, with the id
+    /// [`FOLDERS_HOME`], or those every user of the computer shares, with
+    /// the id [`FOLDERS_SYSTEM`]. They are not an artifact and have no
+    /// digest: they are the subject of the `coverage` record that says a
+    /// folder there could not be read, which is so for the scan and not for
+    /// one app, and of no other record.
+    Folders,
 }
+
+/// The id of the [`SubjectKind::Folders`] subject for the user's home
+/// folder.
+pub const FOLDERS_HOME: &str = "home";
+/// The id of the [`SubjectKind::Folders`] subject for the folders every
+/// user of the computer shares.
+pub const FOLDERS_SYSTEM: &str = "system";
 
 /// The platform an artifact is built for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1593,6 +1625,38 @@ pub(crate) mod tests {
             assert_eq!(Browser::from_id(browser.as_str()), Some(browser));
             assert_eq!(serde_json::to_value(browser).unwrap(), json!(browser.as_str()));
         }
+    }
+
+    /// The folders outside the artifacts are no artifact either: one of
+    /// two, on macOS, and only ever said to have been skipped.
+    #[test]
+    fn the_folders_outside_the_artifacts_are_only_ever_the_subject_of_a_skip() {
+        let skipped = |id: &str, platform: &str, digest: &str, status: &str| {
+            serde_json::from_value::<Record>(json!({
+                "v": 1, "kind": "coverage", "collector": "macos.installed_items",
+                "subject": {"kind": "folders", "platform": platform, "id": id, "digest": digest},
+                "status": status, "reason": "no_privilege",
+                "where": "Library/Application Support", "count": 3
+            }))
+            .unwrap()
+            .validate()
+        };
+        assert_eq!(skipped("home", "macos", "unread", "skipped"), Ok(()));
+        assert_eq!(skipped("system", "macos", "unread", "skipped"), Ok(()));
+        assert_eq!(
+            skipped("home", "macos", "unread", "unrecognized"),
+            Err(RecordError::UnreadSubject)
+        );
+        let digest = "bd1:8aa0e5bf089ace014976eb8cae42a857ceb0604a7d2f00870419a3f03c588293";
+        assert_eq!(skipped("home", "macos", digest, "skipped"), Err(RecordError::FoldersSubject));
+        assert_eq!(
+            skipped("/Users/someone", "macos", "unread", "skipped"),
+            Err(RecordError::BadText("subject.id"))
+        );
+        assert_eq!(
+            skipped("home", "android", "unread", "skipped"),
+            Err(RecordError::BadText("subject.id"))
+        );
     }
 
     #[test]

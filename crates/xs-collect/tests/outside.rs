@@ -17,7 +17,7 @@ use xs_model::matcher::Boundary;
 use xs_model::pack::{Category, Entity, Layer, LoadedLayer, Rule, Token};
 use xs_model::record::{
     Collector, CoverageReason, CoverageStatus, EdgeRecord, EdgeType, Grade, ItemState, ObjectKind,
-    Record, Region, Scope, V1, declared,
+    Record, Region, Scope, SubjectKind, V1, declared,
 };
 use xs_model::report::AlsoRead;
 use xs_model::{EvidenceSet, MatcherKind, Pack, Sha256Digest};
@@ -971,10 +971,40 @@ fn a_data_folder_the_system_refuses_is_said_to_be_unread_not_absent() {
     );
 }
 
+/// `(kind of subject, its id, reason, place, count)` of every coverage
+/// record of the installed-items collector, sorted.
+#[cfg(unix)]
+fn item_notes(
+    evidence: &EvidenceSet,
+) -> Vec<(SubjectKind, String, CoverageReason, Option<String>, u32)> {
+    let mut told: Vec<_> = evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Coverage(gap) if gap.collector == Collector::MacosInstalledItems => {
+                assert_eq!(gap.status, CoverageStatus::Skipped);
+                Some((
+                    gap.subject.kind,
+                    gap.subject.id.clone(),
+                    gap.reason,
+                    gap.location.as_ref().map(|place| place.as_str().to_owned()),
+                    gap.count,
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    told.sort();
+    told
+}
+
+/// A folder outside the apps that nobody may list is one fact about the
+/// scan: said once however many apps are scanned, with the user's own
+/// folders told from the computer's.
 #[cfg(unix)]
 #[test]
-fn folders_the_system_refuses_while_looking_for_installed_items_are_said() {
-    let machine = Machine::new();
+fn folders_the_system_refuses_are_said_once_for_the_scan_and_home_is_told_from_system() {
+    let mut machine = Machine::new();
+    machine.install("Applications/Other.app", "org.example.other", "Other", "Other");
     let host = machine.app.join("Contents/Helpers/native-host");
     let manifest = format!(
         r#"{{"name": "com.example.bridge", "path": "{}", "type": "stdio",
@@ -985,13 +1015,15 @@ fn folders_the_system_refuses_while_looking_for_installed_items_are_said() {
     let chrome = support.join("Google/Chrome");
     write(&chrome.join("NativeMessagingHosts/com.example.bridge.json"), &manifest);
     fs::create_dir_all(chrome.join("Default/Extensions")).unwrap();
-    // Two folders of other programs that nobody may list, a folder of job
-    // files that nobody may list, and a browser whose profiles cannot be
-    // listed while its manifests can.
+    // Folders of other programs that nobody may list, two of the user's and
+    // one of the computer's; the folders of job files of both; and a
+    // browser whose profiles cannot be listed while its manifests can.
     let locked = [
         (support.join("ExampleKeptA"), 0o000),
         (support.join("ExampleKeptB"), 0o000),
+        (machine.root.join("Library/Application Support/ExampleKeptC"), 0o000),
         (machine.home.join("Library/LaunchAgents"), 0o000),
+        (machine.root.join("Library/LaunchAgents"), 0o000),
         (chrome.clone(), 0o100),
     ];
     let binds = locked.iter().fold(true, |binds, (folder, mode)| lock(folder, *mode) && binds);
@@ -1014,15 +1046,79 @@ fn folders_the_system_refuses_while_looking_for_installed_items_are_said() {
             None,
         )]
     );
-    let mut told = gaps(&evidence, Collector::MacosInstalledItems);
-    told.sort();
-    let note = |place: &str, count| {
-        (CoverageStatus::Skipped, CoverageReason::NoPrivilege, Some(place.to_owned()), count)
+    let note = |id: &str, place: &str, count| {
+        (
+            SubjectKind::Folders,
+            id.to_owned(),
+            CoverageReason::NoPrivilege,
+            Some(place.to_owned()),
+            count,
+        )
     };
     assert_eq!(
-        told,
-        [note("Library/Application Support", 2), note(place, 1), note("Library/LaunchAgents", 1),]
+        item_notes(&evidence),
+        [
+            note("home", "Library/Application Support", 2),
+            note("home", place, 1),
+            note("home", "Library/LaunchAgents", 1),
+            note("system", "Library/Application Support", 1),
+            note("system", "Library/LaunchAgents", 1),
+        ]
     );
+}
+
+/// A folder that is there and cannot be entered is not an empty one: the
+/// app's own data folder is a note for the app, and a profile a browser
+/// keeps leaves unsaid whether the extension is installed.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_entered_is_said_to_be_unread_not_empty() {
+    let mut machine = Machine::new();
+    machine.entry(&answered("1/0/https://x.riskcheck.example.net/a", &[], None));
+    let host = machine.app.join("Contents/Helpers/native-host");
+    let manifest = format!(
+        r#"{{"name": "com.example.bridge", "path": "{}", "type": "stdio",
+            "allowed_origins": ["chrome-extension://{ID_A}/"]}}"#,
+        host.display()
+    );
+    let support = machine.home.join("Library/Application Support");
+    let chrome = support.join("Google/Chrome");
+    write(&chrome.join("NativeMessagingHosts/com.example.bridge.json"), &manifest);
+    fs::create_dir_all(chrome.join("Profile 1/Extensions")).unwrap();
+    let locked = [support.join("Example"), chrome.join("Default")];
+    let binds = locked.iter().fold(true, |binds, folder| lock(folder, 0o000) && binds);
+    let scans = binds.then(|| (machine.scan_with(true, false), machine.items()));
+    for folder in &locked {
+        unlock(folder);
+    }
+    let Some((cache, installed)) = scans else { return };
+
+    assert_eq!(cache.stats.cache_entries, 0);
+    assert_eq!(
+        gaps(&cache.evidence, Collector::MacosHttpCache),
+        [(
+            CoverageStatus::Skipped,
+            CoverageReason::NoPrivilege,
+            Some("Library/Application Support/Example".to_owned()),
+            1,
+        )]
+    );
+    let told = items(&installed);
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].5, None, "whether the extension is installed is not known");
+    let place = "Library/Application Support/Google/Chrome";
+    let note = |place: &str| {
+        (
+            SubjectKind::Folders,
+            "home".to_owned(),
+            CoverageReason::NoPrivilege,
+            Some(place.to_owned()),
+            1,
+        )
+    };
+    // The app's locked data folder is one of the folders there that the
+    // look for manifests could not enter.
+    assert_eq!(item_notes(&installed), [note("Library/Application Support"), note(place)]);
 }
 
 #[test]

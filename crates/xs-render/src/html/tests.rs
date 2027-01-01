@@ -1457,6 +1457,75 @@ fn a_package_that_could_not_be_read_is_set_aside_and_not_counted_as_scanned() {
     assert!(records.text().contains("locked.apk · Android · build none, the file was not read"));
 }
 
+/// Folders outside the apps that the system kept from the scan are said
+/// once for the scan, not under an app, and the user's own are told from
+/// the computer's.
+#[test]
+fn folders_outside_the_apps_that_were_not_read_are_rows_of_their_own() {
+    let pack = pack();
+    let folders = |id: &str, count: u32| {
+        Record::Coverage(CoverageRecord {
+            v: V1,
+            collector: Collector::MacosInstalledItems,
+            subject: Subject {
+                kind: SubjectKind::Folders,
+                platform: Platform::Macos,
+                id: id.into(),
+                version: None,
+                digest: SubjectDigest::Unread,
+            },
+            status: CoverageStatus::Skipped,
+            reason: CoverageReason::NoPrivilege,
+            location: Some(RelPath::new("Library/Application Support").unwrap()),
+            bytes: None,
+            count,
+        })
+    };
+    let one = subject(Platform::Macos, "org.example.one", 4);
+    let two = subject(Platform::Macos, "org.example.two", 5);
+    let evidence = set([
+        artifact(&one, "One", None),
+        artifact(&two, "Two", None),
+        folders("home", 10),
+        folders("system", 1),
+    ]);
+    let root = render(&[], &evidence, &meta(&pack), &pack);
+
+    let summary = section(&root, "summary").text();
+    assert!(
+        summary.contains("2 apps scanned") && summary.contains("2 coverage notes"),
+        "{summary}"
+    );
+    assert!(!summary.contains("Not checked"), "{summary}");
+    let coverage = section(&root, "coverage");
+    let tables = coverage.named("table");
+    let aside: Vec<Vec<String>> = tables[1].named("tbody")[0]
+        .named("tr")
+        .into_iter()
+        .map(|row| row.named("td").into_iter().take(4).map(Element::text).collect())
+        .collect();
+    let why = "The scanner lacks the permission this needs.";
+    assert_eq!(
+        aside,
+        [
+            vec![
+                "This computer's shared folders".to_string(),
+                "Library/Application Support".to_string(),
+                "Not read".to_string(),
+                why.to_string(),
+            ],
+            vec![
+                "Your home folder".to_string(),
+                "Library/Application Support".to_string(),
+                "Not read".to_string(),
+                format!("{why} 10 folders."),
+            ],
+        ]
+    );
+    let records = section(&root, "records").text();
+    assert!(records.contains("home · macOS · folders outside the apps, not an app"), "{records}");
+}
+
 /// The coverage section starts with where the scan looked, and where it
 /// deliberately did not, in the words the README gives for each kind of
 /// scan. A page rendered from a report saved without a scope has none to

@@ -37,7 +37,7 @@
 //! file asks the system to start something; whether it ever did is not in
 //! the file.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use xs_formats::{launchd, native_messaging};
@@ -76,7 +76,7 @@ struct Base<'a> {
 /// Reads what the `apps` set up outside their bundles and returns the
 /// records.
 pub(crate) fn read(device: &Device<'_>, apps: &[App]) -> Vec<Record> {
-    let mut out = Out { apps, records: Vec::new() };
+    let mut out = Out { apps, records: Vec::new(), unlisted: BTreeMap::new() };
     let home = device.home.map(|path| Base { path, region: Region::HomeFolder });
     let root = Base { path: device.root, region: Region::SystemFolder };
     for (base, folder, key) in [
@@ -90,9 +90,19 @@ pub(crate) fn read(device: &Device<'_>, apps: &[App]) -> Vec<Record> {
     }
     out.helper_tools(root);
     for base in home.into_iter().chain([root]) {
-        for (folder, place) in out.browser_folders(base) {
-            out.manifests(base, &folder, &place);
+        for (folder, place, noted) in out.browser_folders(base) {
+            out.manifests(base, &folder, &place, noted);
         }
+    }
+    for ((region, place, reason), folders) in std::mem::take(&mut out.unlisted) {
+        out.records.push(outside::gap(
+            Collector::MacosInstalledItems,
+            &outside::folders(region),
+            CoverageStatus::Skipped,
+            reason,
+            outside::place(&place),
+            folders.len() as u64,
+        ));
     }
     out.records
 }
@@ -100,6 +110,10 @@ pub(crate) fn read(device: &Device<'_>, apps: &[App]) -> Vec<Record> {
 struct Out<'a> {
     apps: &'a [App],
     records: Vec<Record>,
+    /// The folders outside the apps that could not be looked into, by where
+    /// they are and why. That is so for the scan, not for one app: each
+    /// place is one record, which counts them.
+    unlisted: BTreeMap<(Region, String, CoverageReason), BTreeSet<PathBuf>>,
 }
 
 /// The path of `program` inside the bundle at `root`, if it is in it.
@@ -135,78 +149,98 @@ impl Out<'_> {
     }
 
     /// The folders below `base` that may hold a browser's Native Messaging
-    /// folder, each with its place: every folder of `Library/Application
-    /// Support` and every folder one level below those, which is where the
-    /// Chromium family and Firefox keep theirs, and the two shared ones that
-    /// are elsewhere.
+    /// folder, each with its place and the place a refusal in it is noted
+    /// at: every folder of `Library/Application Support` and every folder
+    /// one level below those, which is where the Chromium family and
+    /// Firefox keep theirs, and the two shared ones that are elsewhere.
     ///
     /// The folders of `Library/Application Support` that could not be
-    /// looked into are one note with their number: macOS keeps a few of
-    /// them from every program.
-    fn browser_folders(&mut self, base: Base<'_>) -> Vec<(PathBuf, String)> {
+    /// looked into are one note with their number, which names none of
+    /// them: macOS keeps a few of them from every program, and they are
+    /// other programs' folders.
+    fn browser_folders(&mut self, base: Base<'_>) -> Vec<(PathBuf, String, &'static str)> {
         let mut found = Vec::new();
         let support = outside::APPLICATION_SUPPORT;
         if let Some(folder) = self.folder(base, support) {
-            let mut unlisted: BTreeMap<CoverageReason, u64> = BTreeMap::new();
-            let mut note = |reason: CoverageReason, count: u64| {
-                let total = unlisted.entry(reason).or_insert(0);
-                *total = total.saturating_add(count);
-            };
-            let names = match outside::list(&folder, true, MAX_FOLDERS) {
-                Listing::Names(names, over) => {
-                    note(CoverageReason::OverBudget, over);
-                    names
-                }
-                Listing::Refused(reason) => {
-                    note(reason, 1);
-                    Vec::new()
-                }
-                Listing::Absent => Vec::new(),
-            };
+            let names = self.listed(base, &folder, support, true, MAX_FOLDERS);
+            let mut candidates = Vec::new();
             for name in names {
                 let first = folder.join(&name);
-                found.push((first.clone(), format!("{support}/{name}")));
-                match outside::list(&first, true, MAX_FOLDERS) {
-                    Listing::Names(below, over) => {
-                        found.extend(
-                            below
-                                .iter()
-                                .map(|sub| (first.join(sub), format!("{support}/{name}/{sub}"))),
-                        );
-                        note(CoverageReason::OverBudget, u64::from(over > 0));
-                    }
-                    Listing::Refused(reason) => note(reason, 1),
-                    Listing::Absent => {}
-                }
+                let below = self.listed(base, &first, support, true, MAX_FOLDERS);
+                candidates.extend(
+                    below.iter().map(|sub| (first.join(sub), format!("{support}/{name}/{sub}"))),
+                );
+                candidates.push((first, format!("{support}/{name}")));
             }
-            for (reason, count) in unlisted {
-                if count > 0 {
-                    self.unlisted(reason, support, count);
+            for (candidate, place) in candidates {
+                match outside::real_dir(&candidate.join(NATIVE_MESSAGING)) {
+                    Ok(true) => found.push((candidate, place, support)),
+                    Ok(false) => {}
+                    Err(reason) => self.unlisted(base, reason, support, &candidate),
                 }
             }
         }
         if base.region == Region::SystemFolder {
             for place in SHARED_BROWSER_FOLDERS {
-                found.extend(self.folder(base, place).map(|folder| (folder, place.to_owned())));
+                if let Some(folder) = self.folder(base, place)
+                    && self.folder(base, &format!("{place}/{NATIVE_MESSAGING}")).is_some()
+                {
+                    found.push((folder, place.to_owned(), place));
+                }
             }
         }
-        found.retain(|(folder, _)| outside::is_real_dir(&folder.join(NATIVE_MESSAGING)));
+        found.sort();
         found
     }
 
     /// The folder at `place` below `base`, if it is there. One the system
-    /// would not tell of was not read for any app.
+    /// would not tell of is noted.
     fn folder(&mut self, base: Base<'_>, place: &str) -> Option<PathBuf> {
         match outside::real_folder(base.path, place) {
             Ok(folder) => folder,
             Err(reason) => {
-                self.unlisted(reason, place, 1);
+                self.unlisted(base, reason, place, &base.path.join(place));
                 None
             }
         }
     }
 
-    fn gap(&mut self, app: &App, reason: CoverageReason, place: &str, count: u64) {
+    /// The names of the folders (`folders`) or the files of `folder`, at
+    /// most `limit` of them. A folder that could not be listed, or not to
+    /// its end, is noted at `place`.
+    fn listed(
+        &mut self,
+        base: Base<'_>,
+        folder: &Path,
+        place: &str,
+        folders: bool,
+        limit: usize,
+    ) -> Vec<String> {
+        match outside::list(folder, folders, limit) {
+            Listing::Names(names, over) => {
+                if over > 0 {
+                    self.unlisted(base, CoverageReason::OverBudget, place, folder);
+                }
+                names
+            }
+            Listing::Refused(reason) => {
+                self.unlisted(base, reason, place, folder);
+                Vec::new()
+            }
+            Listing::Absent => Vec::new(),
+        }
+    }
+
+    /// Notes that `folder`, which is outside the apps, was not read, or not
+    /// to its end, for the whole scan.
+    fn unlisted(&mut self, base: Base<'_>, reason: CoverageReason, place: &str, folder: &Path) {
+        self.unlisted
+            .entry((base.region, place.to_owned(), reason))
+            .or_default()
+            .insert(folder.to_path_buf());
+    }
+
+    fn gap(&mut self, app: &App, reason: CoverageReason, place: &str) {
         let status = if reason == CoverageReason::ParseError {
             CoverageStatus::Unrecognized
         } else {
@@ -218,18 +252,8 @@ impl Out<'_> {
             status,
             reason,
             outside::place(place),
-            count,
+            1,
         ));
-    }
-
-    /// A folder that could not be listed, or `count` of them at `place`,
-    /// was not read for any app.
-    fn unlisted(&mut self, reason: CoverageReason, place: &str, count: u64) {
-        for index in 0..self.apps.len() {
-            if let Some(app) = self.apps.get(index) {
-                self.gap(app, reason, place, count);
-            }
-        }
     }
 
     /// The apps a file that could not be read is named after: those whose
@@ -245,33 +269,17 @@ impl Out<'_> {
             .collect();
         for index in named {
             if let Some(app) = self.apps.get(index) {
-                self.gap(app, reason, place, 1);
+                self.gap(app, reason, place);
             }
-        }
-    }
-
-    /// The names of the files of `folder` that end in `suffix`.
-    fn files(&mut self, folder: &Path, place: &str, suffix: &str) -> Vec<String> {
-        match outside::list(folder, false, MAX_FILES) {
-            Listing::Names(mut names, over) => {
-                if over > 0 {
-                    self.unlisted(CoverageReason::OverBudget, place, 1);
-                }
-                names.retain(|name| name.ends_with(suffix));
-                names
-            }
-            Listing::Refused(reason) => {
-                self.unlisted(reason, place, 1);
-                Vec::new()
-            }
-            Listing::Absent => Vec::new(),
         }
     }
 
     /// The job files of one folder.
     fn jobs(&mut self, base: Base<'_>, place: &str, key: &str) {
         let Some(folder) = self.folder(base, place) else { return };
-        for name in self.files(&folder, place, ".plist") {
+        let mut names = self.listed(base, &folder, place, false, MAX_FILES);
+        names.retain(|name| name.ends_with(".plist"));
+        for name in names {
             let place = format!("{place}/{name}");
             let job = match outside::read_small(&folder.join(&name), launchd::MAX_BYTES) {
                 Small::Bytes(bytes) => match launchd::parse(&bytes) {
@@ -311,7 +319,7 @@ impl Out<'_> {
     fn helper_tools(&mut self, root: Base<'_>) {
         let place = "Library/PrivilegedHelperTools";
         let Some(folder) = self.folder(root, place) else { return };
-        for name in self.files(&folder, place, "") {
+        for name in self.listed(root, &folder, place, false, MAX_FILES) {
             for index in 0..self.apps.len() {
                 let Some(app) = self.apps.get(index) else { continue };
                 if app.helpers.contains(&name) {
@@ -324,13 +332,11 @@ impl Out<'_> {
     }
 
     /// The Native Messaging manifests in the folder of one browser.
-    fn manifests(&mut self, base: Base<'_>, browser: &Path, browser_place: &str) {
+    fn manifests(&mut self, base: Base<'_>, browser: &Path, browser_place: &str, noted: &str) {
         let folder = browser.join(NATIVE_MESSAGING);
         let place = format!("{browser_place}/{NATIVE_MESSAGING}");
-        let names = self.files(&folder, &place, ".json");
-        if names.is_empty() {
-            return;
-        }
+        let mut names = self.listed(base, &folder, noted, false, MAX_FILES);
+        names.retain(|name| name.ends_with(".json"));
         for name in names {
             let place = format!("{place}/{name}");
             let limit = native_messaging::MAX_BYTES;
@@ -376,7 +382,7 @@ impl Out<'_> {
                             // Whether it is there is not known, and not said.
                             Err(reason) => {
                                 let profiles = profiles_place(browser_place, host.firefox);
-                                self.gap(app, reason, &profiles, 1);
+                                self.unlisted(base, reason, &profiles, browser);
                                 None
                             }
                         },
@@ -441,18 +447,21 @@ fn holds_extension(browser: &Path, id: &str, firefox: bool) -> Result<bool, Cove
         Listing::Refused(reason) => return Err(reason),
         Listing::Absent => return Ok(false),
     };
-    let held = names.iter().any(|profile| {
+    let mut unread = (over > 0).then_some(CoverageReason::OverBudget);
+    for profile in names {
         let profile = profiles.join(profile);
-        if firefox {
+        let held = if firefox {
             let extensions = profile.join("extensions");
-            outside::is_real_file(&extensions.join(format!("{id}.xpi")))
-                || outside::is_real_dir(&extensions.join(id))
+            outside::real_file(&extensions.join(format!("{id}.xpi")))
+                .and_then(|file| Ok(file || outside::real_dir(&extensions.join(id))?))
         } else {
-            outside::is_real_dir(&profile.join(EXTENSIONS).join(id))
+            outside::real_dir(&profile.join(EXTENSIONS).join(id))
+        };
+        match held {
+            Ok(true) => return Ok(true),
+            Ok(false) => {}
+            Err(reason) => unread = Some(reason),
         }
-    });
-    if !held && over > 0 {
-        return Err(CoverageReason::OverBudget);
     }
-    Ok(held)
+    unread.map_or(Ok(false), Err)
 }

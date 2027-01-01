@@ -49,7 +49,9 @@ its sources and what is still not covered, is
   there; and the login items, jobs and helper tools a bundle ships. Each is an
   access claim in the new category `background`. Read by a scan without a
   `PATH`, and for a `PATH` with `--installed-items`. A file is reported for an
-  app only when it names that app.
+  app only when it names that app. A folder there that the system keeps
+  from the scan is a coverage note for the scan and not for an app: its
+  subject is of the new kind `folders`, `home` or `system`.
 - **Compiled JavaScript (`.jsc`) is searched.** A V8 code cache stores the
   text of a script as plain bytes, so hosts and names in it are found as in a
   script. Its compiled code is not decoded.

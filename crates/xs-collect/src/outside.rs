@@ -20,9 +20,10 @@ use std::path::{Path, PathBuf};
 
 use xs_formats::{info_plist, launchd};
 use xs_model::record::{
-    Collector, CoverageReason, CoverageRecord, CoverageStatus, Record, Subject, V1,
+    Collector, CoverageReason, CoverageRecord, CoverageStatus, FOLDERS_HOME, FOLDERS_SYSTEM,
+    Platform, Record, Region, Subject, SubjectKind, V1,
 };
-use xs_model::{RelPath, text};
+use xs_model::{RelPath, SubjectDigest, text};
 
 /// Where a scan reads what is outside the artifacts.
 #[derive(Debug, Clone, Copy)]
@@ -63,7 +64,7 @@ impl App {
         let mut names: Vec<String> = vec![subject.id.clone()];
         let mut helpers = Vec::new();
         let contents = root.join("Contents");
-        if is_real_dir(&contents)
+        if real_dir(&contents) == Ok(true)
             && let Small::Bytes(bytes) =
                 read_small(&contents.join("Info.plist"), info_plist::MAX_BYTES)
         {
@@ -86,14 +87,40 @@ pub(crate) fn is_component(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
 }
 
+/// What is at `path` itself, a link not followed. `None` when nothing is.
+///
+/// # Errors
+///
+/// Why the system would not say: what is there may well be there, so it is
+/// not passed off as absent.
+fn stat(path: &Path) -> Result<Option<fs::Metadata>, CoverageReason> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(error)
+            if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(refusal(&error)),
+    }
+}
+
 /// Whether `path` is a folder itself, and not a link to one.
-pub(crate) fn is_real_dir(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+///
+/// # Errors
+///
+/// Why the system would not say.
+pub(crate) fn real_dir(path: &Path) -> Result<bool, CoverageReason> {
+    Ok(stat(path)?.is_some_and(|metadata| metadata.is_dir()))
 }
 
 /// Whether `path` is a regular file itself, and not a link to one.
-pub(crate) fn is_real_file(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
+///
+/// # Errors
+///
+/// Why the system would not say.
+pub(crate) fn real_file(path: &Path) -> Result<bool, CoverageReason> {
+    Ok(stat(path)?.is_some_and(|metadata| metadata.is_file()))
 }
 
 /// The folder at `components` below `base`, if every step on the way is a
@@ -103,8 +130,7 @@ pub(crate) fn is_real_file(path: &Path) -> bool {
 ///
 /// # Errors
 ///
-/// Why the system would not say what a step is: such a folder may well be
-/// there, so it is not passed off as absent.
+/// Why the system would not say what a step is.
 pub(crate) fn real_folder(
     base: &Path,
     components: &str,
@@ -112,18 +138,8 @@ pub(crate) fn real_folder(
     let mut path = base.to_path_buf();
     for component in components.split('/') {
         path.push(component);
-        match fs::symlink_metadata(&path) {
-            Ok(metadata) if metadata.is_dir() => {}
-            Ok(_) => return Ok(None),
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-                ) =>
-            {
-                return Ok(None);
-            }
-            Err(error) => return Err(refusal(&error)),
+        if !real_dir(&path)? {
+            return Ok(None);
         }
     }
     Ok(Some(path))
@@ -215,6 +231,19 @@ pub(crate) fn read_small(path: &Path, limit: usize) -> Small {
 /// or the root of the disk on. `None` for a name no record can carry.
 pub(crate) fn place(path: &str) -> Option<RelPath> {
     RelPath::new(path).ok().filter(|path| text::is_clean(path.as_str(), text::MAX_TOKEN_BYTES * 4))
+}
+
+/// What a record about the folders outside the apps is about: those of the
+/// user's home folder, or those every user of the computer shares.
+pub(crate) fn folders(region: Region) -> Subject {
+    let id = if region == Region::HomeFolder { FOLDERS_HOME } else { FOLDERS_SYSTEM };
+    Subject {
+        kind: SubjectKind::Folders,
+        platform: Platform::Macos,
+        id: id.to_owned(),
+        version: None,
+        digest: SubjectDigest::Unread,
+    }
 }
 
 /// The record that says `count` things at `location` were not read for

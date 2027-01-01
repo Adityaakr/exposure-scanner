@@ -180,8 +180,8 @@ pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Out
         let mut caches: Vec<(std::path::PathBuf, String)> =
             vec![(folder.join(CACHE), format!("{place}/{CACHE}"))];
         let partitions = folder.join(PARTITIONS);
-        if outside::is_real_dir(&partitions) {
-            match outside::list(&partitions, true, MAX_PARTITIONS) {
+        match outside::real_dir(&partitions) {
+            Ok(true) => match outside::list(&partitions, true, MAX_PARTITIONS) {
                 Listing::Names(names, over) => {
                     caches.extend(names.iter().map(|name| {
                         (
@@ -202,21 +202,47 @@ pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Out
                     outcome.gap(app, reason, &format!("{place}/{PARTITIONS}"), 1);
                 }
                 Listing::Absent => {}
+            },
+            Ok(false) => {}
+            // The data folder itself cannot be entered.
+            Err(reason) => {
+                outcome.gap(app, reason, place, 1);
+                continue;
             }
         }
         for (cache, place) in caches {
-            if !outside::is_real_dir(&cache) {
-                continue;
-            }
+            // What refuses here is the folder the cache is in, or the cache.
             let data = cache.join(CACHE_DATA);
-            if outside::is_real_dir(&data) {
-                let place = format!("{place}/{CACHE_DATA}");
-                if outside::is_real_file(&data.join(SQL_MARKER)) {
+            let kept = outside::real_dir(&cache).and_then(|real| {
+                Ok(if !real {
+                    None
+                } else if outside::real_dir(&data)? {
+                    Some((true, outside::real_file(&data.join(SQL_MARKER))?))
+                } else {
+                    Some((false, outside::real_file(&cache.join(BLOCKFILE_MARKER))?))
+                })
+            });
+            match kept {
+                Ok(None | Some((false, false))) => {}
+                Ok(Some((true, databases))) => {
+                    let place = format!("{place}/{CACHE_DATA}");
+                    if databases {
+                        outcome.gap(app, CoverageReason::UnsupportedFormat, &place, 1);
+                    }
+                    read_folder(
+                        &data,
+                        &place,
+                        app,
+                        own.as_deref(),
+                        matchers,
+                        &mut left,
+                        &mut outcome,
+                    );
+                }
+                Ok(Some((false, true))) => {
                     outcome.gap(app, CoverageReason::UnsupportedFormat, &place, 1);
                 }
-                read_folder(&data, &place, app, own.as_deref(), matchers, &mut left, &mut outcome);
-            } else if outside::is_real_file(&cache.join(BLOCKFILE_MARKER)) {
-                outcome.gap(app, CoverageReason::UnsupportedFormat, &place, 1);
+                Err(reason) => outcome.gap(app, reason, &place, 1),
             }
         }
     }
