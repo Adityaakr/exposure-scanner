@@ -17,7 +17,7 @@ word is there from the start, and the terrain is one still frame.
 
 | Path | What it is |
 |---|---|
-| `index.html` | The landing page. It opens with the claim and a real scan, then "Start here", the same in plain words for anyone who uses a Mac, with three steps. Developer and CI use (`diff`, `--fail-on`, JSON) has its own section further down. Its "How to use it" steps show the commands for the system picked above them: macOS, Linux, Windows (not supported, and it says so) or Android packages |
+| `index.html` | The landing page. It opens with the claim and the table a real scan prints, then "Start here", the same in plain words for anyone who uses a Mac, with three steps, and "What it finds", the kinds of finding. Developer and CI use (`diff`, `--fail-on`, JSON) has its own section further down. Its "How to use it" steps show the commands for the system picked above them: macOS, Linux, Windows (not supported, and it says so) or Android packages |
 | `sample/index.html` | The sample report page, which frames the report below |
 | `sample/report.html`, `sample/report.json` | The report `exposure` writes for the synthetic fixtures in `tests/fixtures`. Generated, never edited by hand |
 | `docs/index.html` | Install and docs |
@@ -64,6 +64,28 @@ committed sample that differs from a fresh one is out of date. Regenerate it
 after a change to the report's wording or stylesheet, to the rule pack, or
 to the fixtures. The pages quote a few lines of that report and of the
 terminal output; update them in the same change if they move.
+
+## Terminal output on the pages
+
+Every terminal block is what a command printed, copied and not retyped.
+
+- The blocks tagged `exposure 0.2.0` are what that release prints for the
+  apps in `tests/fixtures`.
+- The blocks tagged `main` are what the checkout prints. The one on the
+  sample page is the command `build.sh` runs, from the repository root. The
+  one at the top of the landing page is
+  `exposure scan Applications/Notes.app --app-cache --installed-items --table-only`
+  for *Notes*, the made-up app on a made-up account that
+  `crates/xs-cli/tests/hidden.rs` builds in a temporary folder: run with the
+  folder that holds `Applications` as the current folder and its `home` as
+  `HOME`. That option reads the system's own `Library` too, so one of the
+  two coverage notes it counts is about the Mac it ran on: a folder there
+  that macOS keeps from a scan.
+
+A table the scanner prints is in a `<pre class="lines table">`, which keeps
+its columns and scrolls sideways on a narrow screen. In a terminal the table
+is coloured; the pages are green only, so dim text is `.dim`, bold is `.b`
+and the terminal's yellow is `.hi`.
 
 ## Checks
 
@@ -116,6 +138,41 @@ the current release is faded and has no copy button. Terminal output on the
 pages is real: what 0.2.0 prints for the fixtures, or, for a command marked
 **Next release**, what `main` prints, and said so; where a scan of your own
 Mac is shown, only its shape is, with placeholders. Findings are about the
-synthetic fixtures or are company-level counts; the site names no
-third-party app as a finding. Wording states graded facts, as the report
-does: "ships", "may access", never "spies".
+synthetic fixtures, a made-up app, or are company-level counts; the site
+names no third-party app as a finding. Wording states graded facts, as the
+report does: "ships", "may access", never "spies".
+
+## Next release: how it is marked, and what to change at a release
+
+What is on `main` and not in the current release is marked in one way, with
+three class names and nothing else:
+
+| In the pages | What it is |
+|---|---|
+| `<span class="planned next">Next release</span>` | The mark. The sentence or heading it stands in is about `main` |
+| `class="until-release"` | Words that are only true until the release, such as "not in 0.2.0". They go when it is out |
+| `<div class="code is-planned">`, `<code class="is-planned">` | A command or an option the current release does not have: faded, with no copy button |
+| `<div class="term is-planned">`, tagged `main` | Output of `main` |
+
+`grep -rn 'planned next\|until-release\|is-planned' site` lists every one.
+When the release that holds them is out:
+
+1. Delete every element with the class `until-release`, with all that is in
+   it, and then every `<span class="planned next">Next release</span>` that
+   is left.
+2. Take `is-planned` off every `code`, `div.code` and `div.term`. Give each
+   such `div.code` the attribute `data-copy` in place of its `role` and
+   `aria-label`, and change each `term-tag` from `main` to the release, such
+   as `exposure 0.3.0`.
+3. Replace `0.2.0` with the new version wherever it names the current
+   release, in the three pages and in this file: the install commands
+   (`--tag`), the page ledes, the step introductions and the hero's kicker.
+   Where a sentence that stays compares with 0.2.0 ("none in 0.2.0, which
+   reads an app's files only"), reword it.
+4. Run the commands of the blocks tagged `exposure 0.2.0` again with the new
+   release, which prints the table before the lines they show, and bring
+   what describes the release up to date: the number of rules (48) and of
+   planted markers (231) wherever `index.html` has them, "The 48 SDKs it
+   knows" and the rule pack version in `docs/index.html`, and, in the grade
+   tables and the headline list of both pages, what is said of `contacts`.
+5. Run `site/build.sh --sample`, then the checks below.
