@@ -1203,11 +1203,15 @@ the reference and a binary is something you can check against it:
   ([docs/releasing.md](docs/releasing.md)).
 - `cargo xtask dist --rev vX.Y.Z --target TRIPLE --out DIR` does the same
   build on your machine and prints the SHA-256 of the binary, to compare
-  with `shasum -a 256` of the one in the archive you downloaded. It is the
-  same when the toolchain is the same (the one
-  [`rust-toolchain.toml`](rust-toolchain.toml) pins) and, for the Mac
-  binaries, the version of Apple's command-line tools, whose linker writes
-  the version of its SDK into the binary.
+  with `shasum -a 256` of the one in the archive you downloaded. Expect
+  the same only from the same kind of machine and toolchain as the release
+  workflow uses: the toolchain [`rust-toolchain.toml`](rust-toolchain.toml)
+  pins, Linux on x86-64 for the x86-64 Linux binary, Linux on arm64 for the
+  arm64 one, and for the Mac binaries a Mac on Apple silicon with the same
+  version of Apple's command-line tools, whose linker writes the version of
+  its SDK into the binary. A binary built on another kind of machine is not
+  the same bytes: the x86-64 Linux binary built on a Mac differed from the
+  one built on Linux.
 - Building from source yourself stays as easy as it was:
   [Install](#install).
 
@@ -1215,10 +1219,12 @@ Two clean builds of one commit give the same binary, byte for byte.
 `cargo xtask repro [REV]` checks it: it exports the commit twice, to two
 folders at different paths, builds each in release mode with its own target
 folder, and compares the two `exposure` binaries. CI runs it nightly on macOS
-and Linux. A build on another machine gives the same bytes with the same
+and Linux. A build on another machine of the same kind, with the same
+operating system and processor, gives the same bytes with the same
 toolchain (the one [`rust-toolchain.toml`](rust-toolchain.toml) pins), target
 and cargo home folder; `cargo xtask dist` takes the cargo home folder out of
-the binary as well. When Homebrew builds from source it uses its own Rust,
+the binary as well. A build made on one kind of machine for another does
+not give the bytes of one made there. When Homebrew builds from source it uses its own Rust,
 not the pinned one, so that binary is not byte for byte the one these
 commands check.
 

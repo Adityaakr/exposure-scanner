@@ -22,7 +22,7 @@ ready-made binaries.
   statically), with a `SHA256SUMS` file. The release workflow builds each
   one twice from a clean export of the tag, requires the two to be the same
   byte for byte, and runs it over the committed fixtures before it attaches
-  it; `cargo xtask dist` does the same build anywhere
+  it; `cargo xtask dist` does the same build on your own machine
   ([docs/releasing.md](docs/releasing.md)). Source builds work as before.
 - **Homebrew installs the binary**: the formula lists the release's
   binaries as bottles, so `brew install` and `brew upgrade` take seconds

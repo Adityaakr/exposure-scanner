@@ -25,11 +25,14 @@
 //! * The folder of the cargo home is rewritten to `/cargo` in the file names
 //!   the compiler keeps for panic messages (`--remap-path-prefix`). Those
 //!   names otherwise hold the home folder of whoever built the binary, and
-//!   are the one thing that made two machines disagree.
+//!   are the one thing that made two machines of the same kind disagree.
 //! * The Linux binaries are built for musl and linked statically by the
 //!   linker that comes with the Rust toolchain (`rust-lld`), so they run on
-//!   any Linux, whatever C library it has, and no part of the build comes
-//!   from the build machine. They can be built on macOS as well.
+//!   any Linux, whatever C library it has, and no linker or C library of
+//!   the build machine is used. They can be built on macOS as well, but
+//!   not to the same bytes: the x86-64 binary built on a Mac differed from
+//!   the one built on Linux. The same bytes need the same kind of machine
+//!   as the release workflow builds on, as well as the same toolchain.
 //! * On macOS the linker is Apple's, from its command-line tools, and it
 //!   writes the version of its SDK into the binary (`otool -l` shows it
 //!   under `LC_BUILD_VERSION`). The same bytes therefore need the same

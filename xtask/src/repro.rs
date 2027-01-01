@@ -11,8 +11,9 @@
 //! to the workspace, so the path of a checkout does not reach the binary;
 //! dependencies come from the same registry folder; the release profile
 //! strips debug information; and nothing in the scanner reads a clock or
-//! the environment at build time. A build on another machine gives the same
-//! bytes with the same toolchain, target and cargo home folder. The path of
+//! the environment at build time. A build on another machine of the same
+//! kind gives the same bytes with the same toolchain, target and cargo home
+//! folder; one made on another kind of machine does not. The path of
 //! the cargo home is in the file names of dependencies, which stable Rust
 //! cannot yet trim (`trim-paths` is unstable in 1.97).
 

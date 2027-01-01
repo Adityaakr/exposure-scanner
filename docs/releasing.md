@@ -108,11 +108,20 @@ $ cargo xtask dist --rev vX.Y.Z --target aarch64-apple-darwin --out /tmp/dist
 ```
 
 does on your machine what the workflow does, prints the SHA-256 of the
-binary, and leaves the archive and the bottle in the folder. The binary in
-a downloaded archive has the same SHA-256 when it was built with the same
-toolchain (the one [`rust-toolchain.toml`](../rust-toolchain.toml) pins)
-and, for the Mac binaries, the same version of Apple's command-line tools,
-whose linker writes the version of its SDK into the binary. The Linux
-binaries are linked by the linker that comes with the pinned toolchain.
+binary, and leaves the archive and the bottle in the folder. Expect the
+SHA-256 of the binary in a downloaded archive only from the same kind of
+machine and toolchain as the release workflow uses:
+
+- the toolchain [`rust-toolchain.toml`](../rust-toolchain.toml) pins;
+- Linux on x86-64 for the x86-64 Linux binary, and Linux on arm64 for the
+  arm64 one;
+- for the Mac binaries, a Mac on Apple silicon with the same version of
+  Apple's command-line tools, whose linker writes the version of its SDK
+  into the binary.
+
+A binary built on another kind of machine is not the same bytes, although
+`dist` builds it: the x86-64 Linux binary built on a Mac differed from the
+one the workflow built on Linux, with the same toolchain. Each build is
+still the same twice on its own machine, which is what the workflow checks.
 The archives differ from a rebuilt one only if the files inside do: file
 times are the commit's, and the order is fixed.

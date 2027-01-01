@@ -225,7 +225,8 @@ guardrails check that it bites.
   by hand. `SHA256SUMS` in the same release catches a damaged or swapped
   download. It does not protect against a release that was itself replaced
   by someone with write access to the repository: building the tag again
-  (`cargo xtask dist`) and comparing does
+  (`cargo xtask dist`), on the same kind of machine and with the same
+  toolchain as the release workflow, and comparing does
   ([releasing](releasing.md#building-a-release-again)).
 
 ## What is not protected
