@@ -1,5 +1,6 @@
 //! What each command does.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -204,6 +205,8 @@ struct Outputs<'a> {
     json: Option<&'a Path>,
     /// Whether the checklist is wanted in plain words, for the terminal.
     checklist: bool,
+    /// How the findings table is to be drawn, if it is wanted.
+    table: Option<xs_render::TableStyle>,
 }
 
 /// A rendered report, and what the terminal summary says about it.
@@ -220,6 +223,8 @@ struct Rendered {
     findings: Vec<xs_model::Claim>,
     /// The checklist in plain words, when it was asked for.
     todos: Vec<Todo>,
+    /// The findings table, when it was asked for.
+    table: Option<String>,
     /// What the scan could not look at at all.
     unchecked: Vec<xs_render::NotChecked>,
 }
@@ -251,12 +256,20 @@ fn render(
     } else {
         Vec::new()
     };
+    let table = match outputs.table {
+        Some(style) => Some(
+            xs_render::table(&claims, evidence, &meta, pack, style)
+                .map_err(|error| error.to_string())?,
+        ),
+        None => None,
+    };
     Ok(Rendered {
         json,
         html,
         claims: claims.len(),
         headline: Headline::of(&claims),
         todos,
+        table,
         findings: claims,
         unchecked: xs_render::not_checked(evidence),
     })
@@ -299,10 +312,28 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
     };
     // With no file named, the report for reading goes to the default place.
     // Where that is is settled before the scan, so a scan is not run in vain.
+    // A scan asked for the table alone writes no report it was not asked for.
+    let only_table = args.table == args::Table::Only;
     let default_page = match (&args.html, &args.json) {
-        (None, None) => Some(default_report()?),
+        (None, None) if !only_table => Some(default_report()?),
         _ => None,
     };
+    // The table goes to standard output, so it is left out when a report
+    // goes there too, by any name: it would end up inside the report.
+    let streamed = [&args.html, &args.json].into_iter().flatten().any(|file| is_stream(file));
+    if only_table && streamed {
+        return Err(String::from(
+            "--table-only cannot be given when a report goes to standard output, a device or a pipe",
+        ));
+    }
+    let table = (args.table != args::Table::Off && !streamed).then(|| xs_render::TableStyle {
+        colour: colour_wanted(
+            std::io::stdout().is_terminal(),
+            environment("NO_COLOR").as_deref(),
+            environment("TERM").as_deref(),
+        ),
+        whole: only_table,
+    });
     let options = xs_collect::ScanOptions {
         threads: args.threads,
         cache: cache_dir.as_deref(),
@@ -319,6 +350,7 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         html: args.html.as_deref().or(default_page.as_deref()),
         json: args.json.as_deref(),
         checklist: default_page.is_some(),
+        table,
     };
     let report = render(
         &outcome.evidence,
@@ -328,7 +360,17 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         &outcome.also_read,
         outputs,
     )?;
-    deliver_all(&report, outputs)?;
+    // With no file to write to, `deliver_all` would send the JSON report
+    // to standard output, which a scan asked for the table alone must not.
+    if outputs.html.is_some() || outputs.json.is_some() {
+        deliver_all(&report, outputs)?;
+    }
+    if only_table {
+        if let Some(table) = &report.table {
+            print(table)?;
+        }
+        return Ok(close_on(&conditions, report.findings.iter().map(|claim| (claim, None)), None));
+    }
 
     let gaps =
         outcome.evidence.iter().filter(|(_, record)| matches!(record, Record::Coverage(_))).count();
@@ -396,6 +438,16 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         let _ = writeln!(std::io::stderr(), "exposure: cache: {cache}");
     }
 
+    // The findings first, so that the terminal is enough on its own; then
+    // where the report is and what to do first.
+    if let Some(table) = &report.table {
+        print(&format!("\n{table}"))?;
+        // The table is cut to what a person takes in at once: say where the
+        // rest is. For the default place the summary below says it.
+        if default_page.is_none() {
+            print(&written(args.html.as_deref(), args.json.as_deref()))?;
+        }
+    }
     if let Some(page) = default_page {
         // A browser is only started for a person at a terminal: never for
         // a script, a pipe or a test.
@@ -403,6 +455,32 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         print(&summary(&report, &scanned, &page, opened))?;
     }
     Ok(close_on(&conditions, report.findings.iter().map(|claim| (claim, None)), None))
+}
+
+/// Whether a report written to `file` goes to standard output or to
+/// something else that is not a file of its own: `-`, or a name that is
+/// there already and is neither a file nor a folder, such as `/dev/stdout`,
+/// the `/dev/fd/N` of a shell's process substitution or `/dev/null`.
+fn is_stream(file: &Path) -> bool {
+    file == Path::new(STDOUT)
+        || fs::metadata(file).is_ok_and(|found| !found.is_file() && !found.is_dir())
+}
+
+/// Whether the findings table is coloured: only for a person at a terminal
+/// that can show colour, and not when `NO_COLOR` is set to anything but
+/// nothing (<https://no-color.org>).
+fn colour_wanted(terminal: bool, no_color: Option<&OsStr>, term: Option<&OsStr>) -> bool {
+    terminal && no_color.is_none_or(OsStr::is_empty) && term != Some(OsStr::new("dumb"))
+}
+
+/// The value of an environment variable that decides how the table is
+/// drawn.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "whether the table is coloured is not in a report: its bytes do not depend on it"
+)]
+fn environment(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(name)
 }
 
 /// The lines of the terminal summary on standard error about what the scan
@@ -558,6 +636,19 @@ fn open_in_browser(_page: &Path) -> bool {
     false
 }
 
+/// Where the reports are that a scan was asked to write to files of the
+/// person's own choosing, said under the table.
+fn written(html: Option<&Path>, json: Option<&Path>) -> String {
+    let mut out = String::from("\n");
+    if let Some(page) = html {
+        out.push_str(&format!("Your report: {}\n", page.display()));
+    }
+    if let Some(json) = json {
+        out.push_str(&format!("JSON report: {}\n", json.display()));
+    }
+    out
+}
+
 /// What a scan that wrote its report to the default place tells the person
 /// who ran it: where the report is, what needs attention first, as the
 /// report's summary has it ([`xs_render::first_todos`]), and what the
@@ -574,9 +665,12 @@ fn summary(report: &Rendered, scanned: &str, page: &Path, opened: bool) -> Strin
         out.push_str("Open it in your browser.\n");
     }
     out.push_str(&format!("\nScanned {scanned}.\n"));
-    for item in &report.unchecked {
-        out.push('\n');
-        out.push_str(&wrap(&format!("Not checked: {}", item.sentence()), ""));
+    // The table, when it is printed, has said what was not checked.
+    if report.table.is_none() {
+        for item in &report.unchecked {
+            out.push('\n');
+            out.push_str(&wrap(&format!("Not checked: {}", item.sentence()), ""));
+        }
     }
 
     let todos = &report.todos;
@@ -659,8 +753,12 @@ pub(crate) fn report(args: &args::Report) -> Result<Gate> {
     let conditions = gate::conditions(&args.fail_on, &pack)?;
     let saved = read_saved(&args.file)?;
     // The evidence was gathered by the scanner the file names; keep that.
-    let outputs =
-        Outputs { html: args.html.as_deref(), json: args.json.as_deref(), checklist: false };
+    let outputs = Outputs {
+        html: args.html.as_deref(),
+        json: args.json.as_deref(),
+        checklist: false,
+        table: None,
+    };
     let report =
         render(&saved.evidence, &pack, saved.scanner, saved.scope, &saved.also_read, outputs)?;
     deliver_all(&report, outputs)?;
@@ -771,6 +869,35 @@ pub(crate) fn rules_verify(args: &args::RulesVerify) -> Result<()> {
 mod tests {
     use super::*;
 
+    /// Colour is for a person at a terminal that can show it, and is off
+    /// whenever `NO_COLOR` holds anything (<https://no-color.org>: "when
+    /// present and not an empty string").
+    #[test]
+    fn the_table_is_coloured_only_for_a_terminal_that_wants_colour() {
+        let os = |text: &'static str| Some(OsStr::new(text));
+        assert!(colour_wanted(true, None, os("xterm-256color")));
+        assert!(colour_wanted(true, None, None));
+        assert!(colour_wanted(true, os(""), os("xterm")), "an empty NO_COLOR is not set");
+        assert!(!colour_wanted(false, None, os("xterm-256color")), "a pipe gets plain text");
+        assert!(!colour_wanted(true, os("1"), os("xterm-256color")));
+        assert!(!colour_wanted(true, os("0"), os("xterm")), "any value turns colour off");
+        assert!(!colour_wanted(true, None, os("dumb")));
+    }
+
+    /// A report on standard output, by any name, is a stream: the table
+    /// must not be printed into it. A file that is not there yet is not.
+    #[test]
+    fn a_report_that_goes_to_a_device_or_a_pipe_is_a_stream() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("report.json");
+        assert!(!is_stream(&file), "a new file");
+        fs::write(&file, "{}").unwrap();
+        assert!(!is_stream(&file), "a file that is there");
+        assert!(!is_stream(dir.path()), "a folder is refused elsewhere, as a report path");
+        assert!(is_stream(Path::new("-")));
+        assert!(is_stream(Path::new("/dev/null")));
+    }
+
     /// Security review M7: a browser whose profile folder the system will
     /// not let the scan list is named at the top of the page, in the summary
     /// printed on standard output and on standard error, with what lets the
@@ -792,7 +919,7 @@ mod tests {
         }
         let pack = built_in_pack().unwrap();
         let page = std::path::Path::new("/nowhere/report.html");
-        let outputs = Outputs { html: Some(page), json: None, checklist: true };
+        let outputs = Outputs { html: Some(page), json: None, checklist: true, table: None };
         let rendered = |evidence: &EvidenceSet| {
             render(evidence, &pack, this_scanner(), Some(ScanScope::Installed), &[], outputs)
                 .unwrap()

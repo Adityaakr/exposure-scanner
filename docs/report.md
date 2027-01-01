@@ -210,6 +210,86 @@ extensions. It says that the item is in place, not that the program is
 running. See
 [What an app set up outside its bundle](scanning.md#what-an-app-set-up-outside-its-bundle).
 
+## The table in the terminal
+
+A scan prints its findings on standard output before it says where the
+report is, so that the terminal is enough on its own. The table is plain
+text within 80 columns, drawn from the same claims as the HTML report, so the
+two cannot disagree. This is what a scan of a made-up app prints with
+`--app-cache` and `--installed-items`:
+
+```text
+App
+  Company
+    What was found       Category                  Grade, confidence
+
+Notes 3.1.0 (macOS app)
+  Sift Science, Inc.
+    Sift                 Fraud and bot detection   contacts, high
+  FingerprintJS, Inc.
+    Fingerprint          Fraud and bot detection   contains, medium
+  Amazon Web Services, Inc.
+    Amazon Web Services  Content delivery          contacts, high
+  Behind a first-party name
+    s-cdn.example.com                              contacts, high
+      Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a
+      certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).
+    status.example.com                             contacts, high
+      Answered under the name hosted.example.org. Who runs example.org is not
+      known to this report: it may be the publisher's own.
+  Code that can inspect the device
+    Hardware identifier lookup                     contains, high
+    Installed app and running process listing      contains, medium
+    Keyboard and mouse monitoring outside the app  contains, medium
+    Network interface and nearby device listing    contains, medium
+    Screen capture                                 contains, medium
+  Permissions: 2 (Background program at login, Link to browser extensions)
+
+contains: the app ships the code; that does not show that it runs.
+contacts: the app's cache holds an answer from there; not what was sent.
+Confidence is how direct the evidence is: high, medium or low.
+
+Not read
+  - 2 coverage notes: what the scan set aside or could not interpret, each in
+    the report with its reason
+```
+
+| Line | What it says |
+|---|---|
+| The app | Its name and version, and what it is: a macOS app, an Android app, or a browser extension and the browser it is in. Two listed apps of one kind with the same name and version also show their app ids, and two builds of one app the start of each build's digest instead. A name and an id too long for one line take a line each. |
+| A company | A company whose code or servers were found in the app; the app's own publisher is marked `(publishes this app)`. Under it, one row per finding: what was found, its category, its [grade](#grades) and its confidence. |
+| Behind a first-party name | One row per host under the app's own domain that a name under another domain answers for. Under the row, a sentence with that name, the name on the certificate where one was read, and the company behind it when the rule pack lists one. When it lists none, the sentence says that who runs the domain is not known to the report and that it may be the publisher's own. These rows exist only in a scan with `--app-cache`. |
+| Code that can inspect the device | One row per kind of inspection the app's code is able to do, with its grade and confidence. It names no company, and `contains` means the code is there, not that it runs. |
+| No company named | Components, hosts no rule lists and tracking domains the app declares. |
+| Permissions | How many things the app may access, with as many of their names as the line holds. |
+| After the apps | How many more apps and browser extensions with findings the report has, and how many had no finding. What each grade in the table shows, in one line each. Under `Not read`: what the scan reads only on request, with the option that reads it; what could not be checked; and how many coverage notes the report holds. Then where the report is. |
+
+**What it lists.** The table is cut to what a person takes in at once. It
+lists the five apps and browser extensions with the most to look at, in the
+order of the report's checklist: first code of another company in a category
+the headline counts, then fraud and bot-detection services, third parties
+behind a first-party name and tracking domains an app declares, then the
+other services of other companies. Of each it lists at most six findings and
+says how many more the report has; and when it lists several apps, the code
+that can inspect the device and what names no company take one line each,
+with a count and the first names. The only app of a scan is listed in full,
+up to 30 findings. A line after the apps says how many more the report has,
+so the table never reads as if it were all.
+
+`--table-only` prints every app and every finding, and nothing else: no
+progress lines on standard error, no checklist, no browser, and no report
+unless `--html` or `--json` names one. `--no-table` leaves the table out.
+
+**Colour.** Colour marks the name of each app, the grades `contacts` and
+`confirmed`, and the headings `Behind a first-party name` and `Code that can
+inspect the device`; the text is the same without it. It is used only when
+standard output is a terminal, `NO_COLOR` is unset or empty and `TERM` is not
+`dumb`. Piped or redirected, the table is plain text.
+
+**Never inside a report.** When a report goes to standard output, by `-`, by
+a name such as `/dev/stdout`, or to any other device or pipe, the table is
+not printed: a program that reads the report there reads nothing else.
+
 ## The HTML report
 
 ```console
@@ -221,7 +301,8 @@ $ exposure report report.json --html again.html   # the same page, from the save
 program reads; both can be asked for at once. With neither, `exposure scan`
 writes the page to `report.html` in a folder only you can read
 (`~/Library/Application Support/exposure` on macOS), opens it in your
-browser when it runs in a terminal, and prints what needs your attention
+browser when it runs in a terminal, and prints, after
+[the table](#the-table-in-the-terminal), what needs your attention
 first: the entries of [What you can do](#what-you-can-do) of high and medium
 priority, as the page's summary lists them. The HTML report is one file
 that opens in any browser, also on a phone, and has a layout for print. A

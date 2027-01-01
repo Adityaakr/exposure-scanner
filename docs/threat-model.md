@@ -138,10 +138,11 @@ and fuzzed, and both are held to less than they could read:
 - In the HTML report every value is escaped and placed as character data,
   never as an attribute; a test renders class names and app names full of
   markup and checks they stay inert.
-- In the terminal, the checklist a scan prints names apps as they name
-  themselves. Every value is cleaned first: control characters, which start
-  escape sequences, and the marks that reverse text direction are replaced,
-  so an app named to clear the screen or forge a line does neither.
+- In the terminal, the findings table and the checklist a scan prints name
+  apps as they name themselves. Every value is cleaned first: control
+  characters, which start escape sequences, and the marks that reverse text
+  direction are replaced, so an app named to clear the screen or forge a
+  line does neither.
 
 ### The report says only what the evidence shows
 
@@ -192,9 +193,11 @@ and fuzzed, and both are held to less than they could read:
   damaged or foreign entry is a miss, and a miss is an ordinary read: the
   report is byte for byte the same with the cache, without it, and with a
   damaged one. A scan run as root keeps no cache. `--no-cache` turns it off.
-- The summary on standard error names no app and no path. The checklist a
-  scan prints when it writes the report to the default place does name apps:
-  it is for the person at the terminal, and is printed only then.
+- The summary on standard error names no app and no path. What a scan
+  prints on standard output does name apps: the findings table, and the
+  checklist, which is printed only when the report goes to the default
+  place. Both are for the person at the terminal. `--no-table` leaves the
+  table out, and it is never printed when a report goes to standard output.
 
 ### The one process the scanner starts
 

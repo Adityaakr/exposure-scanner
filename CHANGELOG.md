@@ -14,6 +14,17 @@ its sources and what is still not covered, is
 
 ### Added
 
+- **A scan prints its findings in the terminal**, as a table within 80
+  columns, before it says where the report is: app by app, each company with
+  what was found of it, its category, its grade and its confidence; the hosts
+  of the app's own that a name under another domain answers for, with that
+  name and who is behind it; the code that can inspect the device; how many
+  permissions the app asks for; and what the scan did not read. It lists the
+  five apps and browser extensions with the most to look at, at most six
+  findings of each, and says how many more the report has. Colour is used
+  only when standard output is a terminal, and not when `NO_COLOR` is set or
+  `TERM` is `dumb`. `--table-only` prints the whole table and nothing else,
+  and `--no-table` leaves it out.
 - **Fraud, bot-detection and device-fingerprinting services**, as a category
   of their own (`fraud_detection`), beside the headline: Sift, Fingerprint,
   ThreatMetrix, HUMAN (PerimeterX), Arkose Labs, DataDome, Forter, Riskified,
@@ -74,6 +85,11 @@ its sources and what is still not covered, is
 
 ### Changed
 
+- A scan given `--html FILE` or `--json FILE` printed nothing on standard
+  output; it now prints the findings table and, under it, the paths of the
+  reports it wrote. `--no-table` keeps standard output empty. A report sent
+  to standard output is still the only thing there: the table is not printed
+  beside it.
 - The coverage note for a `.jsc` file is now `unrecognized`,
   `compiled_script` (read, and not understood) where it was `skipped`.
 - The rule pack is version 9, with 89 rules.

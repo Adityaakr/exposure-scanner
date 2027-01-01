@@ -38,8 +38,8 @@
 //! content.
 
 mod advice;
-mod view;
-mod words;
+pub(crate) mod view;
+pub(crate) mod words;
 
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -56,6 +56,7 @@ use xs_model::record::{
 use xs_model::{Claim, EvidenceSet, Headline};
 use xs_model::{canon, permission};
 
+pub(crate) use self::advice::text::plain;
 use self::view::{App, AppFindings, Company, Finding, Found, View};
 use self::words::{list_words, plural, short};
 use crate::markup::{Markup, Value};
@@ -874,7 +875,9 @@ fn build(page: &mut Markup, subject: &Subject) {
     }
 }
 
-fn build_words(subject: &Subject) -> Option<String> {
+/// The start of the digest of a build, as a person tells two builds apart
+/// by it; nothing for a file that was not read.
+pub(crate) fn build_words(subject: &Subject) -> Option<String> {
     let digest = subject.digest.to_string();
     let (scheme, hex) = digest.split_once(':')?;
     Some(format!("{scheme}:{}…", short(hex)))
@@ -1443,4 +1446,4 @@ fn about(page: &mut Markup, input: &Input<'_>) -> Result<(), RenderError> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

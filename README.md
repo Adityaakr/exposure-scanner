@@ -254,30 +254,73 @@ $ exposure scan
 
 That is all. On macOS it reads the apps in `/Applications` and
 `~/Applications`, what those apps set up outside their bundles to be started
-without being opened, and the extensions in your browser profiles, writes the
-report to `~/Library/Application Support/exposure/report.html`, opens it in
-your browser, and prints what needs your attention first. The output looks
-like this (the apps and counts here are made up):
+without being opened, and the extensions in your browser profiles. It prints
+what it found as a table, app by app, writes the report to
+`~/Library/Application Support/exposure/report.html`, opens it in your
+browser, and prints what needs your attention first. This is a scan of two of
+the repository's test apps, run from a clone, with `~` written for the home
+folder. `--no-open` keeps the browser closed; without it, in a terminal, the
+line under `Your report:` reads `It is open in your browser.`
 
 ```text
-Your report: /Users/you/Library/Application Support/exposure/report.html
-It is open in your browser.
+$ exposure scan --no-open tests/fixtures/android/Skeleton.apk tests/fixtures/macos/ElectronSkeleton.app
+exposure: scanned 2 apps (6 files, 6777 bytes): 4 claims, 0 coverage notes
+exposure: headline: 0 companies at contacts or above, 1 company at contains, 2 apps with a third-party channel
+exposure: scope: the paths given and nothing else; the installed-app folders were not searched
+exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it); the HTTP cache each scanned app keeps in your home folder (--app-cache reads it)
+exposure: beside the headline: 1 SDK of 1 company in the Android apps, in categories the headline does not count
+exposure: cache: 0 apps unchanged since an earlier scan and not read again, 2 apps read
 
-Scanned 16 apps and 4 browser extensions.
+App
+  Company
+    What was found  Category         Grade, confidence
 
-What needs your attention first (5 of 14 things you can do):
+ElectronSkeleton 1.0.0 (macOS app)
+  PostHog Inc.
+    PostHog         Analytics        contains, medium
+  Functional Software, Inc. (Sentry)
+    Sentry          Crash reporting  contains, high
+
+Skeleton 1.0.0 (Android app)
+  PostHog Inc.
+    PostHog         Analytics        contains, high
+  Functional Software, Inc. (Sentry)
+    Sentry          Crash reporting  contains, high
+
+contains: the app ships the code; that does not show that it runs.
+Confidence is how direct the evidence is: high, medium or low.
+
+Not read
+  - what the scanned apps set up outside their bundles to be started without
+    being opened (--installed-items reads it)
+  - the HTTP cache each scanned app keeps in your home folder (--app-cache reads
+    it)
+
+Your report: ~/Library/Application Support/exposure/report.html
+Open it with: open '~/Library/Application Support/exposure/report.html'
+
+Scanned 2 apps.
+
+What needs your attention first (1 of 2 things you can do):
 
   1. [High] PostHog
-       Analytics by PostHog Inc., in Logseq and Example.
-       In Logseq, turn it off: Settings > Advanced, then turn off Send usage
-       data and diagnostics to Logseq.
-  ...
+       Analytics by PostHog Inc., in ElectronSkeleton and Skeleton. In
+       ElectronSkeleton: found as text in the app's code (one kind of evidence),
+       not as a name read from a table the app declares.
+       Block app.posthog.com, eu.i.posthog.com, i.posthog.com and
+       us.i.posthog.com with an outbound firewall such as LuLu (free) or Little
+       Snitch.
 
-9 more entries in the report, under What you can do.
+1 more entry in the report, under What you can do.
 
 The headline counts:
-  3 companies whose code the scanned apps ship, in advertising, analytics and the like
-  7 apps with code or an endpoint of a company other than their publisher
+  1 company whose code the scanned apps ship, in advertising, analytics and the like
+  2 apps with code or an endpoint of a company other than their publisher
+  and beside these: 1 SDK of 1 company in the Android apps, in categories the
+  headline does not count
+
+The report has every step and the evidence behind each finding. It lists apps
+you use, so keep it private.
 ```
 
 Nothing is sent anywhere, and nothing on your Mac is changed: the report says
@@ -289,7 +332,8 @@ the repository's test fixtures is committed.
 
 ```
 exposure scan [PATH...] [--html FILE] [--json FILE] [--no-open] [--threads N] [--no-cache]
-              [--installed-items] [--app-cache] [--fail-on CONDITION]...
+              [--installed-items] [--app-cache] [--no-table | --table-only]
+              [--fail-on CONDITION]...
                                                     scan apps, extensions, or folders of them
 exposure report FILE [--html FILE] [--json FILE] [--fail-on CONDITION]...
                                                     derive the report again from saved evidence
@@ -307,6 +351,8 @@ exposure --help | --version
 | `--html FILE` | Write the report for reading: one self-contained page, grouped by company. |
 | `--json FILE` | Write the report a program reads, which `exposure report` can render again. A `FILE` of `-` is standard output. Report files are created readable by their owner only, because the list of apps a person uses is sensitive in itself. |
 | `--no-open` | Do not open the report in the browser. |
+| `--no-table` | Do not print the findings table. |
+| `--table-only` | Print the findings table and nothing else: the whole of it, every app and every finding, with no progress lines and no checklist. The report is not opened, and with neither `--html` nor `--json` none is written. |
 | `--threads N` | Worker threads. Default: one per core. The report does not depend on it. |
 | `--no-cache` | Read every app again, and neither use nor keep the results cache. |
 | `--installed-items` | With a `PATH`: also read what the apps at the `PATH`s set up outside their bundles to be started without being opened, as a scan without a `PATH` does. |
@@ -328,6 +374,21 @@ report's path, the headline counts and the first five entries of the "What
 you can do" checklist, and when it runs in a terminal it opens the report in
 your default browser. For scripts, `--json -` puts the JSON report on
 standard output instead, as `exposure report` does by default.
+
+**Every scan prints its findings as a table** on standard output, before it
+says where the report is: app by app, each company with what was found of
+it, its category, its grade and its confidence; then the hosts of the app's
+own that a name under another domain answers for, with that name and who is
+behind it; the code that can inspect the device; how many permissions the
+app asks for; and what the scan did not read. The table fits 80 columns and
+lists the five apps and browser extensions with the most to look at, with
+at most six findings of each, and says how many more the report has;
+`--table-only` prints all of it and nothing else, and `--no-table` leaves it
+out. It is coloured only when standard output is a terminal, and not when
+`NO_COLOR` is set or `TERM` is `dumb`. When a report goes to standard output
+the table is not printed, so a program that reads the report there reads
+nothing else. [docs/report.md](docs/report.md#the-table-in-the-terminal)
+describes every line of it.
 
 The summary on standard error ends with a scope line that says where the scan
 looked; it names no app and no path. Apple's own apps in

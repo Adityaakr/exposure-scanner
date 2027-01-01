@@ -24,7 +24,7 @@ const GOOGLE_TEAM: &str = "EQHXZ8M8AV";
 
 /// A pack with a company in a counted category whose name needs escaping,
 /// a company that owns another, and a component.
-fn pack() -> Pack {
+pub(crate) fn pack() -> Pack {
     Pack::new(vec![LoadedLayer { layer: layer(), sha256: Sha256Digest::of(b"pack") }]).unwrap()
 }
 
@@ -91,7 +91,7 @@ fn layer() -> Layer {
     }
 }
 
-fn meta(pack: &Pack) -> ReportMeta {
+pub(crate) fn meta(pack: &Pack) -> ReportMeta {
     ReportMeta {
         scanner: Scanner { name: "exposure".into(), version: "0.1.0".into() },
         packs: pack.refs(),
@@ -100,7 +100,7 @@ fn meta(pack: &Pack) -> ReportMeta {
     }
 }
 
-fn subject(platform: Platform, id: &str, seed: u8) -> Subject {
+pub(crate) fn subject(platform: Platform, id: &str, seed: u8) -> Subject {
     let digest = Sha256Digest::of(&[seed]);
     Subject {
         kind: SubjectKind::App,
@@ -114,7 +114,7 @@ fn subject(platform: Platform, id: &str, seed: u8) -> Subject {
     }
 }
 
-fn artifact(subject: &Subject, name: &str, team_id: Option<&str>) -> Record {
+pub(crate) fn artifact(subject: &Subject, name: &str, team_id: Option<&str>) -> Record {
     Record::Artifact(ArtifactRecord {
         v: V1,
         collector: Collector::MacosBundle,
@@ -133,7 +133,12 @@ fn artifact(subject: &Subject, name: &str, team_id: Option<&str>) -> Record {
 }
 
 /// An edge from `subject` to the SDK of `rule`.
-fn sdk(subject: &Subject, rule: &str, matcher: MatcherKind, example: Option<&str>) -> Record {
+pub(crate) fn sdk(
+    subject: &Subject,
+    rule: &str,
+    matcher: MatcherKind,
+    example: Option<&str>,
+) -> Record {
     Record::Edge(EdgeRecord {
         v: V1,
         collector: Collector::MacosBundle,
@@ -157,7 +162,7 @@ fn sdk(subject: &Subject, rule: &str, matcher: MatcherKind, example: Option<&str
 }
 
 /// An edge from `subject` to the host its update feed is on.
-fn feed(subject: &Subject, host: &str) -> Record {
+pub(crate) fn feed(subject: &Subject, host: &str) -> Record {
     let Record::Edge(mut edge) = sdk(subject, "sdk/sparkle", MatcherKind::UpdateFeed, None) else {
         unreachable!()
     };
@@ -170,7 +175,12 @@ fn feed(subject: &Subject, host: &str) -> Record {
     Record::Edge(edge)
 }
 
-fn gap(subject: &Subject, reason: CoverageReason, location: &str, bytes: Option<u64>) -> Record {
+pub(crate) fn gap(
+    subject: &Subject,
+    reason: CoverageReason,
+    location: &str,
+    bytes: Option<u64>,
+) -> Record {
     Record::Coverage(CoverageRecord {
         v: V1,
         collector: Collector::MacosBundle,
@@ -183,7 +193,7 @@ fn gap(subject: &Subject, reason: CoverageReason, location: &str, bytes: Option<
     })
 }
 
-fn set(records: impl IntoIterator<Item = Record>) -> EvidenceSet {
+pub(crate) fn set(records: impl IntoIterator<Item = Record>) -> EvidenceSet {
     let mut set = EvidenceSet::new();
     for record in records {
         set.insert(record).unwrap();
@@ -199,7 +209,7 @@ fn set(records: impl IntoIterator<Item = Record>) -> EvidenceSet {
 /// * *Mail*, signed by Google: Crashlytics, which Firebase operates.
 /// * *Droid*, an Android package: Acme's analytics SDK.
 /// * *Clean*: nothing.
-fn evidence() -> EvidenceSet {
+pub(crate) fn evidence() -> EvidenceSet {
     let notes = subject(Platform::Macos, "org.example.notes", 1);
     let mail = subject(Platform::Macos, "com.google.mail", 2);
     let droid = subject(Platform::Android, "org.example.droid", 3);
@@ -221,7 +231,7 @@ fn evidence() -> EvidenceSet {
     ])
 }
 
-fn claims(evidence: &EvidenceSet, pack: &Pack) -> Vec<Claim> {
+pub(crate) fn claims(evidence: &EvidenceSet, pack: &Pack) -> Vec<Claim> {
     xs_derive::derive(evidence, pack).unwrap()
 }
 

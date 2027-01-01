@@ -16,10 +16,13 @@
 //! carries, so the numbers a reader sees first cannot disagree with the
 //! findings below them.
 //!
-//! There are two renderers. [`json`] writes the document a program reads
+//! There are three renderers. [`json`] writes the document a program reads
 //! and a later render starts from. [`html`] writes the one a person reads:
 //! the same findings, grouped by company, with the records behind them, what
-//! the scan covered and what no scan can see.
+//! the scan covered and what no scan can see. [`table`] writes what a
+//! terminal shows at the end of a scan: the same findings app by app, in
+//! plain text 80 columns wide, cut to what a person takes in at once and
+//! saying how much more the report holds.
 #![no_std]
 
 extern crate alloc;
@@ -28,6 +31,7 @@ extern crate std;
 
 mod html;
 mod markup;
+mod table;
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
 mod unchecked;
@@ -44,6 +48,7 @@ use xs_model::report::{AlsoRead, ReportSchema, ScanScope, Scanner};
 use xs_model::{Claim, EvidenceSet, Headline};
 
 pub use crate::html::{CONTENT_SECURITY_POLICY, checklist, html};
+pub use crate::table::{TABLE_APPS, TABLE_ROWS, TableStyle, WIDTH, table};
 pub use crate::unchecked::{NotChecked, not_checked, not_read, unread_browsers};
 
 /// How much an entry of the checklist exposes. Entries are listed with

@@ -474,6 +474,70 @@ fn a_fraud_service_behind_the_app_s_own_host_is_named_with_its_proof() {
     }
 }
 
+/// What the scan prints for the person who ran it is enough on its own:
+/// the fraud-detection services by company, each with its category, grade
+/// and confidence; each host of the app's own that another name answers
+/// for, with that name and who is behind it; the code that can inspect the
+/// device; and how many things the app set up to be started on its own.
+///
+/// Every line is what the made-up Mac holds: Sift was contacted (two cached
+/// answers, with its certificate), Fingerprint's endpoint is text in a
+/// compiled script, Amazon's delivery network answers for the app's own
+/// `assets` host, and nobody the rules list is behind `example.org`.
+#[test]
+fn the_table_names_each_host_of_the_app_s_own_and_who_answers_for_it() {
+    let machine = Machine::new();
+    let (output, ..) = machine.scan(&["--app-cache", "--installed-items"]);
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let app = "
+Notes 3.1.0 (macOS app)
+  Sift Science, Inc.
+    Sift                 Fraud and bot detection   contacts, high
+  FingerprintJS, Inc.
+    Fingerprint          Fraud and bot detection   contains, medium
+  Amazon Web Services, Inc.
+    Amazon Web Services  Content delivery          contacts, high
+  Behind a first-party name
+    s-cdn.example.com                              contacts, high
+      Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a
+      certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).
+    status.example.com                             contacts, high
+      Answered under the name hosted.example.org. Who runs example.org is not
+      known to this report: it may be the publisher's own.
+  Code that can inspect the device
+    Hardware identifier lookup                     contains, high
+    Installed app and running process listing      contains, medium
+    Keyboard and mouse monitoring outside the app  contains, medium
+    Network interface and nearby device listing    contains, medium
+    Screen capture                                 contains, medium
+  Permissions: 2 (Background program at login, Link to browser extensions)
+
+contains: the app ships the code; that does not show that it runs.
+contacts: the app's cache holds an answer from there; not what was sent.
+Confidence is how direct the evidence is: high, medium or low.
+";
+    assert!(said.contains(app), "{said}");
+    // Both were read, so the table does not list them as not read.
+    assert!(!said.contains("reads it)"), "{said}");
+    // Under the table, where the two reports the scan was asked for are.
+    let out = machine.home.join("out");
+    let reports = format!(
+        "\n\nYour report: {}\nJSON report: {}\n",
+        out.join("report.html").display(),
+        out.join("report.json").display()
+    );
+    assert!(said.ends_with(&reports), "{said}");
+    assert!(!output.stdout.contains(&0x1b), "piped output is plain text: {said:?}");
+
+    // Not asked to read them, the scan says so in the table as well.
+    let (output, ..) = machine.scan(&[]);
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(!said.contains("Behind a first-party name") && !said.contains("Permissions"), "{said}");
+    assert!(said.contains("Not read\n  - what the scanned apps set up outside their bundles"));
+    assert!(said.contains("(--installed-items reads it)"), "{said}");
+    assert!(said.contains("(--app-cache reads"), "{said}");
+}
+
 /// Vercel's documentation gives `cname.vercel-dns.com` as the value of a
 /// CNAME record for a subdomain. An app's own host pointed there is the
 /// app's own server on Vercel, and no unknown party.
