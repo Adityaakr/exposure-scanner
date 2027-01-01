@@ -58,7 +58,12 @@ its sources and what is still not covered, is
   unread and the option that reads it. The HTML report says the same under
   its limits.
 - A cache entry whose fields after the certificate cannot be read is counted
-  in a coverage note, since its DNS aliases are then not known.
+  in a coverage note, since its DNS aliases are then not known. A cache that
+  Chromium keeps as databases, which this version cannot read, is a coverage
+  note too.
+- The cache reader is tested against an entry Chrome for Testing 131 wrote
+  for a made-up host, and reads the vary data of that version, a digest with
+  no kind before it.
 - The JSON report lists what a scan read besides the apps in `also_read`, and
   a Native Messaging record says in `state` whether the browser and the
   extension are installed. Both are optional fields of `exposure-report/1`.

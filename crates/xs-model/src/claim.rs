@@ -189,9 +189,24 @@ pub const NOTE_CLAIMED_VENDOR: &str = "claims-vendor";
 pub const CATEGORY_CLOAKED_HOST: &str = "cloaked_host";
 
 /// The note on such a claim when the rule pack lists no company for the
-/// domain that answers: the report then says that another party answers for
-/// the app's host and that it does not know which.
+/// domain that answers: the report then says that a name under another
+/// domain answers for the app's host, that who runs that domain is not
+/// known, and that it may be the publisher's own.
 pub const NOTE_PARTY_NOT_LISTED: &str = "party-not-listed";
+
+/// What such a claim's category is called when the claim names no company.
+/// The rule pack's name for the category says a third party answers, which
+/// only a claim that names a company shows.
+pub const UNLISTED_DOMAIN_NAME: &str = "Another domain behind a first-party name";
+
+/// The name to show for the category `id` of a channel claim: `pack_name`,
+/// the rule pack's name for it, except [`UNLISTED_DOMAIN_NAME`] for a
+/// domain that answers for a host of the app's own when the claim names no
+/// company (`named` is false).
+#[must_use]
+pub fn category_name<'a>(id: &str, named: bool, pack_name: &'a str) -> &'a str {
+    if id == CATEGORY_CLOAKED_HOST && !named { UNLISTED_DOMAIN_NAME } else { pack_name }
+}
 
 /// The category of the rules for fraud, bot-detection and
 /// device-fingerprinting services. The report says of a finding in it what

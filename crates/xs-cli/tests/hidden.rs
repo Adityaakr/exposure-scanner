@@ -107,8 +107,8 @@ fn bridge_manifest(program: &str) -> String {
 
 const SEEDS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/outside");
 
-/// The files in `tests/fixtures/outside` are exactly what the writers
-/// above produce for an app in `/Applications`, so they can be read about
+/// The files named here, in `tests/fixtures/outside`, are exactly what the
+/// writers above produce for an app in `/Applications`, so they can be read about
 /// here instead of taken on trust. They seed the fuzz targets. Regenerate
 /// them after a deliberate change with `EXPOSURE_BLESS=1 cargo test -p
 /// exposure`.
@@ -505,6 +505,34 @@ fn no_value_a_request_carried_and_no_other_site_reaches_any_output() {
     // Both were read, so nothing is said to be unread.
     assert!(!printed.contains("not read:"), "{printed}");
     assert!(!words(&page).contains("This scan did not read"));
+}
+
+/// A comparison names a category as the report does: a domain nobody lists
+/// is not called a third party there either.
+#[test]
+fn a_comparison_does_not_call_a_domain_nobody_lists_a_third_party() {
+    let machine = Machine::new();
+    machine.scan(&[]);
+    let (before, after) =
+        (machine.home.join("out/before.json"), machine.home.join("out/report.json"));
+    fs::copy(&after, &before).unwrap();
+    machine.scan(&["--app-cache"]);
+    let output = Command::new(env!("CARGO_BIN_EXE_exposure"))
+        .env("HOME", &machine.home)
+        .arg("diff")
+        .arg(&before)
+        .arg(&after)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(
+        printed.contains("  + example.org (Another domain behind a first-party name): contacts\n"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("  + hexagon-cdn.com (Third party behind a first-party name, "),
+        "{printed}"
+    );
 }
 
 /// Off unless asked for: a scan of a path reads the path.

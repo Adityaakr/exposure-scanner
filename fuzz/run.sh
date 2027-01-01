@@ -3,7 +3,7 @@
 # from the committed fixture package and app bundle and their parts, from the
 # manifests of the committed fixture extensions, from the binaries,
 # property lists and asar archive of the committed fixture app bundles, and
-# from the committed cache entry, job file and Native Messaging manifest.
+# from the committed cache entries, job file and Native Messaging manifest.
 # The resource table of an APK has no committed seed: its target starts
 # from nothing.
 #

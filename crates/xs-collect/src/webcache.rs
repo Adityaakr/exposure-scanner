@@ -79,6 +79,10 @@ const PARTITIONS: &str = "Partitions";
 /// The first file of Chromium's older "blockfile" cache, which this build
 /// has no reader for.
 const BLOCKFILE_MARKER: &str = "data_0";
+/// The first database of the cache newer Chromium keeps in `Cache_Data`
+/// in place of one file per response (Chrome for Testing 153 does), which
+/// this build has no reader for either.
+const SQL_MARKER: &str = "sqldb0";
 
 /// What reading the caches of one app gave.
 #[derive(Debug, Default)]
@@ -201,6 +205,9 @@ pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Out
             let data = cache.join(CACHE_DATA);
             if outside::is_real_dir(&data) {
                 let place = format!("{place}/{CACHE_DATA}");
+                if outside::is_real_file(&data.join(SQL_MARKER)) {
+                    outcome.gap(app, CoverageReason::UnsupportedFormat, &place, 1);
+                }
                 read_folder(&data, &place, app, own.as_deref(), matchers, &mut left, &mut outcome);
             } else if outside::is_real_file(&cache.join(BLOCKFILE_MARKER)) {
                 outcome.gap(app, CoverageReason::UnsupportedFormat, &place, 1);

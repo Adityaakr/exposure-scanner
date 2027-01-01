@@ -532,6 +532,71 @@ fn a_scan_states_that_it_read_outside_the_artifacts_only_when_it_had_an_app_to_r
     assert_eq!(outcome.also_read, []);
 }
 
+/// An entry a browser wrote, as the oracle for the layout the reader
+/// assumes: `tests/fixtures/outside/chrome-131.cache-entry`, which Chrome
+/// for Testing 131.0.6778.204 stored for a made-up host served by a local
+/// test server (see `tests/fixtures/README.md` for how). What is expected
+/// is what the server was set up with: the address asked for, and the
+/// certificate `openssl` made, by its subject and its SHA-256 fingerprint.
+const BROWSER_WRITTEN: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/fixtures/outside/chrome-131.cache-entry"
+));
+
+#[test]
+fn an_entry_a_browser_wrote_gives_its_host_and_its_certificate() {
+    let file = BROWSER_WRITTEN;
+    let span = http_cache::key_span(&file[..http_cache::HEADER_BYTES]).unwrap();
+    let request = http_cache::request(&file[..span]).unwrap().unwrap();
+    assert_eq!(request.host, "static.cache-fixture.example.com");
+    assert_eq!(request.path_shape, "/images/<n>.gif");
+    assert_eq!(request.parameters, ["fa", "fb", "fc"]);
+
+    let (back, size) =
+        http_cache::stream0_span(&file[file.len() - http_cache::EOF_BYTES..]).unwrap();
+    let start = file.len() - back;
+    let answer = http_cache::answer(&file[start..start + size]).unwrap();
+    let certificate = answer.certificate.unwrap();
+    assert_eq!(
+        Sha256Digest::of(certificate).to_string(),
+        "93476d8fcd282f97b98d68aff2772052d930f6e55f92fbfc8579f9c8edcbb3a3"
+    );
+    let names = x509::names(certificate).unwrap();
+    assert_eq!(names.common_name.as_deref(), Some("static.cache-fixture.example.com"));
+    assert_eq!(names.organization.as_deref(), Some("Fixture Vendor, Inc."));
+    // The response varies on a request header, so the fields after the
+    // certificate hold vary data: they were read to their end.
+    assert!(!answer.aliases_unread);
+    assert_eq!(answer.aliases, [""; 0]);
+}
+
+/// A cache kept as databases, as Chrome for Testing 153 keeps it, holds no
+/// entry file: the scan says it has no reader for it instead of reporting
+/// a cache it read and found nothing in.
+#[test]
+fn a_cache_kept_as_databases_is_said_to_be_unread() {
+    let machine = Machine::new();
+    write(&machine.home.join(CACHE).join("sqldb0"), b"SQLite format 3\0");
+    write(&machine.home.join(CACHE).join("index"), b"ignored");
+    let outcome = machine.scan_with(true, false);
+    assert_eq!(outcome.stats.cache_entries, 0);
+    assert_eq!(
+        gaps(&outcome.evidence, Collector::MacosHttpCache),
+        [(CoverageStatus::Skipped, CoverageReason::UnsupportedFormat, Some(CACHE.to_owned()), 1)]
+    );
+}
+
+/// The same file in an app's cache folder is read by a scan with nothing
+/// set aside.
+#[test]
+fn a_scan_reads_an_entry_a_browser_wrote_to_its_end() {
+    let machine = Machine::new();
+    write(&machine.home.join(CACHE).join("843ca296999f3a9e_0"), BROWSER_WRITTEN);
+    let outcome = machine.scan_with(true, false);
+    assert_eq!((outcome.stats.cached_apps, outcome.stats.cache_entries), (1, 1));
+    assert_eq!(gaps(&outcome.evidence, Collector::MacosHttpCache), []);
+}
+
 #[test]
 fn partitions_are_read_and_what_cannot_be_read_is_said() {
     let mut machine = Machine::new();

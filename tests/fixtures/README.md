@@ -100,8 +100,8 @@ report.
 
 ## `outside/`
 
-Three synthetic files of the kinds a scan reads outside an app's bundle.
-None was copied from a machine: each is written by a function in
+Files of the kinds a scan reads outside an app's bundle. Three are
+synthetic: each is written by a function in
 `crates/xs-cli/tests/hidden.rs`, and a test there fails if a file and its
 writer disagree. `EXPOSURE_BLESS=1 cargo test -p exposure` regenerates them.
 
@@ -110,6 +110,39 @@ writer disagree. `EXPOSURE_BLESS=1 cargo test -p exposure` regenerates them.
 | `beacon.cache-entry` | One entry of a Chromium HTTP cache, in the layout of its `Cache_Data` folder: a request to `s-cdn.example.com/images/482913.gif` whose query has the parameter names of Sift's beacon with made-up values, a response with a cookie among its headers, a DNS alias `b-0.hexagon-cdn.com`, and a certificate built in memory whose subject reads "Sift Science, Inc." and `b-0.hexagon-cdn.com`. The certificate is not a real one: it carries no key and no signature |
 | `com.example.notes.agent.plist` | A launchd job file that starts a program inside `/Applications/Notes.app`, with an argument that holds a made-up token, which a scan must never read |
 | `com.example.notes.bridge.json` | A Native Messaging manifest that lets two extension ids start a program inside the same app |
+
+One more file here was not written by this repository's code, so that the
+cache reader is tested against what a browser writes and not only against
+its own writer:
+
+| Path | What it is |
+|---|---|
+| `chrome-131.cache-entry` | One entry of the HTTP cache of Chrome for Testing 131.0.6778.204 (macOS, arm64), from a new, empty profile that was deleted afterwards. It holds one answer, from a test server on `127.0.0.1:8443`, to `https://static.cache-fixture.example.com:8443/images/482913.gif?fa=1920&fb=1080&fc=made-up`: a made-up body, the headers `Cache-Control: public, max-age=31536000` and `Vary: Accept-Encoding`, and a self-signed certificate made for the purpose, with the subject `O=Fixture Vendor, Inc., CN=static.cache-fixture.example.com` and the SHA-256 fingerprint `93476d8fcd282f97b98d68aff2772052d930f6e55f92fbfc8579f9c8edcbb3a3`. Its private key was deleted. The file names no person, no machine and no real site |
+
+How it was made: `openssl req -x509 -newkey ec -pkeyopt
+ec_paramgen_curve:prime256v1 -nodes -subj "/O=Fixture Vendor,
+Inc./CN=static.cache-fixture.example.com" -addext
+"subjectAltName=DNS:static.cache-fixture.example.com"` for the certificate;
+a Python `http.server` with that certificate on `127.0.0.1:8443` that
+answers a page holding the image, and the image, with the two headers
+above; and the browser started as `--headless=new --user-data-dir=<a new
+temporary folder> --host-resolver-rules="MAP
+static.cache-fixture.example.com 127.0.0.1"
+--ignore-certificate-errors-spki-list=<the SHA-256 of the certificate's
+public key, in base64> https://static.cache-fixture.example.com:8443/page`,
+stopped after ten seconds. The file is the entry for the image, copied from
+`Default/Cache/Cache_Data` of the profile under its own name
+`843ca296999f3a9e_0`.
+
+What it can and cannot check: the host, the shape of the path, the names of
+the query parameters, the first certificate, and that the fields after the
+certificate, with vary data in the form this version of Chromium writes, are
+read to where the aliases would be. It holds no DNS alias: a name mapped to
+a local address has none, so the reading of the aliases themselves is
+checked only against entries this repository's own writer makes.
+`crates/xs-collect/tests/outside.rs` reads it. Chrome for Testing
+153.0.8010.36, run the same way, kept its cache as databases
+(`Cache_Data/sqldb0` and so on) and wrote no such file.
 
 They seed the `http_cache` and `installed_items` fuzz targets
 (`fuzz/run.sh`). The end-to-end test builds the same files into a temporary

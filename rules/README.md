@@ -191,7 +191,7 @@ fetched from there on this device.
 
 | Matcher | The value | Boundaries | Example token |
 |---|---|---|---|
-| `cache_host` | The host a cached answer was fetched from, in lowercase, and each DNS alias stored with it | `host`, `exact` | `{ lit = "hexagon-cdn.com", at = "host" }` |
+| `cache_host` | The host a cached answer was fetched from, in lowercase, and each DNS alias stored with it | `host` | `{ lit = "hexagon-cdn.com", at = "host" }` |
 | `cache_param` | The name of one query parameter of a cached request. Never a value | `exact` | `{ lit = "hardwareConcurrency", at = "exact" }` |
 | `cache_delivery` | A DNS alias, or the name a certificate was issued to, of a host under the app's own domain | `host` | `{ lit = "cloudfront.net", at = "host" }` |
 

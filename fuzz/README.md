@@ -40,7 +40,7 @@ parts, the manifest
 target from the committed extensions (`tests/fixtures/browser/`), and the
 macOS targets from the binaries, property lists and asar archive of the
 committed app bundles (`tests/fixtures/macos/`), the last two from the
-cache entry, job file and manifest in `tests/fixtures/outside/`, and keeps what
+cache entries, job file and manifest in `tests/fixtures/outside/`, and keeps what
 libFuzzer finds in `fuzz/corpus/`, which is not committed. A crash leaves
 its input in `fuzz/artifacts/<target>/`; `cargo fuzz run <target> <file>`
 from this folder replays it.

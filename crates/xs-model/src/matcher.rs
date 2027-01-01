@@ -176,8 +176,7 @@ impl MatcherKind {
             }
             Self::ManifestComponent | Self::MachoObjcClass => &[Boundary::Exact, Boundary::Prefix],
             Self::PrivacyManifest => &[Boundary::Exact, Boundary::Host],
-            Self::CacheHost => &[Boundary::Host, Boundary::Exact],
-            Self::CacheDelivery => &[Boundary::Host],
+            Self::CacheHost | Self::CacheDelivery => &[Boundary::Host],
             Self::CacheParam => &[Boundary::Exact],
             Self::UpdateFeed
             | Self::UsageDescription

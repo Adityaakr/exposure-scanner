@@ -391,11 +391,15 @@ fn aliases(pickle: &mut Pickle<'_>, flags: u32) -> Option<Vec<String>> {
         return None;
     }
     if flags & HAS_VARY_DATA != 0 {
-        // The kind of hash, then the hash (`HttpVaryData::Persist`).
+        // Chromium now writes the kind of hash, then the hash
+        // (`HttpVaryData::Persist`): 0 and an MD5 digest, or 1 and a
+        // SHA-256 one. It used to write the MD5 digest alone, as Chrome 131
+        // does, and no flag says which form an entry has. So four bytes
+        // that are no kind are taken as the start of a digest alone.
         match pickle.u32()? {
             0 => pickle.skip(16)?,
             1 => pickle.skip(32)?,
-            _ => return None,
+            _ => pickle.skip(12)?,
         }
     }
     // The address and the port of the socket. The address is an IP address
@@ -674,11 +678,11 @@ mod tests {
         assert!(answer.aliases_unread);
     }
 
-    /// Chromium's `HttpVaryData::Persist` writes the kind of hash before
-    /// the hash. An entry with anything else in that place, such as a bare
-    /// digest, holds aliases this reader cannot reach.
+    /// The older form of the vary data, a digest with no kind before it,
+    /// as `tests/fixtures/outside/chrome-131.cache-entry` holds it: the
+    /// aliases after it are read.
     #[test]
-    fn vary_data_of_an_unknown_kind_says_the_aliases_were_not_read() {
+    fn aliases_after_vary_data_without_a_kind_are_read() {
         let entry = Entry {
             key: "1/0/https://example.com/",
             certificates: &[b"leaf"],
@@ -686,24 +690,22 @@ mod tests {
             vary: true,
             ..Entry::default()
         };
-        let known = entry.stream0();
-        let read = answer(&known).unwrap();
-        assert_eq!(read.aliases, ["alias.example.net"]);
-        assert!(!read.aliases_unread);
-
+        let mut stream = entry.stream0();
         // Where the vary data starts: after the pickle's size, the flags,
         // the extra flags, three times, the headers, the chain of one
         // certificate, the certificate status and the connection status.
-        let headers = usize_at(&known, 36).unwrap();
-        let chain = 40 + headers.next_multiple_of(4);
-        let kind = chain + 4 + 4 + 4 + 4 + 4;
-        assert_eq!(known[kind..kind + 4], 1u32.to_le_bytes());
-        let mut unknown = known;
-        unknown[kind..kind + 4].copy_from_slice(&0xd41d_8cd9u32.to_le_bytes());
-        let read = answer(&unknown).unwrap();
+        let headers = usize_at(&stream, 36).unwrap();
+        let kind = 40 + headers.next_multiple_of(4) + 4 + 4 + 4 + 4 + 4;
+        assert_eq!(stream[kind..kind + 4], 1u32.to_le_bytes());
+        // The kind and a SHA-256 digest give way to an MD5 digest alone.
+        stream
+            .splice(kind..kind + 36, [0xd4, 0x1d, 0x8c, 0xd9, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]);
+        let payload = u32::try_from(stream.len() - 4).unwrap();
+        stream[..4].copy_from_slice(&payload.to_le_bytes());
+        let read = answer(&stream).unwrap();
         assert_eq!(read.certificate, Some(&b"leaf"[..]));
-        assert!(read.aliases.is_empty());
-        assert!(read.aliases_unread);
+        assert_eq!(read.aliases, ["alias.example.net"]);
+        assert!(!read.aliases_unread);
     }
 
     #[test]
