@@ -93,10 +93,11 @@ fn kept(text: &str) -> Option<String> {
 /// top-level key and whether it is a key of a dictionary.
 fn walk(
     bytes: &[u8],
+    max_bytes: usize,
     mut value: impl FnMut(&str, &str),
     mut entry: impl FnMut(&str, &str, bool) -> Result<(), FormatError>,
 ) -> Result<(), FormatError> {
-    if bytes.len() > MAX_BYTES {
+    if bytes.len() > max_bytes {
         return Err(FormatError::OverBudget(Budget::Bytes));
     }
     let mut events = Reader::new(Cursor::new(bytes));
@@ -193,6 +194,7 @@ pub fn parse(bytes: &[u8]) -> Result<Job, FormatError> {
     let mut arguments_seen = false;
     walk(
         bytes,
+        MAX_BYTES,
         |key, text| {
             let slot = match Key::of(key) {
                 Key::Label => &mut label,
@@ -226,21 +228,33 @@ pub fn parse(bytes: &[u8]) -> Result<Job, FormatError> {
     Ok(job)
 }
 
+/// What [`helpers`] read of an `Info.plist`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Helpers {
+    /// The labels, in file order: all of them, or those read before the
+    /// reader stopped.
+    pub labels: Vec<String>,
+    /// Why the reader stopped before the end of the list, if it did. The
+    /// caller reports it as coverage: the labels are then not all of them.
+    pub stopped: Option<FormatError>,
+}
+
 /// The labels an `Info.plist` lists under `SMPrivilegedExecutables`: the
-/// helper tools the app may install. In file order; empty when the key is
-/// absent or holds no dictionary.
+/// helper tools the app may install. None when the key is absent or holds
+/// no dictionary.
 ///
-/// # Errors
-///
-/// As [`parse`], and [`FormatError::OverBudget`] if the key lists more than
-/// [`MAX_NAMES`] labels.
-pub fn helpers(bytes: &[u8]) -> Result<Vec<String>, FormatError> {
-    if bytes.len() > crate::info_plist::MAX_BYTES {
-        return Err(FormatError::OverBudget(Budget::Bytes));
-    }
+/// The byte budget is the one an `Info.plist` is read with,
+/// [`crate::info_plist::MAX_BYTES`]. The reader stops with
+/// [`FormatError::OverBudget`] at that budget, at [`MAX_DEPTH`], at
+/// [`MAX_ITEMS`] values and after [`MAX_NAMES`] labels, and with
+/// [`FormatError::Malformed`] where the input is not a property list whose
+/// root is a dictionary. The labels read until then are kept.
+#[must_use]
+pub fn helpers(bytes: &[u8]) -> Helpers {
     let mut labels: Vec<String> = Vec::new();
-    walk(
-        bytes.get(..bytes.len().min(MAX_BYTES)).unwrap_or(bytes),
+    let stopped = walk(
+        bytes,
+        crate::info_plist::MAX_BYTES,
         |_, _| {},
         |key, text, is_key| {
             if key == PRIVILEGED_EXECUTABLES_KEY && is_key {
@@ -251,8 +265,9 @@ pub fn helpers(bytes: &[u8]) -> Result<Vec<String>, FormatError> {
             }
             Ok(())
         },
-    )?;
-    Ok(labels)
+    )
+    .err();
+    Helpers { labels, stopped }
 }
 
 #[cfg(test)]
@@ -356,11 +371,13 @@ mod tests {
             <key>Other</key><dict><key>com.example.decoy</key><string>x</string></dict>
             </dict></plist>"
         );
-        assert_eq!(helpers(info.as_bytes()).unwrap(), ["com.example.helper", "com.example.other"]);
+        let read = helpers(info.as_bytes());
+        assert_eq!(read.labels, ["com.example.helper", "com.example.other"]);
+        assert_eq!(read.stopped, None);
         let none = format!(
             "{HEAD}<dict><key>SMPrivilegedExecutables</key><string>x</string></dict></plist>"
         );
-        assert!(helpers(none.as_bytes()).unwrap().is_empty());
+        assert_eq!(helpers(none.as_bytes()), Helpers { labels: vec![], stopped: None });
     }
 
     #[test]
@@ -382,7 +399,29 @@ mod tests {
         let info = format!(
             "{HEAD}<dict><key>SMPrivilegedExecutables</key><dict>{many}</dict></dict></plist>"
         );
-        assert_eq!(helpers(info.as_bytes()), Err(FormatError::OverBudget(Budget::Items)));
+        let read = helpers(info.as_bytes());
+        let first: Vec<String> = (0..MAX_NAMES).map(|n| format!("l{n}")).collect();
+        assert_eq!(read.labels, first);
+        assert_eq!(read.stopped, Some(FormatError::OverBudget(Budget::Items)));
+    }
+
+    #[test]
+    fn a_helper_tool_named_past_the_budget_of_a_job_file_is_still_read() {
+        let padding = "a".repeat(MAX_BYTES);
+        let info = format!(
+            "{HEAD}<dict><key>Padding</key><string>{padding}</string>\
+             <key>SMPrivilegedExecutables</key>\
+             <dict><key>com.example.helper</key><string>anchor apple</string></dict>\
+             </dict></plist>"
+        );
+        assert!(info.len() > MAX_BYTES);
+        let read = helpers(info.as_bytes());
+        assert_eq!(read.labels, ["com.example.helper"]);
+        assert_eq!(read.stopped, None);
+        let cut = helpers(info.as_bytes().get(..MAX_BYTES / 2).unwrap());
+        assert_eq!(cut, Helpers { labels: vec![], stopped: Some(FormatError::Malformed) });
+        let oversized = vec![b' '; crate::info_plist::MAX_BYTES + 1];
+        assert_eq!(helpers(&oversized).stopped, Some(FormatError::OverBudget(Budget::Bytes)));
     }
 
     proptest! {

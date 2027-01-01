@@ -19,11 +19,10 @@ fuzz_target!(|bytes: &[u8]| {
             assert!(text.len() <= launchd::MAX_TEXT_BYTES);
         }
     }
-    if let Ok(helpers) = launchd::helpers(bytes) {
-        assert!(helpers.len() <= launchd::MAX_NAMES);
-        for helper in &helpers {
-            assert!(helper.len() <= launchd::MAX_TEXT_BYTES);
-        }
+    let helpers = launchd::helpers(bytes).labels;
+    assert!(helpers.len() <= launchd::MAX_NAMES);
+    for helper in &helpers {
+        assert!(helper.len() <= launchd::MAX_TEXT_BYTES);
     }
     if let Ok(host) = native_messaging::parse(bytes) {
         assert!(host.extensions.len() <= native_messaging::MAX_EXTENSIONS);

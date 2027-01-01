@@ -479,6 +479,9 @@ impl<'p> Tally<'p> {
             }
             // The rule's minimum is what makes a handful of short names a
             // shape: below it the judge lets nothing through.
+            // One request is one beacon, however many of its names are the
+            // rule's.
+            let mut counted: BTreeSet<&str> = BTreeSet::new();
             for finding in matchers.judge(&names).edges {
                 // The host is named only where that tells nothing about the
                 // user: it is the app's own, or the rule itself names it.
@@ -492,31 +495,19 @@ impl<'p> Tally<'p> {
                 let example = if named { format!("{host}{shape}") } else { shape.clone() };
                 let example = text::clean(&example, text::MAX_EXAMPLE_BYTES);
                 let token = finding.token.lit.as_str();
-                match self.beacons.get_mut(finding.rule.id.as_str()) {
+                let rule = finding.rule.id.as_str();
+                let first = u32::from(counted.insert(rule));
+                match self.beacons.get_mut(rule) {
                     Some(beacon) => {
                         beacon.token = beacon.token.min(token);
                         if example < beacon.example {
                             beacon.example.clone_from(&example);
                         }
+                        beacon.count = beacon.count.saturating_add(first);
                     }
                     None => {
-                        self.beacons
-                            .insert(finding.rule.id.as_str(), Beacon { token, count: 0, example });
+                        self.beacons.insert(rule, Beacon { token, count: first, example });
                     }
-                }
-            }
-            // One request is one beacon, however many of its names are the
-            // rule's.
-            let mut rules: Vec<&str> = matchers
-                .judge(&names)
-                .edges
-                .iter()
-                .map(|finding| finding.rule.id.as_str())
-                .collect();
-            rules.dedup();
-            for rule in rules {
-                if let Some(beacon) = self.beacons.get_mut(rule) {
-                    beacon.count = beacon.count.saturating_add(1);
                 }
             }
         }

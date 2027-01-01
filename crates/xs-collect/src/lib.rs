@@ -425,6 +425,7 @@ fn collect<'c>(
     // The bundles come first, in the order they were found in. What is read
     // outside them is read for the app each one turned out to be.
     let mut apps: Vec<outside::App> = Vec::new();
+    let mut partly_read: Vec<Record> = Vec::new();
     if outside.app_cache || outside.installed_items {
         for (root, (result, _)) in found.bundles.iter().zip(&artifacts) {
             let subject = result.evidence.iter().find_map(|(_, record)| match record {
@@ -433,7 +434,11 @@ fn collect<'c>(
                 }
                 _ => None,
             });
-            apps.extend(subject.map(|subject| outside::App::load(root, subject)));
+            if let Some(subject) = subject {
+                let (app, unread) = outside::App::load(root, subject);
+                apps.push(app);
+                partly_read.extend(unread);
+            }
         }
     }
 
@@ -446,6 +451,9 @@ fn collect<'c>(
     }
     for (name, count) in unread {
         evidence.insert(android::unread(name, count))?;
+    }
+    for record in partly_read {
+        evidence.insert(record)?;
     }
     extensions(found, &mut evidence, &mut stats)?;
     let mut also_read = Vec::new();

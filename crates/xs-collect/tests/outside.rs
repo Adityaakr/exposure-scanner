@@ -787,6 +787,76 @@ fn job_files_that_name_the_app_are_found_and_others_are_passed_over() {
     );
 }
 
+/// The rows of `told` for a helper tool installed for the whole computer.
+fn installed_tools(told: &[Item]) -> Vec<&str> {
+    told.iter()
+        .filter(|item| item.1 == "PrivilegedHelperTools")
+        .map(|item| item.3.as_str())
+        .collect()
+}
+
+/// The coverage records of the bundle's own collector for its property list.
+fn property_list_gaps(evidence: &EvidenceSet) -> Vec<(CoverageStatus, CoverageReason, u32)> {
+    gaps(evidence, Collector::MacosBundle)
+        .into_iter()
+        .filter(|gap| gap.2.as_deref() == Some("Contents/Info.plist"))
+        .map(|gap| (gap.0, gap.1, gap.3))
+        .collect()
+}
+
+#[test]
+fn more_helper_tools_than_are_read_keep_the_first_and_the_rest_is_a_coverage_note() {
+    // One more label than the 64 the scanning notes say are read.
+    let labels: String = (0..65)
+        .map(|n| format!("<key>org.example.tool{n:02}</key><string>anchor apple</string>"))
+        .collect();
+    let machine =
+        Machine::with_plist(&format!("<key>SMPrivilegedExecutables</key><dict>{labels}</dict>"));
+    write(&machine.root.join("Library/PrivilegedHelperTools/org.example.tool63"), b"tool");
+    write(&machine.root.join("Library/PrivilegedHelperTools/org.example.tool64"), b"tool");
+
+    let note = [(CoverageStatus::Skipped, CoverageReason::OverBudget, 1)];
+    let evidence = machine.items();
+    assert_eq!(
+        installed_tools(&items(&evidence)),
+        ["Library/PrivilegedHelperTools/org.example.tool63"]
+    );
+    assert_eq!(property_list_gaps(&evidence), note);
+    // The bundle says so in every scan, not only in one that looks outside it.
+    let plain = machine.scan_with(false, false).evidence;
+    assert_eq!(property_list_gaps(&plain), note);
+    let shipped = edges(&plain, Collector::MacosBundle)
+        .iter()
+        .filter(|edge| edge.proof.token == "SMPrivilegedExecutables")
+        .count();
+    assert!(shipped > 0, "the labels that were read are a finding of the bundle");
+}
+
+#[test]
+fn a_helper_tool_named_far_into_a_large_property_list_is_still_tied_to_the_app() {
+    // More than 1 MiB before the key: within what a property list may be.
+    let padding = "a".repeat((1 << 20) + 1);
+    let machine = Machine::with_plist(&format!(
+        "<key>ExamplePadding</key><string>{padding}</string>\
+         <key>SMPrivilegedExecutables</key>\
+         <dict><key>org.example.tool</key><string>anchor apple</string></dict>"
+    ));
+    write(&machine.root.join("Library/PrivilegedHelperTools/org.example.tool"), b"tool");
+
+    let evidence = machine.items();
+    assert_eq!(
+        installed_tools(&items(&evidence)),
+        ["Library/PrivilegedHelperTools/org.example.tool"]
+    );
+    assert_eq!(property_list_gaps(&evidence), []);
+    let shipped: Vec<_> = edges(&evidence, Collector::MacosBundle)
+        .iter()
+        .filter(|edge| edge.proof.token == "SMPrivilegedExecutables")
+        .map(|edge| edge.proof.example.as_deref())
+        .collect();
+    assert_eq!(shipped, [Some("org.example.tool")]);
+}
+
 #[test]
 fn a_native_messaging_manifest_says_which_extensions_and_whether_they_are_there() {
     let machine = Machine::new();

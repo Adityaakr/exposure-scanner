@@ -77,6 +77,7 @@ use self::binary::{Binary, BinaryFindings};
 use crate::access::Asked;
 use crate::cache::{Listing, Seen, State};
 use crate::electron;
+use crate::outside;
 use crate::read::{self, First, OnePass, Sink, WINDOW};
 
 mod binary;
@@ -391,16 +392,15 @@ fn read_info_plist(plan: &mut Plan) {
     }
     plan.files_read += 1;
     plan.bytes_read += bytes.len() as u64;
-    // A list that cannot be read as one names no helper tool; the parse
-    // below says what is wrong with it.
-    plan.helpers = launchd::helpers(&bytes).unwrap_or_default();
-    match info_plist::parse(&bytes) {
-        Ok(info) => plan.info = Some(info),
-        Err(FormatError::OverBudget(Budget::Bytes | Budget::Items | Budget::Depth)) => {
-            plan.gaps.skipped(CoverageReason::OverBudget, location);
-        }
-        Err(FormatError::Malformed) => plan.gaps.unrecognized(CoverageReason::ParseError, location),
+    let helpers = launchd::helpers(&bytes);
+    plan.helpers = helpers.labels;
+    let parsed = info_plist::parse(&bytes);
+    // One note for the file, whichever of its two readers stopped.
+    if let Some(error) = parsed.as_ref().err().copied().or(helpers.stopped) {
+        let (status, reason) = outside::stopped(error);
+        plan.gaps.add(status, reason, location, None, 1);
     }
+    plan.info = parsed.ok();
 }
 
 /// Lists the bundle without following symbolic links: the regular files to
