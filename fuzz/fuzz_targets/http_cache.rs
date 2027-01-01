@@ -6,7 +6,9 @@
 //! is also read as stream 0 alone and as a certificate alone. Whatever the
 //! bytes are, an address keeps no more parameter names than its budget and
 //! none longer than its budget, an answer no more aliases than its budget,
-//! and a certificate's names stay within theirs.
+//! and a certificate's names stay within three times theirs: the budget
+//! counts the bytes stored, and a byte that is not valid text is replaced
+//! by a character of three.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -15,7 +17,7 @@ use xs_formats::{http_cache, x509};
 fn certificate(der: &[u8]) {
     let Ok(names) = x509::names(der) else { return };
     for name in [names.common_name, names.organization].into_iter().flatten() {
-        assert!(name.len() <= x509::MAX_VALUE_BYTES);
+        assert!(name.len() <= x509::MAX_VALUE_BYTES * 3);
     }
 }
 

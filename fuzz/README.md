@@ -24,7 +24,7 @@ entry point for bytes in memory.
 | `codesign` | The code signature reader, fed in pieces whose size is the input's first byte, and the entitlements reader | A Team ID and the list of entitlements stay within their budgets |
 | `plist` | `Info.plist` and privacy manifests, XML or binary | A privacy manifest keeps no more domains than its budget |
 | `asar` | An Electron archive's prefix and JSON header, and the path of every entry | A header lists no more entries than its budget |
-| `http_cache` | An entry of an app's HTTP cache, read from both ends as the collector reads it: the address in its key, the DNS aliases and the certificate in its stream 0, and the names on that certificate | An address keeps no more parameter names than its budget, none over its budget, and a path shape without query or fragment; an answer keeps no more aliases than its budget; a certificate's names stay within theirs |
+| `http_cache` | An entry of an app's HTTP cache, read from both ends as the collector reads it: the address in its key, the DNS aliases and the certificate in its stream 0, and the names on that certificate | An address keeps no more parameter names than its budget, none over its budget, and a path shape without query or fragment; an answer keeps no more aliases than its budget; a certificate's names stay within three times theirs, since a stored byte that is not valid text is replaced by a character of three bytes |
 | `installed_items` | A launchd job file, the helper tools an `Info.plist` names, and a Native Messaging manifest | A job's bundle ids and text, and a manifest's extension ids and text, stay within their budgets |
 
 ## Running

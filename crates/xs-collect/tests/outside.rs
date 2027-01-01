@@ -928,6 +928,103 @@ fn a_native_messaging_manifest_says_which_extensions_and_whether_they_are_there(
     );
 }
 
+/// Takes every permission from `folder`, or leaves only the one to pass
+/// through it. `false` when that does not bind, as for root: nothing to
+/// test then.
+#[cfg(unix)]
+fn lock(folder: &Path, mode: u32) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::create_dir_all(folder).unwrap();
+    fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    fs::read_dir(folder).is_err()
+}
+
+#[cfg(unix)]
+fn unlock(folder: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// The system's own answer for a folder a user may not list is "permission
+/// denied", which the coverage vocabulary calls `no_privilege`.
+#[cfg(unix)]
+#[test]
+fn a_data_folder_the_system_refuses_is_said_to_be_unread_not_absent() {
+    let mut machine = Machine::new();
+    machine.entry(&answered("1/0/https://x.riskcheck.example.net/a", &[], None));
+    let support = machine.home.join("Library/Application Support");
+    if !lock(&support, 0o000) {
+        return unlock(&support);
+    }
+    let outcome = machine.scan_with(true, false);
+    unlock(&support);
+    assert_eq!(edges(&outcome.evidence, Collector::MacosHttpCache).len(), 0);
+    assert_eq!(outcome.stats.cache_entries, 0);
+    assert_eq!(
+        gaps(&outcome.evidence, Collector::MacosHttpCache),
+        [(
+            CoverageStatus::Skipped,
+            CoverageReason::NoPrivilege,
+            Some("Library/Application Support".to_owned()),
+            1,
+        )]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn folders_the_system_refuses_while_looking_for_installed_items_are_said() {
+    let machine = Machine::new();
+    let host = machine.app.join("Contents/Helpers/native-host");
+    let manifest = format!(
+        r#"{{"name": "com.example.bridge", "path": "{}", "type": "stdio",
+            "allowed_origins": ["chrome-extension://{ID_A}/"]}}"#,
+        host.display()
+    );
+    let support = machine.home.join("Library/Application Support");
+    let chrome = support.join("Google/Chrome");
+    write(&chrome.join("NativeMessagingHosts/com.example.bridge.json"), &manifest);
+    fs::create_dir_all(chrome.join("Default/Extensions")).unwrap();
+    // Two folders of other programs that nobody may list, a folder of job
+    // files that nobody may list, and a browser whose profiles cannot be
+    // listed while its manifests can.
+    let locked = [
+        (support.join("ExampleKeptA"), 0o000),
+        (support.join("ExampleKeptB"), 0o000),
+        (machine.home.join("Library/LaunchAgents"), 0o000),
+        (chrome.clone(), 0o100),
+    ];
+    let binds = locked.iter().fold(true, |binds, (folder, mode)| lock(folder, *mode) && binds);
+    let evidence = binds.then(|| machine.items());
+    for (folder, _) in &locked {
+        unlock(folder);
+    }
+    let Some(evidence) = evidence else { return };
+
+    let place = "Library/Application Support/Google/Chrome";
+    // The manifest is found; whether the extension is installed is not said.
+    assert_eq!(
+        items(&evidence),
+        [(
+            "browser-bridge".to_owned(),
+            "NativeMessagingHosts".to_owned(),
+            Region::HomeFolder,
+            format!("{place}/NativeMessagingHosts/com.example.bridge.json"),
+            Some(ID_A.to_owned()),
+            None,
+        )]
+    );
+    let mut told = gaps(&evidence, Collector::MacosInstalledItems);
+    told.sort();
+    let note = |place: &str, count| {
+        (CoverageStatus::Skipped, CoverageReason::NoPrivilege, Some(place.to_owned()), count)
+    };
+    assert_eq!(
+        told,
+        [note("Library/Application Support", 2), note(place, 1), note("Library/LaunchAgents", 1),]
+    );
+}
+
 #[test]
 fn a_scan_of_given_paths_looks_outside_them_only_when_asked() {
     let machine = Machine::new();

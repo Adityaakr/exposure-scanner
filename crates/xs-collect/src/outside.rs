@@ -98,16 +98,35 @@ pub(crate) fn is_real_file(path: &Path) -> bool {
 
 /// The folder at `components` below `base`, if every step on the way is a
 /// real folder: a symbolic link is never followed, so nothing in a home
-/// folder can point the scan somewhere else.
-pub(crate) fn real_folder(base: &Path, components: &str) -> Option<PathBuf> {
+/// folder can point the scan somewhere else. `None` when a step is not
+/// there or is no folder.
+///
+/// # Errors
+///
+/// Why the system would not say what a step is: such a folder may well be
+/// there, so it is not passed off as absent.
+pub(crate) fn real_folder(
+    base: &Path,
+    components: &str,
+) -> Result<Option<PathBuf>, CoverageReason> {
     let mut path = base.to_path_buf();
     for component in components.split('/') {
         path.push(component);
-        if !is_real_dir(&path) {
-            return None;
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_dir() => {}
+            Ok(_) => return Ok(None),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                return Ok(None);
+            }
+            Err(error) => return Err(refusal(&error)),
         }
     }
-    Some(path)
+    Ok(Some(path))
 }
 
 /// What listing a folder gave.

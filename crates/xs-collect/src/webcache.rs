@@ -128,6 +128,9 @@ pub(crate) struct Folders {
     /// The places of those that another scanned app, with another id, goes
     /// by the name of just as much.
     shared: Vec<String>,
+    /// The places the app's data may be in that the system would not let
+    /// the scan look into, each with why.
+    refused: Vec<(String, CoverageReason)>,
 }
 
 /// Gives each data folder below `home` that one of `apps` declares the
@@ -139,12 +142,12 @@ pub(crate) struct Folders {
 /// nobody's: nothing in it says which of them wrote it.
 pub(crate) fn assign(home: &Path, apps: &[App]) -> Vec<Folders> {
     let mut claims: BTreeMap<PathBuf, Vec<(usize, String)>> = BTreeMap::new();
-    for (index, app) in apps.iter().enumerate() {
-        for (folder, place) in data_folders(home, app) {
+    let mut assigned = vec![Folders::default(); apps.len()];
+    for ((index, app), folders) in apps.iter().enumerate().zip(&mut assigned) {
+        for (folder, place) in data_folders(home, app, &mut folders.refused) {
             claims.entry(folder).or_default().push((index, place));
         }
     }
-    let mut assigned = vec![Folders::default(); apps.len()];
     for (folder, claimants) in claims {
         let ids: BTreeSet<&str> = claimants
             .iter()
@@ -169,6 +172,9 @@ pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Out
     let mut left = MAX_ENTRIES;
     for place in &folders.shared {
         outcome.gap(app, CoverageReason::SharedName, place, 1);
+    }
+    for (place, reason) in &folders.refused {
+        outcome.gap(app, *reason, place, 1);
     }
     for (folder, place) in &folders.owned {
         let mut caches: Vec<(std::path::PathBuf, String)> =
@@ -239,7 +245,14 @@ impl Outcome {
 /// home folder on: those in `Library/Application Support`, and for a
 /// sandboxed app in its container, whose name is one the app declares.
 /// Letter case is not told apart, as on the volumes macOS installs on.
-fn data_folders(home: &Path, app: &App) -> Vec<(PathBuf, String)> {
+///
+/// A place the system would not let the scan look into is added to
+/// `refused`, with why.
+fn data_folders(
+    home: &Path,
+    app: &App,
+    refused: &mut Vec<(String, CoverageReason)>,
+) -> Vec<(PathBuf, String)> {
     let mut roots = vec![outside::APPLICATION_SUPPORT.to_owned()];
     if outside::is_component(&app.subject.id) {
         roots.push(format!(
@@ -250,12 +263,18 @@ fn data_folders(home: &Path, app: &App) -> Vec<(PathBuf, String)> {
     }
     let mut found = Vec::new();
     for root in roots {
-        let Some(folder) = outside::real_folder(home, &root) else { continue };
-        let Listing::Names(names, _) = outside::list(&folder, true, usize::MAX) else { continue };
-        for name in names {
-            if app.names.iter().any(|known| known.eq_ignore_ascii_case(&name)) {
-                found.push((folder.join(&name), format!("{root}/{name}")));
+        let listed = outside::real_folder(home, &root)
+            .map(|folder| folder.map(|folder| (outside::list(&folder, true, usize::MAX), folder)));
+        match listed {
+            Ok(Some((Listing::Names(names, _), folder))) => {
+                for name in names {
+                    if app.names.iter().any(|known| known.eq_ignore_ascii_case(&name)) {
+                        found.push((folder.join(&name), format!("{root}/{name}")));
+                    }
+                }
             }
+            Ok(Some((Listing::Refused(reason), _))) | Err(reason) => refused.push((root, reason)),
+            Ok(Some((Listing::Absent, _)) | None) => {}
         }
     }
     found
