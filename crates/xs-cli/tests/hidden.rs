@@ -1,0 +1,836 @@
+//! What an app does not show in its name, from the outside of the binary: a
+//! fraud-detection service behind a host of the app's own, code that can
+//! inspect the device, a compiled script, and what the app set up outside
+//! its bundle. One made-up app on one made-up account, scanned with the
+//! shipped rule pack.
+//!
+//! Nothing here was copied from a device. The beacon is the shape Sift's
+//! public script gives a request (`https://cdn.sift.com/s.js`), with values
+//! invented for the test, and the certificate is built in memory and could
+//! verify nothing.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "test code")]
+#![allow(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "tests run the binary and may read the environment"
+)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use xs_formats::http_cache::build::Entry;
+use xs_formats::macho_build::{Binary, Section};
+use xs_formats::x509;
+use xs_model::record::{
+    Collector, CoverageReason, CoverageStatus, EdgeRecord, EdgeType, Grade, ItemState, ObjectKind,
+    Record,
+};
+use xs_model::report::AlsoRead;
+use xs_model::{Claim, Confidence, MatcherKind, Party, Report};
+
+/// A value no report may hold: every value a cached request carried, and
+/// the token a job file passes its program, has it in it.
+const SECRET: &str = "made-up-value-7731";
+/// A host of another site the person visited inside the app. It is nobody
+/// a rule names and not the app's own, so it is never recorded.
+const ELSEWHERE: &str = "mail.private-site.example.net";
+
+const EXTENSION_THERE: &str = "abcdefghijklmnopabcdefghijklmnop";
+const EXTENSION_ABSENT: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
+
+/// The names of the fields a Sift beacon carries about the device, as its
+/// script spells them, each with a made-up value.
+fn beacon(number: u32) -> String {
+    let names = [
+        "fa", "fad", "fc", "fcd", "fce", "fcg", "fcp", "fdm", "ffc", "fhc", "fhdr", "fic", "fin",
+        "fl", "fls", "fm", "fmf", "fp", "fpdf", "fph", "frm", "fsh", "fss", "fsw", "ft", "fte",
+        "ftp", "fts", "fvch",
+    ];
+    let query: Vec<String> = ["bk", "tm", "ua", "u", "sw", "sh", "to"]
+        .iter()
+        .chain(&names)
+        .map(|name| format!("{name}={SECRET}-{name}"))
+        .collect();
+    format!("1/0/https://s-cdn.example.com/images/{number}.gif?{}", query.join("&"))
+}
+
+/// The certificate a server of the fraud-detection company answers with:
+/// its own name and its own host, whatever host was asked for.
+fn vendor_certificate() -> Vec<u8> {
+    x509::build::certificate(Some("Sift Science, Inc."), Some("b-0.hexagon-cdn.com"))
+}
+
+/// The cache entry of one beacon: the screenshot's case, with made-up
+/// values.
+fn beacon_entry(number: u32) -> Vec<u8> {
+    let (key, body) = (beacon(number), format!("<html>{SECRET}</html>"));
+    Entry {
+        key: &key,
+        body: body.as_bytes(),
+        certificates: &[&vendor_certificate()],
+        aliases: Some(&["b-0.hexagon-cdn.com"]),
+        vary: true,
+    }
+    .file()
+}
+
+/// A job file that starts `program` at login.
+fn job_file(program: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>com.example.notes.agent</string>
+<key>ProgramArguments</key><array><string>{program}</string><string>--token={SECRET}</string></array>
+<key>RunAtLoad</key><true/>
+</dict></plist>
+"#
+    )
+}
+
+/// A Native Messaging manifest that lets two extensions start `program`.
+fn bridge_manifest(program: &str) -> String {
+    format!(
+        r#"{{
+  "name": "com.example.notes.bridge",
+  "description": "{SECRET}",
+  "path": "{program}",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://{EXTENSION_THERE}/",
+    "chrome-extension://{EXTENSION_ABSENT}/"
+  ]
+}}
+"#
+    )
+}
+
+const SEEDS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/outside");
+
+/// The files named here, in `tests/fixtures/outside`, are exactly what the
+/// writers above produce for an app in `/Applications`, so they can be read about
+/// here instead of taken on trust. They seed the fuzz targets. Regenerate
+/// them after a deliberate change with `EXPOSURE_BLESS=1 cargo test -p
+/// exposure`.
+#[test]
+fn the_committed_files_are_what_their_writers_produce() {
+    let app = "/Applications/Notes.app/Contents/Helpers";
+    let files: [(&str, Vec<u8>); 3] = [
+        ("beacon.cache-entry", beacon_entry(482_913)),
+        ("com.example.notes.agent.plist", job_file(&format!("{app}/notes-agent")).into_bytes()),
+        (
+            "com.example.notes.bridge.json",
+            bridge_manifest(&format!("{app}/native-host")).into_bytes(),
+        ),
+    ];
+    for (name, bytes) in files {
+        let path = Path::new(SEEDS).join(name);
+        if std::env::var_os("EXPOSURE_BLESS").is_some() {
+            write(&path, &bytes);
+        }
+        assert!(
+            fs::read(&path).unwrap() == bytes,
+            "tests/fixtures/outside/{name} is not what its writer produces. If the change \
+             is intended, run: EXPOSURE_BLESS=1 cargo test -p exposure"
+        );
+    }
+}
+
+fn write(path: &Path, bytes: impl AsRef<[u8]>) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
+}
+
+/// The bytes of an asar archive that holds `files`, as `@electron/asar`
+/// lays one out.
+fn asar(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut data = Vec::new();
+    let mut tree = serde_json::Map::new();
+    for (path, content) in files {
+        let mut folder = &mut tree;
+        let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
+        for part in folders.split('/').filter(|part| !part.is_empty()) {
+            folder = folder
+                .entry(part)
+                .or_insert_with(|| serde_json::json!({"files": {}}))
+                .get_mut("files")
+                .and_then(serde_json::Value::as_object_mut)
+                .unwrap();
+        }
+        let offset = data.len().to_string();
+        data.extend_from_slice(content);
+        folder
+            .insert(name.to_string(), serde_json::json!({"offset": offset, "size": content.len()}));
+    }
+    let json = serde_json::json!({"files": tree}).to_string();
+    let len = u32::try_from(json.len()).unwrap();
+    let padded = len.div_ceil(4) * 4;
+    let mut bytes = Vec::new();
+    for word in [4, padded + 8, padded + 4, len] {
+        bytes.extend_from_slice(&word.to_le_bytes());
+    }
+    bytes.extend_from_slice(json.as_bytes());
+    bytes.resize(16 + padded as usize, 0);
+    bytes.extend_from_slice(&data);
+    bytes
+}
+
+/// One account on one Mac, with the app `com.example.notes` on it.
+struct Machine {
+    _dir: tempfile::TempDir,
+    home: PathBuf,
+    app: PathBuf,
+}
+
+impl Machine {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        // The real path: a program a job file names is compared with it.
+        let base = fs::canonicalize(dir.path()).unwrap();
+        let (home, app) = (base.join("home"), base.join("Applications/Notes.app"));
+        fs::create_dir_all(&home).unwrap();
+        let machine = Self { _dir: dir, home, app };
+        machine.install();
+        machine.use_the_app();
+        machine.set_up_outside();
+        machine
+    }
+
+    /// The bundle: a binary that imports two calls, an archive with a
+    /// script, a dependency and a compiled script.
+    fn install(&self) {
+        write(
+            &self.app.join("Contents/Info.plist"),
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.example.notes</string>
+<key>CFBundleShortVersionString</key><string>3.1.0</string>
+<key>CFBundleName</key><string>Notes</string>
+<key>CFBundleExecutable</key><string>Notes</string>
+</dict></plist>"#,
+        );
+        // The names of the calls a binary imports are plain text in it.
+        let imported = b"_CGEventTapCreate\0_CGWindowListCopyWindowInfo\0IOPlatformSerialNumber\0";
+        let main = Binary::new()
+            .section(Section::code("__TEXT", "__text", b"\x90\x90"))
+            .section(Section::data("__TEXT", "__cstring", imported))
+            .build();
+        write(&self.app.join("Contents/MacOS/Notes"), main);
+
+        // A code cache: bytes that are not text, and among them a string
+        // the script held, stored as it was written.
+        let mut compiled = vec![0xd6, 0x06, 0xde, 0xc0, 0x53, 0x1d, 0x4c, 0x17, 0x00, 0x01, 0x13];
+        compiled.extend_from_slice(b"https://api.fpjs.io/");
+        compiled.extend_from_slice(&[0x00, 0x9f, 0x02, 0xff]);
+        let archive = asar(&[
+            (
+                "main.js",
+                b"const sources = electron.desktopCapturer.getSources({types: ['screen']});\n\
+                  const cards = require('os').networkInterfaces();\n",
+            ),
+            ("node_modules/node-machine-id/package.json", br#"{"name":"node-machine-id"}"#),
+            (
+                "node_modules/node-machine-id/index.js",
+                b"exec('ioreg -rd1 -c IOPlatformExpertDevice');\n",
+            ),
+            ("compile-cache/worker.js.arm64.jsc", &compiled),
+        ]);
+        write(&self.app.join("Contents/Resources/app.asar"), archive);
+    }
+
+    /// What using the app left in its HTTP cache.
+    fn use_the_app(&self) {
+        let own = x509::build::certificate(Some("Example Corp"), Some("assets.example.com"));
+        let cache = self.home.join("Library/Application Support/Notes/Cache/Cache_Data");
+        // The screenshot's case, twice: a host under the app's own domain,
+        // another name for a server of the fraud-detection company.
+        write(&cache.join("00000000000000a1_0"), beacon_entry(482_913));
+        write(&cache.join("00000000000000a2_0"), beacon_entry(77_120));
+        let elsewhere = format!("1/0/https://{ELSEWHERE}/inbox?session={SECRET}");
+        let entries: [(&str, &[&str]); 3] = [
+            // The app's own server behind a delivery network.
+            ("1/0/https://assets.example.com/app.css", &["d111111abcdef8.cloudfront.net"]),
+            // A host of the app's own that a party nobody lists answers for.
+            ("1/0/https://status.example.com/", &["hosted.example.org"]),
+            (&elsewhere, &[]),
+        ];
+        let body = format!("<html>{SECRET}</html>");
+        for (index, (key, aliases)) in entries.into_iter().enumerate() {
+            let entry = Entry {
+                key,
+                body: body.as_bytes(),
+                certificates: &[&own],
+                aliases: (!aliases.is_empty()).then_some(aliases),
+                vary: true,
+            };
+            write(&cache.join(format!("{index:016x}_0")), entry.file());
+        }
+    }
+
+    /// What the app set up outside its bundle: a job that starts one of its
+    /// programs at login, and a manifest in a browser's folder.
+    fn set_up_outside(&self) {
+        let helpers = self.app.join("Contents/Helpers");
+        write(
+            &self.home.join("Library/LaunchAgents/com.example.notes.agent.plist"),
+            job_file(helpers.join("notes-agent").to_str().unwrap()),
+        );
+        let chrome = self.home.join("Library/Application Support/Google/Chrome");
+        write(
+            &chrome.join("NativeMessagingHosts/com.example.notes.bridge.json"),
+            bridge_manifest(helpers.join("native-host").to_str().unwrap()),
+        );
+        // The browser is used, and one of the two extensions is installed.
+        write(&chrome.join("Local State"), b"{}");
+        fs::create_dir_all(chrome.join("Default/Extensions").join(EXTENSION_THERE).join("1.0_0"))
+            .unwrap();
+    }
+
+    /// Scans the app as this account would, with `options`, and returns the
+    /// process's output, the report and the page.
+    fn scan(&self, options: &[&str]) -> (Output, Report, String) {
+        let out = self.home.join("out");
+        let (json, html) = (out.join("report.json"), out.join("report.html"));
+        fs::create_dir_all(&out).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_exposure"))
+            .env("HOME", &self.home)
+            .args(["scan", "--no-cache", "--no-open"])
+            .args(options)
+            .arg("--json")
+            .arg(&json)
+            .arg("--html")
+            .arg(&html)
+            .arg(&self.app)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let report = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
+        (output, report, fs::read_to_string(&html).unwrap())
+    }
+}
+
+fn claim<'a>(report: &'a Report, object: &str) -> &'a Claim {
+    report
+        .claims
+        .iter()
+        .find(|claim| claim.object.id == object)
+        .unwrap_or_else(|| panic!("no claim about {object}: {:#?}", objects(report)))
+}
+
+fn objects(report: &Report) -> Vec<&str> {
+    report.claims.iter().map(|claim| claim.object.id.as_str()).collect()
+}
+
+/// The records a claim cites. Honest: each one is in the report.
+fn evidence<'a>(report: &'a Report, claim: &Claim) -> Vec<&'a EdgeRecord> {
+    assert!(!claim.evidence.is_empty());
+    claim
+        .evidence
+        .iter()
+        .map(|id| match report.evidence.get(id) {
+            Some(Record::Edge(edge)) => edge,
+            other => panic!("a claim cites {other:?}"),
+        })
+        .collect()
+}
+
+/// `(matcher, token, count, example)` of each record behind a claim.
+fn proofs<'a>(
+    report: &'a Report,
+    object: &str,
+) -> Vec<(MatcherKind, &'a str, u32, Option<&'a str>)> {
+    let mut proofs: Vec<_> = evidence(report, claim(report, object))
+        .into_iter()
+        .map(|edge| {
+            let proof = &edge.proof;
+            (proof.matcher, proof.token.as_str(), proof.count, proof.example.as_deref())
+        })
+        .collect();
+    proofs.sort();
+    proofs
+}
+
+/// The words of a page: its text without the markup.
+fn words(page: &str) -> String {
+    let mut text = String::new();
+    let mut inside = false;
+    for character in page.chars() {
+        match character {
+            '<' => inside = true,
+            '>' => {
+                inside = false;
+                text.push(' ');
+            }
+            _ if !inside => text.push(character),
+            _ => {}
+        }
+    }
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    text.replace("&#39;", "'").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
+}
+
+/// The screenshot's case, end to end: the app asks for a host under its own
+/// domain, and the cache shows a fraud-detection company answered.
+#[test]
+fn a_fraud_service_behind_the_app_s_own_host_is_named_with_its_proof() {
+    let machine = Machine::new();
+    let (output, report, page) = machine.scan(&["--app-cache"]);
+
+    // The service, by the host that answered and by the shape of what was
+    // asked for.
+    let sift = claim(&report, "sdk/sift");
+    assert_eq!(sift.category, "fraud_detection");
+    assert_eq!((sift.company.as_deref(), sift.party), (Some("sift"), Party::Third));
+    // A recorded connection, which is more than code that is present.
+    assert_eq!(sift.grade, Grade::Contacts);
+    assert_eq!(
+        proofs(&report, "sdk/sift"),
+        [
+            (MatcherKind::CacheHost, "hexagon-cdn.com", 2, Some("b-0.hexagon-cdn.com")),
+            // The first name of the beacon stands for its shape: the path
+            // with its number taken out, and no value.
+            (MatcherKind::CacheParam, "fa", 2, Some("s-cdn.example.com/images/<n>.gif")),
+        ]
+    );
+
+    // The disguise: the domain that answers, for which host of the app's
+    // own, and what says so.
+    let behind = claim(&report, "hexagon-cdn.com");
+    assert_eq!((behind.object.kind, behind.category.as_str()), (ObjectKind::Host, "cloaked_host"));
+    assert_eq!((behind.company.as_deref(), behind.party), (Some("sift"), Party::Third));
+    assert_eq!((behind.grade, behind.confidence), (Grade::Contacts, Confidence::High));
+    assert_eq!(
+        proofs(&report, "hexagon-cdn.com"),
+        [
+            (MatcherKind::CacheAlias, "s-cdn.example.com", 2, Some("b-0.hexagon-cdn.com")),
+            (
+                MatcherKind::CacheCertificate,
+                "s-cdn.example.com",
+                2,
+                Some("b-0.hexagon-cdn.com (Sift Science, Inc.)")
+            ),
+        ]
+    );
+
+    // A delivery network in front of the app's own server is named as one,
+    // and is no disguise.
+    let network = claim(&report, "sdk/cdn-aws");
+    assert_eq!(network.category, "content_delivery");
+    assert_eq!(network.company.as_deref(), Some("amazon"));
+    assert_eq!(
+        proofs(&report, "sdk/cdn-aws"),
+        [(MatcherKind::CacheDelivery, "cloudfront.net", 1, Some("d111111abcdef8.cloudfront.net"))]
+    );
+    assert!(!objects(&report).contains(&"cloudfront.net"));
+
+    // A party nobody lists is still reported, and said to be unknown.
+    let unknown = claim(&report, "example.org");
+    assert_eq!(unknown.category, "cloaked_host");
+    assert_eq!((unknown.company.as_deref(), unknown.party), (None, Party::Unknown));
+    assert_eq!(unknown.notes, ["party-not-listed"]);
+    // The page does not call a domain nobody lists another party: it may
+    // be the publisher's own.
+    let text = words(&page);
+    for sentence in [
+        "Another domain behind a first-party name",
+        "A name under another domain answers for the app's own host.",
+        "it may be the publisher's own",
+    ] {
+        assert!(text.contains(sentence), "the page lacks {sentence:?}");
+    }
+    assert!(!text.contains("Another party answers"));
+
+    // None of the new kinds is a headline count. So that "0 companies at
+    // contacts" does not read as "no connection was recorded", the summary
+    // says how many companies one was recorded to beside the counts, and
+    // the page names them.
+    for object in ["sdk/sift", "hexagon-cdn.com", "sdk/cdn-aws", "example.org"] {
+        assert!(!claim(&report, object).headline, "{object}");
+    }
+    let printed = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(printed.contains("exposure: headline: 0 companies at contacts or above"), "{printed}");
+    // Two: Sift, and Amazon, whose network delivers the app's own files.
+    assert!(
+        printed.contains(
+            "\nexposure: beside the headline: 2 companies with a recorded connection, in \
+             categories the headline does not count\n"
+        ),
+        "{printed}"
+    );
+    assert_eq!(report.also_read, [AlsoRead::AppCache]);
+
+    // The page says it in words a person can act on.
+    let text = words(&page);
+    for sentence in [
+        "Fraud and bot detection",
+        "Third party behind a first-party name",
+        "Sift Science, Inc.",
+        "b-0.hexagon-cdn.com (Sift Science, Inc.)",
+        "Block this host for Notes with an outbound firewall",
+        "s-cdn.example.com",
+        "It also read the HTTP cache each scanned app keeps",
+    ] {
+        assert!(text.contains(sentence), "the page lacks {sentence:?}");
+    }
+}
+
+/// What the scan prints for the person who ran it is enough on its own:
+/// the fraud-detection services by company, each with its category, grade
+/// and confidence; each host of the app's own that another name answers
+/// for, with that name and who is behind it; the code that can inspect the
+/// device; and how many things the app set up to be started on its own.
+///
+/// Every line is what the made-up Mac holds: Sift was contacted (two cached
+/// answers, with its certificate), Fingerprint's endpoint is text in a
+/// compiled script, Amazon's delivery network answers for the app's own
+/// `assets` host, and nobody the rules list is behind `example.org`.
+#[test]
+fn the_table_names_each_host_of_the_app_s_own_and_who_answers_for_it() {
+    let machine = Machine::new();
+    let (output, ..) = machine.scan(&["--app-cache", "--installed-items"]);
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let app = "
+Notes 3.1.0 (macOS app)
+  Sift Science, Inc.
+    Sift                 Fraud and bot detection   contacts, high
+  FingerprintJS, Inc.
+    Fingerprint          Fraud and bot detection   contains, medium
+  Amazon Web Services, Inc.
+    Amazon Web Services  Content delivery          contacts, high
+  Behind a first-party name
+    s-cdn.example.com                              contacts, high
+      Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a
+      certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).
+    status.example.com                             contacts, high
+      Answered under the name hosted.example.org. Who runs example.org is not
+      known to this report: it may be the publisher's own.
+  Code that can inspect the device
+    Hardware identifier lookup                     contains, high
+    Installed app and running process listing      contains, medium
+    Keyboard and mouse monitoring outside the app  contains, medium
+    Network interface and nearby device listing    contains, medium
+    Screen capture                                 contains, medium
+  Permissions: 2 (Background program at login, Link to browser extensions)
+
+contains: the app ships the code; that does not show that it runs.
+contacts: the app's cache holds an answer from there; not what was sent.
+Confidence is how direct the evidence is: high, medium or low.
+";
+    assert!(said.contains(app), "{said}");
+    // Both were read, so the table does not list them as not read.
+    assert!(!said.contains("reads it)"), "{said}");
+    // Under the table, where the two reports the scan was asked for are.
+    let out = machine.home.join("out");
+    let reports = format!(
+        "\n\nYour report: {}\nJSON report: {}\n",
+        out.join("report.html").display(),
+        out.join("report.json").display()
+    );
+    assert!(said.ends_with(&reports), "{said}");
+    assert!(!output.stdout.contains(&0x1b), "piped output is plain text: {said:?}");
+
+    // Not asked to read them, the scan says so in the table as well.
+    let (output, ..) = machine.scan(&[]);
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(!said.contains("Behind a first-party name") && !said.contains("Permissions"), "{said}");
+    assert!(said.contains("Not read\n  - what the scanned apps set up outside their bundles"));
+    assert!(said.contains("(--installed-items reads it)"), "{said}");
+    assert!(said.contains("(--app-cache reads"), "{said}");
+}
+
+/// Vercel's documentation gives `cname.vercel-dns.com` as the value of a
+/// CNAME record for a subdomain. An app's own host pointed there is the
+/// app's own server on Vercel, and no unknown party.
+#[test]
+fn an_own_host_aliased_to_a_hosting_platform_s_documented_name_is_content_delivery() {
+    let machine = Machine::new();
+    let own = x509::build::certificate(Some("Example Corp"), Some("docs.example.com"));
+    let entry = Entry {
+        key: "1/0/https://docs.example.com/guide.html",
+        body: b"<html></html>",
+        certificates: &[&own],
+        aliases: Some(&["cname.vercel-dns.com"]),
+        vary: true,
+    };
+    let cache = machine.home.join("Library/Application Support/Notes/Cache/Cache_Data");
+    write(&cache.join("00000000000000b1_0"), entry.file());
+    let (_, report, page) = machine.scan(&["--app-cache"]);
+
+    let platform = claim(&report, "sdk/cdn-vercel");
+    assert_eq!(platform.category, "content_delivery");
+    assert_eq!((platform.company.as_deref(), platform.party), (Some("vercel"), Party::Third));
+    assert_eq!(platform.grade, Grade::Contacts);
+    assert_eq!(
+        proofs(&report, "sdk/cdn-vercel"),
+        [(MatcherKind::CacheDelivery, "vercel-dns.com", 1, Some("cname.vercel-dns.com"))]
+    );
+    assert!(!objects(&report).contains(&"vercel-dns.com"));
+    assert!(words(&page).contains("Vercel"));
+}
+
+/// The brief of the cache reader: names, and nothing a request carried.
+#[test]
+fn no_value_a_request_carried_and_no_other_site_reaches_any_output() {
+    let machine = Machine::new();
+    let (output, _, page) = machine.scan(&["--app-cache", "--installed-items"]);
+    let json = fs::read_to_string(machine.home.join("out/report.json")).unwrap();
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for (name, text) in [("the report", &json), ("the page", &page), ("the terminal", &printed)] {
+        assert!(!text.contains(SECRET), "{name} holds a value that was never to be read");
+        // The cookie every entry of the test kit carries among its headers.
+        assert!(!text.contains("not-to-be-read"), "{name} holds a cookie");
+        assert!(!text.contains("private-site"), "{name} names a site that is nobody's business");
+    }
+    // What was read is said where the person sees it.
+    assert!(printed.contains("exposure: also read: the HTTP cache each scanned app keeps"));
+    assert!(printed.contains("exposure: app caches: read 5 entries of 1 app"));
+    // Both were read, so nothing is said to be unread.
+    assert!(!printed.contains("not read:"), "{printed}");
+    assert!(!words(&page).contains("This scan did not read"));
+}
+
+/// A comparison names a category as the report does: a domain nobody lists
+/// is not called a third party there either.
+#[test]
+fn a_comparison_does_not_call_a_domain_nobody_lists_a_third_party() {
+    let machine = Machine::new();
+    machine.scan(&[]);
+    let (before, after) =
+        (machine.home.join("out/before.json"), machine.home.join("out/report.json"));
+    fs::copy(&after, &before).unwrap();
+    machine.scan(&["--app-cache"]);
+    let output = Command::new(env!("CARGO_BIN_EXE_exposure"))
+        .env("HOME", &machine.home)
+        .arg("diff")
+        .arg(&before)
+        .arg(&after)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(
+        printed.contains("  + example.org (Another domain behind a first-party name): contacts\n"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("  + hexagon-cdn.com (Third party behind a first-party name, "),
+        "{printed}"
+    );
+}
+
+/// Off unless asked for: a scan of a path reads the path.
+#[test]
+fn a_scan_that_is_not_asked_reads_neither_the_cache_nor_the_folders_outside() {
+    let machine = Machine::new();
+    let (output, report, page) = machine.scan(&[]);
+    assert_eq!(report.also_read, []);
+    for absent in ["sdk/sift", "hexagon-cdn.com", "sdk/cdn-aws", "launch-agent", "browser-bridge"] {
+        assert!(!objects(&report).contains(&absent), "{absent}");
+    }
+    let outside = [Collector::MacosHttpCache, Collector::MacosInstalledItems];
+    assert!(report.evidence.iter().all(|(_, record)| match record {
+        Record::Edge(edge) => !outside.contains(&edge.collector),
+        Record::Coverage(gap) => !outside.contains(&gap.collector),
+        Record::Artifact(_) => true,
+    }));
+    let printed = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(!printed.contains("also read"));
+    assert!(!words(&page).contains("It also read"));
+    // It says so, in one line, with the option that reads each.
+    let lines: Vec<&str> = printed.lines().filter(|line| line.contains("not read:")).collect();
+    assert_eq!(
+        lines,
+        ["exposure: not read: what the scanned apps set up outside their bundles to be started \
+          without being opened (--installed-items reads it); the HTTP cache each scanned app \
+          keeps in your home folder (--app-cache reads it)"]
+    );
+    let text = words(&page);
+    for sentence in [
+        "This scan did not read what the scanned apps set up outside their bundles to be \
+         started without being opened: a scan with --installed-items reads it.",
+        "This scan did not read the HTTP cache each scanned app keeps in your home folder: a \
+         scan with --app-cache reads it.",
+    ] {
+        assert!(text.contains(sentence), "the page lacks {sentence:?}");
+    }
+
+    // A scan that read one of the two names only the other.
+    let (output, _, page) = machine.scan(&["--app-cache"]);
+    let printed = String::from_utf8_lossy(&output.stderr).into_owned();
+    let lines: Vec<&str> = printed.lines().filter(|line| line.contains("not read:")).collect();
+    assert_eq!(
+        lines,
+        ["exposure: not read: what the scanned apps set up outside their bundles to be started \
+          without being opened (--installed-items reads it)"]
+    );
+    assert!(!words(&page).contains("This scan did not read the HTTP cache"));
+}
+
+/// Code that can inspect the device is found in the binary, the script and
+/// a dependency, and is reported as a capability with no company.
+#[test]
+fn code_that_can_inspect_the_device_is_a_graded_capability_and_not_a_company() {
+    let machine = Machine::new();
+    let (_, report, page) = machine.scan(&[]);
+
+    let found = |object: &str| proofs(&report, object);
+    assert_eq!(
+        found("sdk/capability-input-monitoring"),
+        [(MatcherKind::MachoToken, "_CGEventTapCreate", 1, None)]
+    );
+    assert_eq!(
+        found("sdk/capability-process-list"),
+        [(MatcherKind::MachoToken, "_CGWindowListCopyWindowInfo", 1, None)]
+    );
+    assert_eq!(
+        found("sdk/capability-screen-capture"),
+        [(MatcherKind::ContentLiteral, "desktopCapturer.getSources(", 1, Some("main.js"))]
+    );
+    assert_eq!(
+        found("sdk/capability-network-scan"),
+        [(MatcherKind::ContentLiteral, "networkInterfaces", 1, Some("main.js"))]
+    );
+    assert_eq!(
+        found("sdk/capability-hardware-id"),
+        [
+            (
+                MatcherKind::NpmPackage,
+                "node-machine-id",
+                1,
+                Some("node_modules/node-machine-id/package.json")
+            ),
+            (
+                MatcherKind::ContentLiteral,
+                "IOPlatformExpertDevice",
+                1,
+                Some("node_modules/node-machine-id/index.js")
+            ),
+            (MatcherKind::MachoToken, "IOPlatformSerialNumber", 1, None),
+        ]
+    );
+    for capability in report.claims.iter().filter(|claim| claim.category == "device_inspection") {
+        // Present, which is all a file shows; nobody is named and nothing
+        // is counted.
+        assert_eq!(capability.edge, EdgeType::Channel);
+        assert_eq!(capability.grade, Grade::Contains, "{}", capability.object.id);
+        assert_eq!((capability.company.as_deref(), capability.headline), (None, false));
+    }
+
+    let text = words(&page);
+    for sentence in [
+        "Code that can inspect the device",
+        "Keyboard and mouse monitoring outside the app",
+        "It does not show that the code runs, what it is used for, or that anything it reads \
+         leaves the device",
+    ] {
+        assert!(text.contains(sentence), "the page lacks {sentence:?}");
+    }
+    // What was found is described; the app is not called names.
+    let lower = text.to_lowercase();
+    for word in ["spyware", "malware", "malicious"] {
+        assert!(!lower.contains(word), "the page says {word:?}");
+    }
+}
+
+/// A compiled script is searched for what it stores as plain text, and is
+/// still reported as not understood.
+#[test]
+fn a_compiled_script_is_searched_as_bytes_and_said_to_be_not_understood() {
+    let machine = Machine::new();
+    let (_, report, page) = machine.scan(&[]);
+
+    let fingerprint = claim(&report, "sdk/fingerprint");
+    assert_eq!(fingerprint.category, "fraud_detection");
+    assert_eq!(fingerprint.company.as_deref(), Some("fingerprintjs"));
+    assert_eq!(fingerprint.grade, Grade::Contains);
+    assert_eq!(
+        proofs(&report, "sdk/fingerprint"),
+        [(
+            MatcherKind::ContentLiteral,
+            "api.fpjs.io",
+            1,
+            Some("compile-cache/worker.js.arm64.jsc")
+        )]
+    );
+
+    let gaps: Vec<_> = report
+        .evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Coverage(gap) => Some((
+                gap.status,
+                gap.reason,
+                gap.location.as_ref().map(|place| place.as_str().to_owned()),
+                gap.count,
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        gaps,
+        [(
+            CoverageStatus::Unrecognized,
+            CoverageReason::CompiledScript,
+            Some("Contents/Resources/app.asar".to_owned()),
+            1
+        )]
+    );
+    let text = words(&page);
+    assert!(text.contains("Read, not understood"));
+    assert!(text.contains("Compiled JavaScript (a V8 code cache, .jsc)"));
+}
+
+/// What the app set up to be started without being opened, and which
+/// browser extensions it let in.
+#[test]
+fn what_the_app_set_up_outside_its_bundle_is_reported_as_access() {
+    let machine = Machine::new();
+    let (_, report, page) = machine.scan(&["--installed-items"]);
+    assert_eq!(report.also_read, [AlsoRead::InstalledItems]);
+
+    let agent = claim(&report, "launch-agent");
+    assert_eq!((agent.edge, agent.grade), (EdgeType::Access, Grade::Requested));
+    assert_eq!(agent.category, "background");
+    let [job] = evidence(&report, agent)[..] else { panic!("one job file") };
+    assert_eq!(job.collector, Collector::MacosInstalledItems);
+    assert_eq!(job.proof.matcher, MatcherKind::InstalledItem);
+    assert_eq!(job.proof.location.as_str(), "Library/LaunchAgents/com.example.notes.agent.plist");
+    // The program it starts, as a place inside the app.
+    assert_eq!(job.proof.example.as_deref(), Some("Contents/Helpers/notes-agent"));
+
+    let bridge = claim(&report, "browser-bridge");
+    assert_eq!((bridge.edge, bridge.grade), (EdgeType::Access, Grade::Requested));
+    let mut let_in: Vec<(Option<&str>, Option<ItemState>)> = evidence(&report, bridge)
+        .into_iter()
+        .map(|edge| {
+            assert_eq!(
+                edge.proof.location.as_str(),
+                "Library/Application Support/Google/Chrome/NativeMessagingHosts/\
+                 com.example.notes.bridge.json"
+            );
+            (edge.proof.example.as_deref(), edge.proof.state)
+        })
+        .collect();
+    let_in.sort();
+    assert_eq!(
+        let_in,
+        [
+            (Some(EXTENSION_THERE), Some(ItemState::ExtensionInstalled)),
+            (Some(EXTENSION_ABSENT), Some(ItemState::ExtensionAbsent)),
+        ]
+    );
+
+    let text = words(&page);
+    for sentence in [
+        "Starting without being opened",
+        "Link to browser extensions",
+        EXTENSION_THERE,
+        "is in place, or the app ships one.",
+        "Login Items & Extensions",
+    ] {
+        assert!(text.contains(sentence), "the page lacks {sentence:?}");
+    }
+}

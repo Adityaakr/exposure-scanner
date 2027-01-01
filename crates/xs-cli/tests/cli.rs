@@ -253,7 +253,12 @@ fn the_json_option_writes_an_owner_only_file() {
 
     let output = exposure(&["scan", FIXTURE, "--json", text(&file)]);
     assert!(output.status.success());
-    assert!(output.stdout.is_empty(), "the report goes to the file only");
+    // The findings table is printed; the report goes to the file only.
+    let printed = stdout(&output);
+    assert!(printed.contains("Skeleton 1.0.0 (macOS app)"), "{printed}");
+    assert!(!printed.contains('{'), "{printed}");
+    // Under the table, where the report is: the table may be cut short.
+    assert!(printed.ends_with(&format!("\n\nJSON report: {}\n", file.display())), "{printed}");
     assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(fs::read_to_string(&file).unwrap() == scan(&[Path::new(FIXTURE)], 1));
 }
@@ -424,6 +429,176 @@ fn a_scan_with_no_file_named_writes_the_page_to_a_private_folder_and_prints_the_
     assert!(said.contains("1. [Low] Sentry"), "{said}");
     assert_eq!(fs::metadata(&folder).unwrap().permissions().mode() & 0o777, 0o700);
     assert!(!fs::read_to_string(&page).unwrap().contains("PostHog"));
+}
+
+/// The table a scan prints, as a pipe receives it: plain text, every line
+/// within 80 columns, app by app with each company's code, its category,
+/// its grade and its confidence, then what was not read, and only then
+/// where the report is and what to do first.
+///
+/// The Android fixture ships PostHog's analytics code and Sentry's crash
+/// reporting, the macOS one Sentry's alone; each class name is read from a
+/// table, which is high confidence. Nothing but the two apps was read, so
+/// both things a scan reads on request are listed as not read.
+#[test]
+fn a_scan_prints_its_findings_as_a_table_before_where_the_report_is() {
+    let home = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_exposure"))
+        .env("HOME", home.path())
+        .env("XDG_DATA_HOME", home.path().join("data"))
+        .args(["scan", "--no-cache", FIXTURE, ANDROID_FIXTURE])
+        .output()
+        .unwrap();
+    let said = stdout(&output);
+    let table = "
+App
+  Company
+    What was found  Category         Grade, confidence
+
+Skeleton 1.0.0 (Android app)
+  PostHog Inc.
+    PostHog         Analytics        contains, high
+  Functional Software, Inc. (Sentry)
+    Sentry          Crash reporting  contains, high
+
+Skeleton 1.0.0 (macOS app)
+  Functional Software, Inc. (Sentry)
+    Sentry          Crash reporting  contains, high
+
+contains: the app ships the code; that does not show that it runs.
+Confidence is how direct the evidence is: high, medium or low.
+
+Not read
+  - what the scanned apps set up outside their bundles to be started without
+    being opened (--installed-items reads it)
+  - the HTTP cache each scanned app keeps in your home folder (--app-cache reads
+    it)
+
+Your report: ";
+    assert!(said.starts_with(table), "{said}");
+    let at = |part: &str| said.find(part).unwrap_or_else(|| panic!("no `{part}`: {said}"));
+    assert!(at("Not read") < at("Your report: "));
+    assert!(at("Your report: ") < at("What needs your attention first"));
+    // Piped, it is plain text: no escape sequence, on either stream.
+    assert!(!output.stdout.contains(&0x1b) && !output.stderr.contains(&0x1b), "{said:?}");
+    // The table names apps, so it is not on the stream that names none.
+    assert!(!stderr(&output).contains("Skeleton"), "{}", stderr(&output));
+    let table_ends = at("Your report: ");
+    for line in said[..table_ends].lines() {
+        assert!(line.chars().count() <= 80, "{} columns: {line}", line.chars().count());
+    }
+}
+
+/// Seven apps have findings. The table lists the five a person would look
+/// at first and says that two more are in the report; asked for the table
+/// alone, the scan prints all seven and nothing else, and writes no report
+/// it was not asked for.
+#[test]
+fn a_long_table_is_cut_and_the_table_alone_is_whole() {
+    let home = tempfile::tempdir().unwrap();
+    let apps = home.path().join("apps");
+    for number in 0..7 {
+        let id = format!("org.example.app{number}");
+        variant(&apps, &format!("App{number}.app"), &id, id.as_bytes());
+    }
+    let scan = |options: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_exposure"))
+            .env("HOME", home.path())
+            .env("XDG_DATA_HOME", home.path().join("data"))
+            .args(["scan", "--no-cache"])
+            .args(options)
+            .arg(&apps)
+            .output()
+            .unwrap()
+    };
+    let listed =
+        |said: &str| said.lines().filter(|line| line.starts_with("Skeleton 1.0.0")).count();
+
+    let cut = stdout(&scan(&[]));
+    assert_eq!(listed(&cut), 5, "{cut}");
+    assert!(
+        cut.contains(
+            "2 more apps with findings are in the report. `exposure scan --table-only` lists\n\
+             every one."
+        ),
+        "{cut}"
+    );
+    // Apps named alike are told apart by their app ids.
+    assert!(cut.contains("Skeleton 1.0.0 (macOS app, org.example.app0)"), "{cut}");
+    // The help names the same cap.
+    let help = stdout(&exposure(&["--help"]));
+    assert!(help.contains("lists the 5 apps and browser extensions"), "{help}");
+    let report = if cfg!(target_os = "macos") {
+        home.path().join("Library/Application Support/exposure/report.html")
+    } else {
+        home.path().join("data/exposure/report.html")
+    };
+    assert!(report.exists());
+    fs::remove_file(&report).unwrap();
+
+    let output = scan(&["--table-only"]);
+    let whole = stdout(&output);
+    assert_eq!(listed(&whole), 7, "{whole}");
+    assert!(!whole.contains(" more "), "{whole}");
+    assert!(whole.starts_with("App\n  Company\n"), "{whole}");
+    assert!(!whole.contains("Your report") && !whole.contains("attention"), "{whole}");
+    assert!(output.stderr.is_empty(), "{}", stderr(&output));
+    assert!(!report.exists(), "a scan asked for the table alone writes no report of its own");
+
+    // A report that is asked for is still written, and the gate still closes.
+    let json = home.path().join("report.json");
+    let output = scan(&["--table-only", "--json", text(&json), "--fail-on", "company:sentry"]);
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+    assert_eq!(listed(&String::from_utf8(output.stdout).unwrap()), 7);
+    let saved: Report = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
+    assert_eq!(saved.claims.len(), 7);
+}
+
+/// `--no-table` leaves the table out and the rest as it is. A report that
+/// goes to standard output, by any name, is never mixed with the table:
+/// what a program reads there is the report and nothing else.
+#[test]
+fn the_table_can_be_left_out_and_never_ends_up_inside_a_report() {
+    let home = tempfile::tempdir().unwrap();
+    let scan = |options: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_exposure"))
+            .env("HOME", home.path())
+            .env("XDG_DATA_HOME", home.path().join("data"))
+            .args(["scan", "--no-cache", FIXTURE])
+            .args(options)
+            .output()
+            .unwrap()
+    };
+    let without = stdout(&scan(&["--no-table"]));
+    assert!(without.starts_with("\nYour report: "), "{without}");
+    assert!(!without.contains("Grade, confidence"), "{without}");
+    assert!(without.contains("1. [Low] Sentry"), "{without}");
+    // With the report in a file of the person's choosing, nothing is printed.
+    let json = home.path().join("quiet.json");
+    let output = scan(&["--no-table", "--json", text(&json)]);
+    assert!(output.status.success() && json.exists(), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{}", stdout(&output));
+
+    for file in ["-", "/dev/stdout"] {
+        let output = scan(&["--json", file]);
+        let report: Report = serde_json::from_slice(&output.stdout)
+            .unwrap_or_else(|error| panic!("--json {file}: {error}: {}", stdout(&output)));
+        assert_eq!(report.claims.len(), 1);
+        let page = stdout(&scan(&["--html", file]));
+        assert!(page.starts_with("<!doctype html>\n") && page.ends_with("</html>\n"), "{file}");
+        assert!(!page.contains("Grade, confidence"), "--html {file}");
+    }
+
+    // The table alone cannot share standard output with a report.
+    let output = scan(&["--table-only", "--json", "-"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("--table-only cannot be given when a report goes to"));
+    let output = scan(&["--table-only", "--json", "/dev/stdout"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty(), "{}", stdout(&output));
+    assert!(stderr(&output).contains("--table-only cannot be given when a report goes to"));
+    let output = scan(&["--table-only", "--no-table"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }
 
 /// An app names itself, and the checklist prints that name on the

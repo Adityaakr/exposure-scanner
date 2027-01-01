@@ -1,0 +1,73 @@
+id = "sdk/sift"
+name = "Sift"
+entity = "sift"
+category = "fraud_detection"
+sources = [
+    "https://cdn.sift.com/s.js",
+    "https://crt.sh/?id=28866981591",
+    "https://crt.sh/?q=b-0.hexagon-cdn.com",
+    "https://developers.sift.com/docs/curl/javascript-api",
+    "https://raw.githubusercontent.com/SiftScience/sift-android/master/README.md",
+    "https://raw.githubusercontent.com/SiftScience/sift-android/master/sift/src/main/java/siftscience/android/Sift.java",
+    "https://raw.githubusercontent.com/SiftScience/sift-ios/master/Sift.podspec",
+    "https://raw.githubusercontent.com/SiftScience/sift-ios/master/Sift/Sift.h",
+    "https://raw.githubusercontent.com/SiftScience/sift-ios/master/Sift/Sift.m",
+    "https://registry.npmjs.org/sift-react-native",
+]
+
+# Fraud scoring. Its JavaScript snippet and mobile SDKs collect a device
+# fingerprint and send it with each page view or app event.
+#
+# cache_param holds the names of the fingerprint fields of the beacon that
+# s.js sends as `https://<tracker>/images/<number>.gif?...`: its second
+# parameter map, whose names all start with `f`. A site may set its own
+# tracker host (`_setTrackerUrl`), so the beacon is recognised by its shape
+# wherever it is sent. hexagon-cdn.com is in none of the company's own pages:
+# b-0.hexagon-cdn.com is the name on the certificate such a host answers
+# with, and certificate transparency logs show it issued to Sift Science,
+# Inc., with the hosts of its customers as alternative names.
+[match]
+android_class_prefix = ["siftscience.android."]
+npm_package = ["sift-react-native"]
+content_literal = [
+    { lit = "api3.siftscience.com", at = "host" },
+    { lit = "cdn.sift.com", at = "host" },
+    { lit = "window._sift", at = "word" },
+]
+dex_string = [{ lit = "api3.siftscience.com", at = "host" }]
+macho_token = [{ lit = "api3.siftscience.com", at = "host" }]
+cache_host = ["api3.siftscience.com", "cdn.sift.com", "hexagon-analytics.com", "hexagon-cdn.com"]
+cache_param = [
+    "fa",
+    "fad",
+    "fc",
+    "fcd",
+    "fce",
+    "fcg",
+    "fcp",
+    "fdm",
+    "ffc",
+    "fhc",
+    "fhdr",
+    "fic",
+    "fin",
+    "fl",
+    "fls",
+    "fm",
+    "fmf",
+    "fp",
+    "fpdf",
+    "fph",
+    "frm",
+    "fsh",
+    "fss",
+    "fsw",
+    "ft",
+    "fte",
+    "ftp",
+    "fts",
+    "fvch",
+    "fvf",
+    "pfe",
+]
+min_distinct = { cache_param = 16 }

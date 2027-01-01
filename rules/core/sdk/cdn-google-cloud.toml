@@ -1,0 +1,19 @@
+id = "sdk/cdn-google-cloud"
+name = "Google Cloud"
+entity = "google"
+category = "content_delivery"
+sources = [
+    "https://docs.cloud.google.com/run/docs/triggering/https-request",
+    "https://docs.cloud.google.com/storage/docs/request-endpoints",
+    "https://firebase.google.com/docs/hosting",
+    "https://knowledge.workspace.google.com/admin/support/troubleshooting/cname-record-values",
+]
+
+[match]
+cache_delivery = [
+    "c.storage.googleapis.com",
+    "firebaseapp.com",
+    "ghs.googlehosted.com",
+    "run.app",
+    "web.app",
+]

@@ -28,6 +28,14 @@
 //!   is not part of the bundle and is not read.
 //! * Every `PrivacyInfo.xcprivacy` file declares tracking domains
 //!   (`privacy_manifest`).
+//! * What the bundle ships to be started without the app being opened
+//!   (`installed_item`): the login items in `Contents/Library/LoginItems`,
+//!   the job files in `Contents/Library/LaunchAgents` and
+//!   `Contents/Library/LaunchDaemons`, the helper tools in
+//!   `Contents/Library/LaunchServices`, and the helper tools the property
+//!   list names under `SMPrivilegedExecutables`. These are access edges
+//!   too: the app ships them, and whether it registered any of them with
+//!   the system is not in the bundle.
 //!
 //! An SDK that is linked statically leaves no framework folder; its class
 //! names in the main executable are what finds it. An encrypted binary is
@@ -55,7 +63,7 @@ use std::path::{Path, PathBuf};
 
 use std::collections::BTreeSet;
 
-use xs_formats::{Budget, FormatError, host, info_plist, macho, privacy_manifest};
+use xs_formats::{Budget, FormatError, host, info_plist, launchd, macho, privacy_manifest};
 use xs_match::{ContentMatcher as _, Finding, HitAcc, Matchers};
 use xs_model::digest::BundleManifest;
 use xs_model::record::{
@@ -63,7 +71,7 @@ use xs_model::record::{
     EdgeType, Facts, ObjectKind, ObjectRef, Platform, Proof, Record, Region, Scope, Subject,
     SubjectKind, V1, declared,
 };
-use xs_model::{MatcherKind, RelPath, Sha256Digest, canon, text};
+use xs_model::{MatcherKind, RelPath, Sha256Digest, access, canon, text};
 
 use self::binary::{Binary, BinaryFindings};
 use crate::access::Asked;
@@ -202,6 +210,9 @@ pub(crate) struct Plan {
     /// property list gives none.
     folder_name: String,
     info: Option<info_plist::BundleInfo>,
+    /// The labels of the helper tools the property list names under
+    /// `SMPrivilegedExecutables`.
+    helpers: Vec<String>,
     manifest: BundleManifest,
     /// Names of the real folders under `Contents/Frameworks`, sorted.
     frameworks: Vec<String>,
@@ -327,6 +338,7 @@ fn plan_within(root: &Path, max_entries: usize) -> Plan {
         folder_name,
         info: None,
         manifest: BundleManifest::new(),
+        helpers: Vec::new(),
         frameworks: Vec::new(),
         files: Vec::new(),
         listing: Listing::new(),
@@ -379,13 +391,20 @@ fn read_info_plist(plan: &mut Plan) {
     }
     plan.files_read += 1;
     plan.bytes_read += bytes.len() as u64;
-    match info_plist::parse(&bytes) {
-        Ok(info) => plan.info = Some(info),
-        Err(FormatError::OverBudget(Budget::Bytes | Budget::Items | Budget::Depth)) => {
+    let helpers = launchd::helpers(&bytes);
+    plan.helpers = helpers.labels;
+    let parsed = info_plist::parse(&bytes);
+    // One note for the file, whichever of its two readers stopped.
+    match parsed.as_ref().err().copied().or(helpers.stopped) {
+        Some(FormatError::OverBudget(Budget::Bytes | Budget::Items | Budget::Depth)) => {
             plan.gaps.skipped(CoverageReason::OverBudget, location);
         }
-        Err(FormatError::Malformed) => plan.gaps.unrecognized(CoverageReason::ParseError, location),
+        Some(FormatError::Malformed) => {
+            plan.gaps.unrecognized(CoverageReason::ParseError, location);
+        }
+        None => {}
     }
+    plan.info = parsed.ok();
 }
 
 /// Lists the bundle without following symbolic links: the regular files to
@@ -733,6 +752,7 @@ fn sdk_edge(
             region,
             scope,
             max_sdk: None,
+            state: None,
         },
     })
 }
@@ -776,6 +796,7 @@ impl Declaration<'_> {
                     region: Region::PropertyList,
                     scope: self.scope,
                     max_sdk: None,
+                    state: None,
                 },
             }));
         }
@@ -785,6 +806,77 @@ impl Declaration<'_> {
 /// The host a declaration names, in the one spelling a record stores.
 fn declared_host(text: &str, reduce: impl Fn(&str) -> Option<String>) -> Option<String> {
     reduce(text).filter(|host| text::is_host(host))
+}
+
+/// Something a bundle ships to be started without the app being opened.
+struct Shipped {
+    /// The key of [`xs_model::access`] it is a witness of.
+    key: &'static str,
+    /// The folder that holds it, or the property list that names it.
+    location: RelPath,
+    region: Region,
+    /// The names found there, in byte order, each once.
+    names: Vec<String>,
+}
+
+/// Most names one such folder adds to a record's listing.
+const MAX_SHIPPED_NAMES: usize = 256;
+
+/// What the bundle ships to be started without being opened: the entries
+/// of the four folders macOS looks in (Apple, "Service Management"), by the
+/// files the listing found below them, and the helper tools the property
+/// list names.
+fn shipped_items(files: &[(RelPath, u64)], helpers: &[String]) -> Vec<Shipped> {
+    // Per folder: the key, and whether an entry is a bundle (a folder named
+    // `.app`) or a job file (`.plist`) or any file.
+    const FOLDERS: [(&str, &str, &str); 4] = [
+        ("Contents/Library/LaunchAgents", access::item::LAUNCH_AGENTS, ".plist"),
+        ("Contents/Library/LaunchDaemons", access::item::LAUNCH_DAEMONS, ".plist"),
+        ("Contents/Library/LaunchServices", access::item::PRIVILEGED_HELPER_TOOLS, ""),
+        ("Contents/Library/LoginItems", access::item::LOGIN_ITEMS, ".app"),
+    ];
+    let mut shipped = Vec::new();
+    for (folder, key, suffix) in FOLDERS {
+        let mut names: BTreeSet<&str> = BTreeSet::new();
+        for (path, _) in files {
+            let Some(rest) =
+                path.as_str().strip_prefix(folder).and_then(|rest| rest.strip_prefix('/'))
+            else {
+                continue;
+            };
+            let (first, below) = match rest.split_once('/') {
+                Some((first, _)) => (first, true),
+                None => (rest, false),
+            };
+            // A login item is a bundle, so a file below it; the others are
+            // files of the folder itself. A name that starts with a dot is
+            // no item: `._name.plist` is what copying from a volume without
+            // extended attributes leaves beside a file, and macOS hides it.
+            if !first.starts_with('.') && first.ends_with(suffix) && below == (suffix == ".app") {
+                names.insert(first);
+            }
+        }
+        if let (false, Some(location)) = (names.is_empty(), rel(folder)) {
+            let names = names.into_iter().take(MAX_SHIPPED_NAMES).map(str::to_owned).collect();
+            shipped.push(Shipped { key, location, region: Region::DirEntries, names });
+        }
+    }
+    let mut labels: Vec<String> = helpers
+        .iter()
+        .map(|label| text::clean(label, text::MAX_EXAMPLE_BYTES))
+        .filter(|label| !label.is_empty())
+        .collect();
+    labels.sort_unstable();
+    labels.dedup();
+    if let (false, Some(location)) = (labels.is_empty(), rel(INFO_PLIST)) {
+        shipped.push(Shipped {
+            key: access::item::PRIVILEGED_EXECUTABLES,
+            location,
+            region: Region::PropertyList,
+            names: labels,
+        });
+    }
+    shipped
 }
 
 /// Turns a plan and what was read into records, with the number of files
@@ -842,6 +934,15 @@ pub(crate) fn finish(
     let (code_edges, code_gaps) = code.finish(matchers, &mut plan.manifest);
     for (location, status, reason, items) in code_gaps {
         plan.gaps.add(status, reason, location, None, items);
+    }
+    // What the bundle ships to be started without being opened. The names
+    // are evidence, so each listing enters the manifest before the digest
+    // is taken.
+    let shipped = shipped_items(&plan.files, &plan.helpers);
+    for item in &shipped {
+        if item.region == Region::DirEntries {
+            plan.manifest.listing(item.location.clone(), item.names.iter().map(String::as_str));
+        }
     }
     // Results arrive largest file first. Records are a set, but the lists
     // below are walked in path order so that nothing depends on sizes.
@@ -925,10 +1026,25 @@ pub(crate) fn finish(
                 location,
                 region: Region::Entitlements,
                 max_sdk: None,
+                state: None,
             }
             .edge(&subject)
         }));
     }
+    records.extend(shipped.iter().filter_map(|item| {
+        Asked {
+            collector: Collector::MacosBundle,
+            matcher: MatcherKind::InstalledItem,
+            key: item.key,
+            count: u32::try_from(item.names.len()).unwrap_or(u32::MAX),
+            purpose: item.names.first().map(String::as_str),
+            location: &item.location,
+            region: item.region,
+            max_sdk: None,
+            state: None,
+        }
+        .edge(&subject)
+    }));
     // What the property list asks for, each with the purpose it states. A
     // usage description under a key this build has no permission for was
     // read and not understood.
@@ -944,6 +1060,7 @@ pub(crate) fn finish(
                 location: &location,
                 region: Region::PropertyList,
                 max_sdk: None,
+                state: None,
             };
             match asked.edge(&subject) {
                 Some(record) => records.push(record),

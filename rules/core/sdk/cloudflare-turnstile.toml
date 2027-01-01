@@ -1,0 +1,20 @@
+id = "sdk/cloudflare-turnstile"
+name = "Cloudflare Turnstile"
+entity = "cloudflare"
+category = "fraud_detection"
+sources = [
+    "https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/",
+    "https://developers.cloudflare.com/turnstile/get-started/mobile-implementation/",
+    "https://developers.cloudflare.com/turnstile/reference/content-security-policy/",
+]
+
+# A challenge that tells people from bots. It has no SDK of its own for
+# phones: an app shows it in a web view, from this host.
+[match]
+content_literal = [
+    { lit = "challenges.cloudflare-cn.com", at = "host" },
+    { lit = "challenges.cloudflare.com", at = "host" },
+]
+dex_string = [{ lit = "challenges.cloudflare.com", at = "host" }]
+macho_token = [{ lit = "challenges.cloudflare.com", at = "host" }]
+cache_host = ["challenges.cloudflare-cn.com", "challenges.cloudflare.com"]

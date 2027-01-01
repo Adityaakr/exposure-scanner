@@ -1,0 +1,10 @@
+{
+  "name": "com.example.notes.bridge",
+  "description": "made-up-value-7731",
+  "path": "/Applications/Notes.app/Contents/Helpers/native-host",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://abcdefghijklmnopabcdefghijklmnop/",
+    "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/"
+  ]
+}

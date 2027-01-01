@@ -15,7 +15,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use xs_model::EvidenceSet;
-use xs_model::record::{Browser, CoverageReason, Platform, Record, SubjectKind};
+use xs_model::record::{Browser, Collector, CoverageReason, Platform, Record, SubjectKind};
+use xs_model::report::AlsoRead;
 
 /// What macOS asks of a person for the scan to read a folder it protects.
 const FULL_DISK_ACCESS: &str = "allow your terminal app under System Settings > Privacy & \
@@ -51,6 +52,20 @@ impl NotChecked {
     }
 }
 
+/// What a scan that read `also_read` besides the artifacts left unread, of
+/// what a scan can be asked to read for a macOS app. Nothing when
+/// `evidence` holds no macOS app: there was nothing to read it for.
+#[must_use]
+pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<AlsoRead> {
+    let has_app = evidence.iter().any(|(_, record)| {
+        matches!(record, Record::Artifact(artifact) if artifact.collector == Collector::MacosBundle)
+    });
+    if !has_app {
+        return Vec::new();
+    }
+    AlsoRead::ALL.into_iter().filter(|kind| !also_read.contains(kind)).collect()
+}
+
 /// The subjects of `evidence` the scan could not look at at all: those with
 /// a coverage record about the whole of them, for want of a privilege or
 /// because the read was refused, and no artifact record of files read, which
@@ -65,6 +80,7 @@ pub fn not_checked(evidence: &EvidenceSet) -> Vec<NotChecked> {
         match record {
             Record::Coverage(note)
                 if note.location.is_none()
+                    && note.subject.kind != SubjectKind::Folders
                     && matches!(
                         note.reason,
                         CoverageReason::NoPrivilege | CoverageReason::Unreadable

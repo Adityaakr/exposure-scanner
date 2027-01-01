@@ -1,0 +1,8 @@
+id = "sdk/cdn-fly"
+name = "Fly.io"
+entity = "fly"
+category = "content_delivery"
+sources = ["https://docs.fly.io/networking/custom-domain"]
+
+[match]
+cache_delivery = ["fly.dev"]

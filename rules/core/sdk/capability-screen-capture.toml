@@ -1,0 +1,27 @@
+id = "sdk/capability-screen-capture"
+name = "Screen capture"
+# The contents of the screen or of other apps' windows. Screen sharing and
+# screenshots are built on the same calls. In a script it is the call that
+# lists what can be captured, with its bracket, and not the name of
+# Electron's module or of the function: libraries carry those in lists of
+# Electron's modules and in the names of what they wrap.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/documentation/coregraphics/cgdisplaycreateimage",
+    "https://developer.apple.com/documentation/coregraphics/cgrequestscreencaptureaccess()",
+    "https://developer.apple.com/documentation/coregraphics/cgwindowlistcreateimage",
+    "https://developer.apple.com/documentation/screencapturekit/scshareablecontent",
+    "https://registry.npmjs.org/screenshot-desktop",
+    "https://www.electronjs.org/docs/latest/api/desktop-capturer",
+]
+
+[match]
+npm_package = ["screenshot-desktop"]
+content_literal = [{ lit = "desktopCapturer.getSources(", at = "none" }]
+macho_token = [
+    { lit = "SCShareableContent", at = "word" },
+    { lit = "_CGDisplayCreateImage", at = "word" },
+    { lit = "_CGRequestScreenCaptureAccess", at = "word" },
+    { lit = "_CGWindowListCreateImage", at = "word" },
+]

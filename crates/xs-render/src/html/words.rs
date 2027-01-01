@@ -10,9 +10,11 @@
 use alloc::format;
 use alloc::string::String;
 
-use xs_model::Confidence;
 use xs_model::matcher::MatcherKind;
-use xs_model::record::{CoverageReason, CoverageStatus, Grade, Platform, Region, Scope};
+use xs_model::record::{
+    CoverageReason, CoverageStatus, FOLDERS_HOME, Grade, ItemState, Platform, Region, Scope,
+};
+use xs_model::{Claim, Confidence, access};
 
 /// The channel ladder, lowest rung first.
 pub(crate) const CHANNEL_LADDER: [Grade; 4] =
@@ -71,7 +73,11 @@ pub(crate) const fn grade_meaning(grade: Grade) -> &'static str {
             "The app ships this code. That shows the code is present, not that it runs or \
              sends anything."
         }
-        Grade::Contacts => "The operating system or a capture recorded a connection.",
+        Grade::Contacts => {
+            "A connection was recorded: the HTTP cache the app keeps on this device holds an \
+             answer from there, so the app fetched from it at some time. That shows a \
+             connection was made, not what was sent."
+        }
         Grade::Confirmed => {
             "The receiver's own records list the app as a sender, or a payload was inspected."
         }
@@ -79,6 +85,19 @@ pub(crate) const fn grade_meaning(grade: Grade) -> &'static str {
         Grade::Granted => "The permission was allowed on this device.",
         Grade::Used => "The operating system logged an access.",
     }
+}
+
+/// What the grade of `claim` shows. What is set up so that an app is
+/// started on its own is graded like a permission it asks for, and is said
+/// in its own words: nothing was asked of anyone, and a file does not say
+/// who wrote it.
+pub(crate) fn grade_meaning_of(claim: &Claim) -> &'static str {
+    if claim.grade == Grade::Requested && claim.category == access::CATEGORY_BACKGROUND {
+        return "A file that starts one of the app's programs, or that names the app, is in \
+                place, or the app ships one. That shows it is set up: not who put the file \
+                there, and not that the program is running now.";
+    }
+    grade_meaning(claim.grade)
 }
 
 /// The graded fact about a thing found in `apps` of the `scanned` apps:
@@ -108,7 +127,10 @@ pub(crate) const fn confidence_name(confidence: Confidence) -> &'static str {
 pub(crate) const fn confidence_meaning(confidence: Confidence) -> &'static str {
     match confidence {
         Confidence::High => "a name read from a structured table, or the app's own declaration",
-        Confidence::Medium => "text found in the app's own code or in a binary's data",
+        Confidence::Medium => {
+            "text found in the app's own code or in a binary's data, or the shape of a request \
+             in the app's cache"
+        }
         Confidence::Low => "text found inside a bundled library or a resource",
     }
 }
@@ -141,6 +163,25 @@ pub(crate) const fn matcher_words(matcher: MatcherKind) -> &'static str {
         MatcherKind::Entitlement => "An entitlement in the app's code signature",
         MatcherKind::AndroidPermission => "A permission the app's manifest asks for",
         MatcherKind::ExtensionManifest => "A permission the extension's manifest asks for",
+        MatcherKind::CacheHost => "A host the app's own HTTP cache holds an answer from",
+        MatcherKind::CacheParam => {
+            "The names of the query parameters of a request in the app's own HTTP cache"
+        }
+        MatcherKind::CacheDelivery => {
+            "The name the app's own HTTP cache stored as the one that answers for a host"
+        }
+        MatcherKind::CacheAlias => {
+            "A host under the app's own domain whose other name (its DNS alias), as the app's \
+             own HTTP cache stored it, is under this domain"
+        }
+        MatcherKind::CacheCertificate => {
+            "A host under the app's own domain that answered with a certificate for a name \
+             under this domain, as the app's own HTTP cache stored it"
+        }
+        MatcherKind::InstalledItem => {
+            "Something set up so that a program of the app is started without the app being \
+             opened"
+        }
     }
 }
 
@@ -162,6 +203,13 @@ pub(crate) const fn region_words(region: Region) -> &'static str {
         Region::Entitlements => "the entitlements in the code signature",
         Region::Permissions => "the permissions the manifest asks for",
         Region::ManifestKey => "the entries the manifest lists under that key",
+        Region::HttpCache => {
+            "the entries of the HTTP cache the app keeps in your home folder (hosts, the names \
+             of query parameters, DNS aliases and certificate names; no page, cookie or \
+             parameter value was read)"
+        }
+        Region::HomeFolder => "a file in your home folder, outside the app",
+        Region::SystemFolder => "a file in the computer's shared folders, outside the app",
     }
 }
 
@@ -180,7 +228,49 @@ pub(crate) const fn scope_words(scope: Scope) -> &'static str {
 pub(crate) fn count_words(region: Region, count: u32) -> String {
     match region {
         Region::Files => plural(count.into(), "file", "files"),
+        Region::HttpCache => plural(count.into(), "cached answer", "cached answers"),
         _ => plural(count.into(), "match", "matches"),
+    }
+}
+
+/// What the scan found on this Mac of the other side of a Native Messaging
+/// manifest: the browser whose folder holds it, and the extension it lets
+/// start the app's program.
+pub(crate) const fn state_words(state: ItemState) -> &'static str {
+    match state {
+        ItemState::BrowserUnused => {
+            "The folder of this browser holds this file and no profile, so nothing shows that \
+             the browser is used here."
+        }
+        ItemState::ExtensionAbsent => {
+            "The extension is not installed in any profile of this browser, so nothing can \
+             use this yet."
+        }
+        ItemState::ExtensionInstalled => {
+            "The extension is installed in a profile of this browser, so it can start the \
+             app's program and exchange messages with it."
+        }
+    }
+}
+
+/// What the marker of a piece of evidence is, as the label beside it.
+pub(crate) const fn marker_label(matcher: MatcherKind) -> &'static str {
+    match matcher {
+        MatcherKind::CacheAlias | MatcherKind::CacheCertificate => "The app's own host",
+        MatcherKind::InstalledItem => "Where",
+        _ => "Marker",
+    }
+}
+
+/// What the example of a piece of evidence is, as the label beside it.
+pub(crate) const fn example_label(matcher: MatcherKind) -> &'static str {
+    match matcher {
+        MatcherKind::CacheAlias => "Answered under",
+        MatcherKind::CacheCertificate => "Certificate for",
+        MatcherKind::CacheHost | MatcherKind::CacheDelivery => "Name",
+        MatcherKind::CacheParam => "Request",
+        MatcherKind::InstalledItem => "Names",
+        _ => "Example",
     }
 }
 
@@ -210,10 +300,22 @@ pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
              is never followed."
         }
         CoverageReason::CompiledScript => {
-            "Compiled JavaScript (V8 bytecode) is not searched: its text is not stored as plain \
-             bytes, so an SDK inside it would not be found."
+            "Compiled JavaScript (a V8 code cache, .jsc). It was searched as bytes for the text \
+             it stores as plain characters, the way a script is. Its compiled code was not \
+             decoded, so an SDK whose names are stored another way would not be found, and \
+             what the code does was not read."
+        }
+        CoverageReason::SharedName => {
+            "More than one scanned app goes by the name of this folder, so what it holds \
+             could not be said to be one app's. It was not read."
         }
     }
+}
+
+/// What the folders outside the apps are called, by the id of their
+/// subject: the user's own, or those every user of the computer shares.
+pub(crate) fn folders_words(id: &str) -> &'static str {
+    if id == FOLDERS_HOME { "Your home folder" } else { "This computer's shared folders" }
 }
 
 pub(crate) const fn status_words(status: CoverageStatus) -> &'static str {
@@ -338,6 +440,7 @@ mod tests {
         assert_eq!(plural(2, "company", "companies"), "2 companies");
         assert_eq!(count_words(Region::Files, 1), "1 file");
         assert_eq!(count_words(Region::ClassDefs, 2), "2 matches");
+        assert_eq!(count_words(Region::HttpCache, 29), "29 cached answers");
     }
 
     #[test]

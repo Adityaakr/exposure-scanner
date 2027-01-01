@@ -1,0 +1,17 @@
+id = "sdk/capability-environment-check"
+name = "Virtual machine check"
+# Whether the app runs inside a virtual machine: the name macOS answers
+# that question under. Two kinds of check are left out because finding them
+# says nothing. A check for an attached debugger: the calls that make one
+# are in nearly every app, through the libraries it is built with. And the
+# npm packages that check for a container or for Windows' Linux subsystem
+# (is-docker, is-inside-container, is-wsl): they come with the package
+# that opens a link in the browser, and so are in most Electron apps.
+component = true
+category = "device_inspection"
+sources = [
+    "https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/hvg_sysctl.c",
+]
+
+[match]
+macho_token = [{ lit = "kern.hv_vmm_present", at = "word" }]

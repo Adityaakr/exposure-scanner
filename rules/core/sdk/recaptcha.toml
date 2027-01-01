@@ -1,0 +1,26 @@
+id = "sdk/recaptcha"
+name = "reCAPTCHA"
+entity = "google"
+category = "fraud_detection"
+sources = [
+    "https://developers.google.com/recaptcha/docs/display",
+    "https://developers.google.com/recaptcha/docs/faq",
+    "https://docs.cloud.google.com/recaptcha/docs/instrument-android-apps",
+    "https://docs.cloud.google.com/recaptcha/docs/instrument-ios-apps",
+    "https://registry.npmjs.org/@google-cloud/recaptcha-enterprise-react-native/-/recaptcha-enterprise-react-native-18.9.4.tgz",
+]
+
+# A challenge and a risk score that tell people from bots. On the web it is
+# served from a path of www.google.com, which a cache entry's host alone does
+# not tell from the rest of that site, so only its own hosts are cache hosts.
+[match]
+android_class_prefix = ["com.google.android.recaptcha."]
+npm_package = ["@google-cloud/recaptcha-enterprise-react-native"]
+content_literal = [
+    { lit = "www.google.com/recaptcha/", at = "none" },
+    { lit = "www.gstatic.com/recaptcha/", at = "none" },
+    { lit = "www.recaptcha.net", at = "host" },
+]
+dex_string = [{ lit = "www.recaptcha.net", at = "host" }]
+apple_framework = ["RecaptchaEnterprise.framework"]
+cache_host = ["recaptcha.google.com", "recaptcha.net", "recaptchaenterprise.googleapis.com"]

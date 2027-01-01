@@ -11,9 +11,10 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::cmp::Reverse;
 
+use xs_model::claim::category_name;
 use xs_model::pack::{Entity, Pack};
 use xs_model::record::{
-    Browser, CoverageRecord, EdgeType, Grade, ObjectKind, Record, RecordId, Subject,
+    Browser, CoverageRecord, EdgeType, Grade, ObjectKind, Record, RecordId, Subject, SubjectKind,
 };
 use xs_model::{Claim, EvidenceSet, Headline, MatcherKind, SubjectDigest, Uncounted};
 use xs_model::{access, permission};
@@ -67,7 +68,12 @@ impl<'a> App<'a> {
     }
 
     /// The name to show: the one the app declares, or else its app id.
+    /// The folders outside the apps are no app, and are called what they
+    /// are.
     pub(crate) fn title(&self) -> &'a str {
+        if self.subject.kind == SubjectKind::Folders {
+            return super::words::folders_words(&self.subject.id);
+        }
         self.name.unwrap_or(&self.subject.id)
     }
 
@@ -226,6 +232,10 @@ pub(crate) struct View<'a> {
     /// name, with the names of its SDKs in categories the headline does not
     /// count.
     pub(crate) uncounted: Vec<(&'a Entity, Vec<&'a str>)>,
+    /// The connections recorded beside the headline: each company, by
+    /// name, with the names of what of it was contacted, in categories the
+    /// headline does not count.
+    pub(crate) contacted: Vec<(&'a Entity, Vec<&'a str>)>,
 }
 
 impl<'a> View<'a> {
@@ -318,17 +328,24 @@ impl<'a> View<'a> {
 
         let coverage_notes =
             evidence.iter().filter(|(_, record)| matches!(record, Record::Coverage(_))).count();
-        let mut uncounted: Vec<(&'a Entity, Vec<&'a str>)> = Vec::new();
-        for (company, sdks) in Uncounted::android(claims).by_company {
-            let Some(entity) = pack.entity(company) else { continue };
-            let mut names: Vec<&'a str> = sdks
-                .into_iter()
-                .map(|id| pack.rule(id).map_or(id, |rule| rule.name.as_str()))
-                .collect();
-            names.sort_by_key(|name| name.to_lowercase());
-            uncounted.push((entity, names));
-        }
-        uncounted.sort_by_key(|(entity, _)| (entity.name.to_lowercase(), entity.id.as_str()));
+        // Each company by name, with the names of its rules, or the host
+        // itself where the claim is about a host.
+        let named = |tally: Uncounted<'a>| {
+            let mut listed: Vec<(&'a Entity, Vec<&'a str>)> = Vec::new();
+            for (company, objects) in tally.by_company {
+                let Some(entity) = pack.entity(company) else { continue };
+                let mut names: Vec<&'a str> = objects
+                    .into_iter()
+                    .map(|id| pack.rule(id).map_or(id, |rule| rule.name.as_str()))
+                    .collect();
+                names.sort_by_key(|name| name.to_lowercase());
+                listed.push((entity, names));
+            }
+            listed.sort_by_key(|(entity, _)| (entity.name.to_lowercase(), entity.id.as_str()));
+            listed
+        };
+        let uncounted = named(Uncounted::android(claims));
+        let contacted = named(Uncounted::contacted(claims));
         Ok(Self {
             apps,
             index,
@@ -348,6 +365,7 @@ impl<'a> View<'a> {
                 .map(|category| category.name.as_str())
                 .collect(),
             uncounted,
+            contacted,
         })
     }
 
@@ -405,9 +423,10 @@ fn finding<'a>(claim: &'a Claim, pack: &'a Pack) -> Result<Finding<'a>, RenderEr
     let entity = |id: &'a str| pack.entity(id).ok_or_else(|| unknown("company", id));
 
     let category = match claim.edge {
-        EdgeType::Channel => pack
-            .category(&claim.category)
-            .map(|category| Category { name: &category.name, headline: category.headline }),
+        EdgeType::Channel => pack.category(&claim.category).map(|category| Category {
+            name: category_name(&claim.category, claim.company.is_some(), &category.name),
+            headline: category.headline,
+        }),
         EdgeType::Access if claim.category == permission::CATEGORY => {
             Some(Category { name: permission::CATEGORY_NAME, headline: false })
         }

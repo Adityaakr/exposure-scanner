@@ -24,7 +24,7 @@ const GOOGLE_TEAM: &str = "EQHXZ8M8AV";
 
 /// A pack with a company in a counted category whose name needs escaping,
 /// a company that owns another, and a component.
-fn pack() -> Pack {
+pub(crate) fn pack() -> Pack {
     Pack::new(vec![LoadedLayer { layer: layer(), sha256: Sha256Digest::of(b"pack") }]).unwrap()
 }
 
@@ -91,15 +91,16 @@ fn layer() -> Layer {
     }
 }
 
-fn meta(pack: &Pack) -> ReportMeta {
+pub(crate) fn meta(pack: &Pack) -> ReportMeta {
     ReportMeta {
         scanner: Scanner { name: "exposure".into(), version: "0.1.0".into() },
         packs: pack.refs(),
         scope: Some(ScanScope::Given),
+        also_read: Vec::new(),
     }
 }
 
-fn subject(platform: Platform, id: &str, seed: u8) -> Subject {
+pub(crate) fn subject(platform: Platform, id: &str, seed: u8) -> Subject {
     let digest = Sha256Digest::of(&[seed]);
     Subject {
         kind: SubjectKind::App,
@@ -113,7 +114,7 @@ fn subject(platform: Platform, id: &str, seed: u8) -> Subject {
     }
 }
 
-fn artifact(subject: &Subject, name: &str, team_id: Option<&str>) -> Record {
+pub(crate) fn artifact(subject: &Subject, name: &str, team_id: Option<&str>) -> Record {
     Record::Artifact(ArtifactRecord {
         v: V1,
         collector: Collector::MacosBundle,
@@ -132,7 +133,12 @@ fn artifact(subject: &Subject, name: &str, team_id: Option<&str>) -> Record {
 }
 
 /// An edge from `subject` to the SDK of `rule`.
-fn sdk(subject: &Subject, rule: &str, matcher: MatcherKind, example: Option<&str>) -> Record {
+pub(crate) fn sdk(
+    subject: &Subject,
+    rule: &str,
+    matcher: MatcherKind,
+    example: Option<&str>,
+) -> Record {
     Record::Edge(EdgeRecord {
         v: V1,
         collector: Collector::MacosBundle,
@@ -150,12 +156,13 @@ fn sdk(subject: &Subject, rule: &str, matcher: MatcherKind, example: Option<&str
             region: Region::DirEntries,
             scope: Scope::Dependency,
             max_sdk: None,
+            state: None,
         },
     })
 }
 
 /// An edge from `subject` to the host its update feed is on.
-fn feed(subject: &Subject, host: &str) -> Record {
+pub(crate) fn feed(subject: &Subject, host: &str) -> Record {
     let Record::Edge(mut edge) = sdk(subject, "sdk/sparkle", MatcherKind::UpdateFeed, None) else {
         unreachable!()
     };
@@ -168,7 +175,12 @@ fn feed(subject: &Subject, host: &str) -> Record {
     Record::Edge(edge)
 }
 
-fn gap(subject: &Subject, reason: CoverageReason, location: &str, bytes: Option<u64>) -> Record {
+pub(crate) fn gap(
+    subject: &Subject,
+    reason: CoverageReason,
+    location: &str,
+    bytes: Option<u64>,
+) -> Record {
     Record::Coverage(CoverageRecord {
         v: V1,
         collector: Collector::MacosBundle,
@@ -181,7 +193,7 @@ fn gap(subject: &Subject, reason: CoverageReason, location: &str, bytes: Option<
     })
 }
 
-fn set(records: impl IntoIterator<Item = Record>) -> EvidenceSet {
+pub(crate) fn set(records: impl IntoIterator<Item = Record>) -> EvidenceSet {
     let mut set = EvidenceSet::new();
     for record in records {
         set.insert(record).unwrap();
@@ -197,7 +209,7 @@ fn set(records: impl IntoIterator<Item = Record>) -> EvidenceSet {
 /// * *Mail*, signed by Google: Crashlytics, which Firebase operates.
 /// * *Droid*, an Android package: Acme's analytics SDK.
 /// * *Clean*: nothing.
-fn evidence() -> EvidenceSet {
+pub(crate) fn evidence() -> EvidenceSet {
     let notes = subject(Platform::Macos, "org.example.notes", 1);
     let mail = subject(Platform::Macos, "com.google.mail", 2);
     let droid = subject(Platform::Android, "org.example.droid", 3);
@@ -219,7 +231,7 @@ fn evidence() -> EvidenceSet {
     ])
 }
 
-fn claims(evidence: &EvidenceSet, pack: &Pack) -> Vec<Claim> {
+pub(crate) fn claims(evidence: &EvidenceSet, pack: &Pack) -> Vec<Claim> {
     xs_derive::derive(evidence, pack).unwrap()
 }
 
@@ -478,6 +490,7 @@ fn render_with(strings: &Strings) -> (Element, String) {
         scanner: Scanner { name: strings.scanner.into(), version: strings.scanner_version.into() },
         packs: pack.refs(),
         scope: Some(ScanScope::Given),
+        also_read: Vec::new(),
     };
     let document = html(&claims, &evidence, &meta, &pack).unwrap();
     (render(&claims, &evidence, &meta, &pack), document)
@@ -555,6 +568,7 @@ fn characters_a_record_may_not_hold_are_replaced_wherever_they_come_from() {
         scanner: Scanner { name: "exposure\u{202e}erusopxe".into(), version: "1\u{0}\n2".into() },
         packs: pack.refs(),
         scope: None,
+        also_read: Vec::new(),
     };
     let root = render(&claims(&evidence, &pack), &evidence, &meta, &pack);
     let about = section(&root, "about").text();
@@ -1141,6 +1155,69 @@ fn beside_zero_counts_android_names_the_sdks_they_leave_out() {
     assert!(root.descendants().into_iter().all(|e| !e.has_class("beside")));
 }
 
+/// A connection recorded to a company in a category the counts leave out
+/// is said beside them, with the company's name (the owner of the service,
+/// as everywhere in the report), so that "0 companies with a recorded
+/// connection" does not read as "no connection was recorded".
+#[test]
+fn beside_the_counts_the_connections_they_leave_out_are_named() {
+    let pack = pack();
+    let mail = subject(Platform::Macos, "com.example.mail", 2);
+    let Record::Edge(mut recorded) =
+        sdk(&mail, "sdk/crashlytics", MatcherKind::CacheHost, Some("api.firebaseio.com"))
+    else {
+        unreachable!()
+    };
+    recorded.collector = Collector::MacosHttpCache;
+    recorded.proof.token = "firebaseio.com".into();
+    recorded.proof.location =
+        RelPath::new("Library/Application Support/Mail/Cache/Cache_Data").unwrap();
+    recorded.proof.region = Region::HttpCache;
+    recorded.proof.scope = Scope::Resource;
+    let evidence = set([artifact(&mail, "Mail", None), Record::Edge(recorded)]);
+    let claims = claims(&evidence, &pack);
+    assert_eq!(claims.iter().map(|claim| claim.grade).collect::<Vec<_>>(), [Grade::Contacts]);
+    assert_eq!(xs_model::Headline::of(&claims), xs_model::Headline::default());
+
+    let root = render(&claims, &evidence, &meta(&pack), &pack);
+    let summary = section(&root, "summary");
+    let opener: Vec<String> = summary
+        .named("summary")
+        .into_iter()
+        .map(Element::text)
+        .filter(|text| text.starts_with("The three headline counts"))
+        .collect();
+    assert_eq!(
+        opener,
+        ["The three headline counts: 0 companies with a recorded connection, 0 companies \
+          whose code the apps ship and 0 apps with a third-party channel. None of the \
+          findings adds to them. Beside them, a connection was recorded to 1 company in \
+          other categories."]
+    );
+    let beside: Vec<String> = summary
+        .descendants()
+        .into_iter()
+        .filter(|e| e.has_class("beside"))
+        .map(Element::text)
+        .collect();
+    assert_eq!(
+        beside,
+        ["Beside these counts, a connection was recorded to 1 company in categories the \
+          counts leave out: Google LLC (Crashlytics). They are in the list of what was \
+          found and in the findings below."]
+    );
+
+    // Code that is only present is no recorded connection.
+    let evidence = set([
+        artifact(&mail, "Mail", None),
+        sdk(&mail, "sdk/crashlytics", MatcherKind::MachoObjcClass, None),
+    ]);
+    let present = xs_derive::derive(&evidence, &pack).unwrap();
+    let root = render(&present, &evidence, &meta(&pack), &pack);
+    assert!(root.descendants().into_iter().all(|e| !e.has_class("beside")));
+    assert!(!section(&root, "summary").text().contains("Beside them"));
+}
+
 /// The navigation is written from the sections that are on the page: one
 /// link per section, in the order of the page.
 #[test]
@@ -1276,12 +1353,12 @@ fn coverage_lists_every_app_and_everything_that_was_set_aside() {
 fn a_missing_main_executable_and_compiled_script_are_set_aside_in_plain_words() {
     let pack = pack();
     let app = subject(Platform::Macos, "org.example.notes", 1);
-    let gap = |reason, location: &str, count| {
+    let gap = |status, reason, location: &str, count| {
         Record::Coverage(CoverageRecord {
             v: V1,
             collector: Collector::MacosBundle,
             subject: app.clone(),
-            status: CoverageStatus::Skipped,
+            status,
             reason,
             location: Some(RelPath::new(location).unwrap()),
             bytes: None,
@@ -1290,8 +1367,13 @@ fn a_missing_main_executable_and_compiled_script_are_set_aside_in_plain_words() 
     };
     let evidence = set([
         artifact(&app, "Notes", None),
-        gap(CoverageReason::Missing, "Contents/MacOS/Notes", 1),
-        gap(CoverageReason::CompiledScript, "Contents/Resources/app.asar", 5),
+        gap(CoverageStatus::Skipped, CoverageReason::Missing, "Contents/MacOS/Notes", 1),
+        gap(
+            CoverageStatus::Unrecognized,
+            CoverageReason::CompiledScript,
+            "Contents/Resources/app.asar",
+            5,
+        ),
     ]);
     let root = render(&[], &evidence, &meta(&pack), &pack);
     let table = section(&root, "coverage").named("table")[1];
@@ -1314,9 +1396,11 @@ fn a_missing_main_executable_and_compiled_script_are_set_aside_in_plain_words() 
             [
                 "Notes",
                 "Contents/Resources/app.asar",
-                "Not read",
-                "Compiled JavaScript (V8 bytecode) is not searched: its text is not stored as \
-                 plain bytes, so an SDK inside it would not be found. 5 files.",
+                "Read, not understood",
+                "Compiled JavaScript (a V8 code cache, .jsc). It was searched as bytes for the \
+                 text it stores as plain characters, the way a script is. Its compiled code \
+                 was not decoded, so an SDK whose names are stored another way would not be \
+                 found, and what the code does was not read. 5 files.",
             ],
         ]
     );
@@ -1383,6 +1467,83 @@ fn a_package_that_could_not_be_read_is_set_aside_and_not_counted_as_scanned() {
     assert!(records.text().contains("locked.apk · Android · build none, the file was not read"));
 }
 
+/// Folders outside the apps that the system kept from the scan are said
+/// once for the scan, not under an app, and the user's own are told from
+/// the computer's. Folders inside a place are counted, also when there is
+/// one, so that they never read as the whole of that place; a folder that
+/// itself was not read is named.
+#[test]
+fn folders_outside_the_apps_that_were_not_read_are_rows_of_their_own() {
+    let pack = pack();
+    let folders_by = |collector, id: &str, place: &str, count: u32| {
+        Record::Coverage(CoverageRecord {
+            v: V1,
+            collector,
+            subject: Subject {
+                kind: SubjectKind::Folders,
+                platform: Platform::Macos,
+                id: id.into(),
+                version: None,
+                digest: SubjectDigest::Unread,
+            },
+            status: CoverageStatus::Skipped,
+            reason: CoverageReason::NoPrivilege,
+            location: Some(RelPath::new(place).unwrap()),
+            bytes: None,
+            count,
+        })
+    };
+    let folders = |id: &str, place: &str, count: u32| {
+        folders_by(Collector::MacosInstalledItems, id, place, count)
+    };
+    let one = subject(Platform::Macos, "org.example.one", 4);
+    let two = subject(Platform::Macos, "org.example.two", 5);
+    let evidence = set([
+        artifact(&one, "One", None),
+        artifact(&two, "Two", None),
+        folders("home", "Library/Application Support/*", 10),
+        folders("home", "Library/LaunchAgents", 1),
+        folders("system", "Library/Application Support/*", 1),
+        // The same kind of fact, met by the reader of the app caches.
+        folders_by(Collector::MacosHttpCache, "home", "Library/Application Support", 1),
+    ]);
+    let root = render(&[], &evidence, &meta(&pack), &pack);
+
+    let summary = section(&root, "summary").text();
+    assert!(
+        summary.contains("2 apps scanned") && summary.contains("4 coverage notes"),
+        "{summary}"
+    );
+    assert!(!summary.contains("Not checked"), "{summary}");
+    let coverage = section(&root, "coverage");
+    let tables = coverage.named("table");
+    let mut aside: Vec<Vec<String>> = tables[1].named("tbody")[0]
+        .named("tr")
+        .into_iter()
+        .map(|row| row.named("td").into_iter().take(4).map(Element::text).collect())
+        .collect();
+    aside.sort();
+    let row = |whose: &str, place: &str| {
+        vec![
+            whose.to_string(),
+            place.to_string(),
+            "Not read".to_string(),
+            "The scanner lacks the permission this needs.".to_string(),
+        ]
+    };
+    assert_eq!(
+        aside,
+        [
+            row("This computer's shared folders", "1 folder in Library/Application Support"),
+            row("Your home folder", "10 folders in Library/Application Support"),
+            row("Your home folder", "Library/Application Support"),
+            row("Your home folder", "Library/LaunchAgents"),
+        ]
+    );
+    let records = section(&root, "records").text();
+    assert!(records.contains("home · macOS · folders outside the apps, not an app"), "{records}");
+}
+
 /// The coverage section starts with where the scan looked, and where it
 /// deliberately did not, in the words the README gives for each kind of
 /// scan. A page rendered from a report saved without a scope has none to
@@ -1424,7 +1585,7 @@ fn coverage_says_where_the_scan_looked_or_that_it_is_not_on_record() {
 #[test]
 fn every_coverage_reason_and_matcher_has_words() {
     use CoverageReason::{
-        CompiledScript, EncryptedBinary, Missing, NoPrivilege, OverBudget, ParseError,
+        CompiledScript, EncryptedBinary, Missing, NoPrivilege, OverBudget, ParseError, SharedName,
         SupersededVersion, UnexpectedCase, Unreadable, UnrecognizedRecord, UnsupportedFormat,
     };
     let reasons = [
@@ -1439,6 +1600,7 @@ fn every_coverage_reason_and_matcher_has_words() {
         UnsupportedFormat,
         Missing,
         CompiledScript,
+        SharedName,
     ];
     let mut seen: Vec<&str> = reasons.into_iter().map(words::reason_words).collect();
     seen.extend(MatcherKind::ALL.into_iter().map(words::matcher_words));
@@ -1787,6 +1949,7 @@ fn asks(subject: &Subject, key: &str) -> Record {
             region: Region::PropertyList,
             scope: Scope::AppCode,
             max_sdk: None,
+            state: None,
         },
     })
 }
@@ -1823,6 +1986,7 @@ fn extension(
                 region: Region::ManifestKey,
                 scope: Scope::AppCode,
                 max_sdk: None,
+                state: None,
             },
         }));
     }
@@ -2587,4 +2751,83 @@ fn the_steps_that_do_something_come_first() {
     assert!(under[0].starts_with("Block this host for Droid"), "{under:#?}");
     assert_eq!(under[1], "Droid documents no setting that turns off its analytics.");
     assert!(under.last().unwrap().starts_with("Or remove Droid"), "{under:#?}");
+}
+
+/// A domain an app declares and that its cache also shows answering for a
+/// host of the app's own is one finding. What it says to block is hosts:
+/// the app's own host from the cache records, and the domain itself when
+/// the app declares it for tracking. The property-list keys of the
+/// declarations are never given as hosts.
+#[test]
+fn a_domain_both_declared_and_seen_behind_the_app_s_host_blocks_hosts_and_never_keys() {
+    let notes = subject(Platform::Macos, "org.example.notes", 1);
+    let declared_as = |host: &str, rule: &str, matcher: MatcherKind, key: &str| {
+        let Record::Edge(mut edge) = feed(&notes, host) else { unreachable!() };
+        edge.rule = rule.into();
+        edge.grade = matcher.grade();
+        edge.proof.matcher = matcher;
+        edge.proof.token = key.into();
+        Record::Edge(edge)
+    };
+    let answered = |own: &str, behind: &str| {
+        let Record::Edge(mut edge) = feed(&notes, behind) else { unreachable!() };
+        edge.collector = Collector::MacosHttpCache;
+        edge.rule = declared::CLOAKED_HOST.into();
+        edge.grade = MatcherKind::CacheAlias.grade();
+        edge.proof.matcher = MatcherKind::CacheAlias;
+        edge.proof.token = own.into();
+        edge.proof.example = Some(format!("x.{behind}"));
+        edge.proof.location =
+            RelPath::new("Library/Application Support/Notes/Cache/Cache_Data").unwrap();
+        edge.proof.region = Region::HttpCache;
+        edge.proof.scope = Scope::Resource;
+        Record::Edge(edge)
+    };
+    let tracking_key = "NSPrivacyTrackingDomains";
+    let mut evidence = evidence_with_access();
+    for record in [
+        // A listed company's domain: the update feed is on it.
+        declared_as("acme.com", declared::UPDATE_FEED, MatcherKind::UpdateFeed, "SUFeedURL"),
+        answered("dl.example.org", "acme.com"),
+        // A domain nobody lists: declared for tracking.
+        declared_as(
+            "example-cdn.net",
+            declared::TRACKING_DOMAIN,
+            MatcherKind::PrivacyManifest,
+            tracking_key,
+        ),
+        answered("t.example.org", "example-cdn.net"),
+    ] {
+        evidence.insert(record).unwrap();
+    }
+    let mut layer = advised_layer();
+    layer.categories.push(Category {
+        id: "cloaked_host".into(),
+        name: "Third party behind a first-party name".into(),
+        headline: false,
+    });
+    let pack = Pack::new(vec![LoadedLayer { layer, sha256: Sha256Digest::of(b"pack") }]).unwrap();
+    let claims = claims(&evidence, &pack);
+    let root = render(&claims, &evidence, &meta(&pack), &pack);
+
+    let listed = finding(&root, &claims, "org.example.notes", "acme.com");
+    let steps_of = |finding: &Element| {
+        finding.named("ul").into_iter().find(|l| l.has_class("steps")).unwrap().text()
+    };
+    let listed = steps_of(listed);
+    assert!(listed.contains("Block this host for Notes"), "{listed}");
+    assert!(listed.contains("dl.example.org"), "{listed}");
+    assert!(!listed.contains("SUFeedURL"), "{listed}");
+
+    let unlisted = steps_of(finding(&root, &claims, "org.example.notes", "example-cdn.net"));
+    assert!(unlisted.contains("Block this host for Notes"), "{unlisted}");
+    assert!(unlisted.contains("example-cdn.net"), "{unlisted}");
+    // Nobody is named for the domain, so the app's own host is not offered.
+    assert!(!unlisted.contains("t.example.org"), "{unlisted}");
+    assert!(!unlisted.contains(tracking_key), "{unlisted}");
+
+    let actions = section(&root, "actions").text();
+    assert!(!actions.contains("SUFeedURL"), "{actions}");
+    assert!(!actions.contains(tracking_key), "{actions}");
+    assert!(actions.contains("example-cdn.net"), "{actions}");
 }

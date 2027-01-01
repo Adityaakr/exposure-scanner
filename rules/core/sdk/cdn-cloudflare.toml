@@ -1,0 +1,14 @@
+id = "sdk/cdn-cloudflare"
+name = "Cloudflare"
+entity = "cloudflare"
+category = "content_delivery"
+sources = [
+    "https://developers.cloudflare.com/dns/zone-setups/partial-setup/setup/",
+    "https://developers.cloudflare.com/pages/configuration/custom-domains/",
+    "https://developers.cloudflare.com/workers/configuration/routing/workers-dev/",
+]
+
+# Only what leaves a name behind: a site that uses Cloudflare's name servers is
+# proxied without an alias, and a cache stores none for it.
+[match]
+cache_delivery = ["cdn.cloudflare.net", "pages.dev", "workers.dev"]

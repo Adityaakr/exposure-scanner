@@ -950,6 +950,7 @@ fn records(reading: Reading) -> Vec<Record> {
                 region: Region::ManifestKey,
                 scope: Scope::AppCode,
                 max_sdk: None,
+                state: None,
             },
         }));
     }

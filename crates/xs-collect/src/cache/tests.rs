@@ -136,7 +136,14 @@ impl Lab {
     fn scan_with(&self, pack: &Pack, cache: Option<&Cache>) -> (EvidenceSet, ScanStats) {
         let found = discover::artifacts(&[self.apps()]).unwrap();
         let matchers = Matchers::build(pack).unwrap();
-        collect(&found, &matchers, &Pool::new(3).unwrap(), cache).unwrap()
+        let outside = crate::Outside {
+            device: crate::Device { home: None, root: Path::new("/") },
+            app_cache: false,
+            installed_items: false,
+        };
+        let (evidence, stats, _) =
+            collect(&found, &matchers, &Pool::new(3).unwrap(), cache, &outside).unwrap();
+        (evidence, stats)
     }
 
     /// The file the cache keeps about the app at `name`.

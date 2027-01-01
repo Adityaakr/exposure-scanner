@@ -1,0 +1,45 @@
+id = "sdk/fingerprint"
+name = "Fingerprint"
+entity = "fingerprintjs"
+category = "fraud_detection"
+sources = [
+    "https://docs.fingerprint.com/docs/android-sdk.md",
+    "https://docs.fingerprint.com/docs/js-agent-csp.md",
+    "https://docs.fingerprint.com/docs/regions.md",
+    "https://raw.githubusercontent.com/fingerprintjs/fingerprintjs-android/main/README.md",
+    "https://raw.githubusercontent.com/fingerprintjs/fingerprintjs-pro-ios/master/FingerprintPro.podspec",
+    "https://registry.npmjs.org/@fingerprint/agent/-/agent-4.2.0.tgz",
+    "https://registry.npmjs.org/@fingerprintjs/botd",
+    "https://registry.npmjs.org/@fingerprintjs/fingerprintjs",
+    "https://registry.npmjs.org/@fingerprintjs/fingerprintjs-pro",
+]
+
+# Device fingerprinting: a visitor identifier computed from what the browser
+# or the device exposes. The vendor documents a custom subdomain of the
+# customer's own site as the recommended setup, which is the first-party
+# disguise the cloaked-host finding is for.
+[match]
+android_class_prefix = [
+    "com.fingerprint.android.",
+    "com.fingerprintjs.android.fingerprint.",
+    "com.fingerprintjs.android.fpjs_pro.",
+]
+npm_package = [
+    "@fingerprint/agent",
+    "@fingerprint/react",
+    "@fingerprint/react-native",
+    "@fingerprintjs/botd",
+    "@fingerprintjs/fingerprintjs",
+    "@fingerprintjs/fingerprintjs-pro",
+    "@fingerprintjs/fingerprintjs-pro-react",
+    "@fingerprintjs/fingerprintjs-pro-react-native",
+    "@fingerprintjs/fingerprintjs-pro-spa",
+]
+content_literal = [
+    { lit = "api.fpjs.io", at = "host" },
+    { lit = "https://fpnpmcdn.net/", at = "none" },
+]
+dex_string = [{ lit = "api.fpjs.io", at = "host" }]
+apple_framework = ["FingerprintPro.framework"]
+macho_token = [{ lit = "api.fpjs.io", at = "host" }]
+cache_host = ["fpjs.io", "fpjscdn.net", "fpnpmcdn.net", "fptls.com"]

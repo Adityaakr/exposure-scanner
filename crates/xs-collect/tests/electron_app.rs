@@ -207,9 +207,13 @@ fn pack() -> Pack {
 
 fn evidence_with(paths: &[PathBuf], threads: usize) -> EvidenceSet {
     let pack = pack();
-    scan(paths, &Matchers::build(&pack).unwrap(), ScanOptions { threads, cache: None })
-        .unwrap()
-        .evidence
+    scan(
+        paths,
+        &Matchers::build(&pack).unwrap(),
+        ScanOptions { threads, cache: None, ..ScanOptions::default() },
+    )
+    .unwrap()
+    .evidence
 }
 
 fn evidence(path: &Path) -> EvidenceSet {
@@ -683,9 +687,10 @@ fn an_archive_over_the_byte_budget_is_reported_with_its_size_and_not_read() {
     assert_eq!(facts(&evidence).files_scanned, 3);
 }
 
-/// V8 bytecode cannot be searched for literals, so its presence is said.
+/// A compiled script is searched as bytes and its code is not decoded, so
+/// its presence is said.
 #[test]
-fn bytecode_is_reported_as_not_searched() {
+fn a_compiled_script_is_reported_as_read_and_not_understood() {
     let dir = tempfile::tempdir().unwrap();
     let root = electron_bundle(dir.path(), "Example.app");
     write(&root.join(ASAR), archive(&[("main.js", "require('./app.jsc')"), ("app.jsc", "\0\0")]));
@@ -697,7 +702,7 @@ fn bytecode_is_reported_as_not_searched() {
         .map(|gap| {
             assert_eq!(
                 (gap.status, gap.reason),
-                (CoverageStatus::Skipped, CoverageReason::CompiledScript)
+                (CoverageStatus::Unrecognized, CoverageReason::CompiledScript)
             );
             (gap.location.as_ref().unwrap().as_str(), gap.count)
         })

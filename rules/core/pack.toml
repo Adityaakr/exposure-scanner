@@ -1,7 +1,7 @@
 # The project's own rule layer. Data in this directory is licensed CC BY 4.0
 # (see ../README.md).
 layer = "core"
-version = 8
+version = 9
 license = "CC-BY-4.0"
 
 # The fixed list of categories. Only the five marked `headline` count in a
@@ -85,6 +85,46 @@ headline = false
 [[category]]
 id = "tracking_domain"
 name = "Declared tracking domain"
+headline = false
+
+# Services an app calls to decide whether a device or a person is a fraud
+# risk or a bot: device fingerprinting, fraud scoring, bot detection and
+# challenges. They work by collecting what tells one device from another.
+# Kept apart from the five counted categories, which are a fixed list: the
+# purpose is to protect a service, not to measure or sell an audience. The
+# report names the company and says what was found.
+[[category]]
+id = "fraud_detection"
+name = "Fraud and bot detection"
+headline = false
+
+# A delivery network or hosting platform that answers for a host of the
+# app's own: the name the app's HTTP cache stored as the one its own host
+# is served through. Hosting is not receiving.
+[[category]]
+id = "content_delivery"
+name = "Content delivery"
+headline = false
+
+# A host under the app's own domain that another party answers for: its
+# DNS alias or its certificate, as the app's HTTP cache stored them, is
+# under another domain, and no delivery-network rule names that domain. It
+# is shown under the company entities.toml lists the other name under, or
+# as answered by a party the pack does not list.
+[[category]]
+id = "cloaked_host"
+name = "Third party behind a first-party name"
+headline = false
+
+# Code that can read what identifies or describes the device: hardware and
+# system identifiers, the apps installed or running, checks for a virtual
+# machine or a debugger, keyboard and mouse events outside the app's own
+# windows, the screen, network interfaces and nearby devices. Rules of this
+# category name no company: they say a capability is present, which is not
+# proof that it runs or that anything leaves the device.
+[[category]]
+id = "device_inspection"
+name = "Code that can inspect the device"
 headline = false
 
 # A library with no network side of its own. Never a company edge.

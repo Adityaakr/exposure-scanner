@@ -25,6 +25,13 @@
 //!   lists the host's domain under. A host under no listed domain is
 //!   unmapped: it is shown as itself, names no company and is counted
 //!   nowhere. No generic table of host owners is consulted.
+//! * **Hosts another domain answers for.** An edge to a host under the
+//!   app's own domain whose DNS alias or certificate, as the app's cache
+//!   stored them, is under another domain. The claim is about the host and
+//!   names the company the pack lists that other name under: the party
+//!   behind a first-party name. When the pack lists nobody for it, the
+//!   claim names no company, its party is `unknown` and it carries the note
+//!   `party-not-listed`; it is never first party by the look of its name.
 //! * **Access.** An edge to a permission the app asks for becomes a claim of
 //!   its own type, apart from every channel: what the app may access, under
 //!   the permission's name and category from the fixed list in
@@ -68,7 +75,10 @@ use core::fmt;
 
 use xs_model::access;
 use xs_model::canon::CanonError;
-use xs_model::claim::{Claim, ClaimId, ClaimKey, ClaimObject, Confidence, NOTE_CLAIMED_VENDOR};
+use xs_model::claim::{
+    CATEGORY_CLOAKED_HOST, Claim, ClaimId, ClaimKey, ClaimObject, Confidence, NOTE_CLAIMED_VENDOR,
+    NOTE_PARTY_NOT_LISTED,
+};
 use xs_model::matcher::MatcherKind;
 use xs_model::pack::{Pack, Rule};
 use xs_model::permission::{self, ManifestKey, Permission};
@@ -149,9 +159,20 @@ pub const fn confidence(matcher: MatcherKind, scope: Scope) -> Confidence {
         | MatcherKind::UpdateFeed
         | MatcherKind::UsageDescription
         | MatcherKind::Entitlement
-        | MatcherKind::AndroidPermission => Confidence::High,
-        // Literals in a binary's data.
-        MatcherKind::DexString | MatcherKind::MachoToken => Confidence::Medium,
+        | MatcherKind::AndroidPermission
+        | MatcherKind::InstalledItem
+        // A host name, an alias or a certificate name read from an entry of
+        // the app's own HTTP cache: a name in a parsed table.
+        | MatcherKind::CacheHost
+        | MatcherKind::CacheDelivery
+        | MatcherKind::CacheAlias
+        | MatcherKind::CacheCertificate => Confidence::High,
+        // Literals in a binary's data, and the names of the query parameters
+        // of one cached request: several short names that agree, which
+        // another request could share.
+        MatcherKind::DexString | MatcherKind::MachoToken | MatcherKind::CacheParam => {
+            Confidence::Medium
+        }
         // Literals in script text: medium in the app's own code, low anywhere
         // else, because dependencies ship demo pages and documentation.
         MatcherKind::ContentLiteral => match scope {
@@ -329,6 +350,19 @@ fn finish(
             rule.category.as_str(),
             rule.notes.clone(),
         ),
+        // The domain that answers for a host of the app's own. It names
+        // its owner like any other host. When the pack lists nobody for
+        // the domain, the claim says so instead of saying nothing: who runs
+        // it is then not known, and it may be the publisher's own.
+        Origin::Declared(category) if category == CATEGORY_CLOAKED_HOST => {
+            let company = resolve::host_company(pack, &group.object.id);
+            let notes = if company.is_none() {
+                Vec::from([NOTE_PARTY_NOT_LISTED.to_string()])
+            } else {
+                Vec::new()
+            };
+            (group.object.id.clone(), company, category, notes)
+        }
         // A host is shown as itself. Only a domain the pack lists names its
         // owner; any other host stays unmapped.
         Origin::Declared(category) => (
@@ -469,6 +503,7 @@ mod tests {
                 category("crash_reporting", false),
                 category("component", false),
                 category("update_feed", false),
+                category("cloaked_host", false),
             ],
             entities: vec![
                 entity("acme", None, &[], &["com.acme"], &["acme.com"]),
@@ -529,6 +564,7 @@ mod tests {
                 region: Region::DirEntries,
                 scope,
                 max_sdk: None,
+                state: None,
             },
         })
     }
@@ -583,6 +619,40 @@ mod tests {
 
     fn feed(app: &str, seed: u8, host: &str) -> Record {
         host_edge(app, seed, host, declared::UPDATE_FEED, MatcherKind::UpdateFeed)
+    }
+
+    /// What an app's HTTP cache shows of `rule`: `count` answers that
+    /// `token` was found in.
+    fn cached(
+        app: &str,
+        seed: u8,
+        rule: &str,
+        matcher: MatcherKind,
+        token: &str,
+        count: u32,
+    ) -> Record {
+        let Record::Edge(mut edge) =
+            edge(subject(app, seed), rule, Grade::Contacts, matcher, Scope::Resource, count)
+        else {
+            unreachable!()
+        };
+        edge.collector = Collector::MacosHttpCache;
+        edge.proof.token = token.into();
+        edge.proof.region = Region::HttpCache;
+        edge.proof.location =
+            RelPath::new("Library/Application Support/Example/Cache/Cache_Data").unwrap();
+        Record::Edge(edge)
+    }
+
+    /// The domain `behind` answers for `host`, a host of the app's own: by
+    /// the DNS alias or by the name on the certificate its cache stored.
+    fn answered(app: &str, seed: u8, behind: &str, host: &str, matcher: MatcherKind) -> Record {
+        let Record::Edge(mut edge) = cached(app, seed, "sdk/sparkle", matcher, host, 1) else {
+            unreachable!()
+        };
+        edge.object = ObjectRef { kind: ObjectKind::Host, id: behind.into() };
+        edge.rule = declared::CLOAKED_HOST.into();
+        Record::Edge(edge)
     }
 
     /// Ways an app asks for a permission: the permission, the kind of
@@ -1173,6 +1243,66 @@ mod tests {
         assert_eq!(claims[0].company, None);
     }
 
+    /// A host under the app's own domain that a listed company answers
+    /// for: the claim is about the domain that answers, so it names that
+    /// company, and it is a third party though the host is the app's own.
+    #[test]
+    fn the_domain_behind_a_host_of_the_app_s_own_names_its_company() {
+        let app = "com.example.app";
+        let alias = answered(app, 1, "firebaseio.com", "s.example.com", MatcherKind::CacheAlias);
+        let name =
+            answered(app, 1, "firebaseio.com", "s.example.com", MatcherKind::CacheCertificate);
+        let other = answered(app, 1, "firebaseio.com", "t.example.com", MatcherKind::CacheAlias);
+        let claims = derive(&set([alias, name, other]), &pack()).unwrap();
+        assert_eq!(claims.len(), 1, "one domain behind the hosts, one claim");
+        let host = &claims[0];
+        assert_eq!(host.object.kind, ObjectKind::Host);
+        assert_eq!(host.object.id, "firebaseio.com");
+        assert_eq!(host.object.name, "firebaseio.com", "shown as itself");
+        assert_eq!(host.category, CATEGORY_CLOAKED_HOST);
+        assert_eq!(host.company.as_deref(), Some("google"), "the company behind the domain");
+        assert_eq!(host.party, Party::Third);
+        assert_eq!(host.grade, Grade::Contacts);
+        assert_eq!(host.confidence, Confidence::High);
+        assert_eq!(host.witnesses, 2, "the alias and the certificate are two kinds of witness");
+        assert_eq!(host.evidence.len(), 3);
+        assert!(host.notes.is_empty());
+        assert!(!host.headline, "the category is outside the fixed list the headline counts");
+    }
+
+    /// When the pack lists nobody for the domain that answers, the claim
+    /// says so and names nobody: it is not the app's own, and not known to
+    /// be anybody else's.
+    #[test]
+    fn a_domain_behind_a_host_that_nobody_lists_says_so() {
+        let app = "com.example.app";
+        let record =
+            answered(app, 1, "unlisted.example", "t.example.com", MatcherKind::CacheCertificate);
+        let claims = derive(&set([record]), &pack()).unwrap();
+        let host = &claims[0];
+        assert_eq!(host.object.id, "unlisted.example");
+        assert_eq!(host.category, CATEGORY_CLOAKED_HOST);
+        assert_eq!(host.company, None);
+        assert_eq!(host.party, Party::Unknown);
+        assert_eq!(host.notes, [NOTE_PARTY_NOT_LISTED]);
+        assert!(!host.headline);
+    }
+
+    /// What a cache shows of a rule raises the claim about that rule to
+    /// `contacts`, beside whatever the app's files showed.
+    #[test]
+    fn what_a_cache_shows_grades_a_channel_as_contacts() {
+        let app = "com.example.app";
+        let shipped = framework_edge(app, 1, "sdk/acme-analytics");
+        let seen = cached(app, 1, "sdk/acme-analytics", MatcherKind::CacheHost, "acme.com", 3);
+        let claims = derive(&set([shipped, seen]), &pack()).unwrap();
+        assert_eq!(claims.len(), 1);
+        assert_eq!(claims[0].grade, Grade::Contacts);
+        assert_eq!(claims[0].rungs, [Grade::Contains, Grade::Contacts]);
+        assert_eq!(claims[0].witnesses, 2);
+        assert_eq!(Headline::of(&claims).companies_contacts, 1);
+    }
+
     /// A suffix a company runs for its users has an owner per name, and the
     /// Public Suffix List says so.
     #[test]
@@ -1267,6 +1397,7 @@ mod tests {
                 region: Region::ManifestKey,
                 scope: Scope::AppCode,
                 max_sdk: None,
+                state: None,
             },
         })
     }
@@ -1333,6 +1464,14 @@ mod tests {
         assert_eq!(confidence(MatcherKind::ContentLiteral, Scope::AppCode), Medium);
         assert_eq!(confidence(MatcherKind::ContentLiteral, Scope::Dependency), Low);
         assert_eq!(confidence(MatcherKind::ContentLiteral, Scope::Resource), Low);
+        // What a cache stored is a fact about an answer; the shape of a
+        // request is an inference from the names of its parameters.
+        assert_eq!(confidence(MatcherKind::CacheHost, Scope::Resource), High);
+        assert_eq!(confidence(MatcherKind::CacheDelivery, Scope::Resource), High);
+        assert_eq!(confidence(MatcherKind::CacheAlias, Scope::Resource), High);
+        assert_eq!(confidence(MatcherKind::CacheCertificate, Scope::Resource), High);
+        assert_eq!(confidence(MatcherKind::CacheParam, Scope::Resource), Medium);
+        assert_eq!(confidence(MatcherKind::InstalledItem, Scope::AppCode), High);
     }
 
     /// The apps evidence is drawn from: one of each way a vendor resolves.
@@ -1359,9 +1498,12 @@ mod tests {
             Just(Grade::Contacts),
             Just(Grade::Confirmed)
         ];
-        // A declaration of access is no witness of a channel.
-        let channel: Vec<MatcherKind> =
-            MatcherKind::ALL.into_iter().filter(|kind| !kind.is_access()).collect();
+        // A declaration of access is no witness of a channel, and what an
+        // app's HTTP cache shows is drawn below, with the region it has.
+        let channel: Vec<MatcherKind> = MatcherKind::ALL
+            .into_iter()
+            .filter(|kind| !kind.is_access() && !kind.is_cache())
+            .collect();
         let matchers = prop::sample::select(channel);
         let scopes = prop_oneof![
             Just(Scope::AppCode),
@@ -1388,7 +1530,28 @@ mod tests {
                 asks(app, seed, permission, matcher, key, count)
             },
         );
-        prop_oneof![5 => sdks, 2 => feeds, 2 => artifacts, 3 => permissions]
+        let behind =
+            prop_oneof![Just("firebaseio.com"), Just("unlisted.example"), Just("acme.com")];
+        let cloaked = (
+            arb_app(),
+            behind,
+            prop_oneof![Just("s.example.com"), Just("t.example.com")],
+            prop_oneof![Just(MatcherKind::CacheAlias), Just(MatcherKind::CacheCertificate)],
+        )
+            .prop_map(|((app, seed), behind, host, matcher)| {
+                answered(app, seed, behind, host, matcher)
+            });
+        let contacted = (arb_app(), 1u32..4).prop_map(|((app, seed), count)| {
+            cached(app, seed, "sdk/acme-analytics", MatcherKind::CacheHost, "acme.com", count)
+        });
+        prop_oneof![
+            5 => sdks,
+            2 => feeds,
+            2 => artifacts,
+            3 => permissions,
+            2 => cloaked,
+            1 => contacted
+        ]
     }
 
     proptest! {

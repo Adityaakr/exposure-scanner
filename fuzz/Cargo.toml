@@ -100,3 +100,17 @@ path = "fuzz_targets/asar.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "http_cache"
+path = "fuzz_targets/http_cache.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "installed_items"
+path = "fuzz_targets/installed_items.rs"
+test = false
+doc = false
+bench = false

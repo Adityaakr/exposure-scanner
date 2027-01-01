@@ -1,0 +1,35 @@
+id = "sdk/seon"
+name = "SEON"
+entity = "seon"
+category = "fraud_detection"
+sources = [
+    "https://docs.seon.io/api-reference/fraud-api/javascript-agent.md",
+    "https://raw.githubusercontent.com/seontechnologies/seon-android-sdk-public/master/README.md",
+    "https://raw.githubusercontent.com/seontechnologies/seon-ios-sdk-public/master/README.md",
+    "https://raw.githubusercontent.com/seontechnologies/seon-web-sdk-public/master/README.md",
+    "https://registry.npmjs.org/@seontechnologies/seon-javascript-sdk/-/seon-javascript-sdk-6.13.1.tgz",
+]
+
+# Device fingerprinting for fraud scoring. The script is served from several
+# domains that do not carry the company's name; its documentation gives them
+# as alternatives "to avoid adblockers".
+[match]
+android_class_prefix = ["io.seon.androidsdk."]
+npm_package = ["@seontechnologies/seon-javascript-sdk"]
+content_literal = [
+    { lit = "cdn.deviceinf.com", at = "host" },
+    { lit = "cdn.dfsdk.com", at = "host" },
+    { lit = "cdn.getdeviceinf.com", at = "host" },
+    { lit = "cdn.seondf.com", at = "host" },
+    { lit = "cdn.seonintelligence.com", at = "host" },
+]
+apple_framework = ["SeonSDK.framework"]
+macho_objc_class = ["SEONFingerprint"]
+cache_host = [
+    "deviceinf.com",
+    "dfsdk.com",
+    "getdeviceinf.com",
+    "seondf.com",
+    "seondnsresolve.com",
+    "seonintelligence.com",
+]

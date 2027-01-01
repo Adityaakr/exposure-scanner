@@ -1,0 +1,8 @@
+id = "sdk/cdn-keycdn"
+name = "KeyCDN"
+entity = "keycdn"
+category = "content_delivery"
+sources = ["https://www.keycdn.com/support/create-a-zone-alias"]
+
+[match]
+cache_delivery = ["kxcdn.com"]

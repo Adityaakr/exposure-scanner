@@ -9,6 +9,7 @@ use lexopt::prelude::*;
 pub(crate) const USAGE: &str = "\
 usage:
   exposure scan [PATH...] [--html FILE] [--json FILE] [--no-open] [--threads N] [--no-cache]
+                [--installed-items] [--app-cache] [--no-table | --table-only]
                 [--fail-on CONDITION]...
   exposure report FILE [--html FILE] [--json FILE] [--fail-on CONDITION]...
   exposure diff OLD NEW [--json FILE] [--fail-on CONDITION]...
@@ -17,9 +18,9 @@ usage:
   exposure --help | --version
 
 Start with `exposure scan`. It reads the apps installed on this Mac and the
-browser extensions in your profiles, writes the report to a private folder,
-prints what needs your attention first and opens the report in your
-browser.
+browser extensions in your profiles, prints what it found as a table, app by
+app, writes the full report to a private folder, prints what needs your
+attention first and opens the report in your browser.
 
 commands:
   scan     Read the apps at each PATH (a macOS .app bundle, an Android .apk
@@ -37,6 +38,31 @@ commands:
            browser that cannot be read is reported as such and does not stop
            the scan. Nothing scanned is changed or executed, and nothing is
            sent anywhere.
+           The findings are printed as a table: under each app the companies
+           whose code or servers were found in it, and under each company
+           what was found, with its category, its grade and its confidence.
+           Then come the hosts of the app's own that a name under another
+           domain answers for, with that name and who is behind it; the code
+           that can inspect the device; what names no company; how many
+           permissions the app asks for; and, after the apps, what the scan
+           did not read and where the report is. The table fits 80 columns.
+           It is coloured when standard output is a terminal, unless
+           NO_COLOR is set or TERM is dumb, and is plain text otherwise. It
+           lists the 5 apps and browser extensions with the most to look at
+           and at most 6 findings of each (30 of an only one), and says how
+           many more the report has; when it lists several, the code that
+           can inspect the device and what names no company take one line
+           each. It is left out when a report goes to standard output, to a
+           device or to a pipe.
+           Without a PATH the scan also reads what the apps it found set up
+           outside their bundles to be started without being opened: the job
+           files in ~/Library/LaunchAgents, /Library/LaunchAgents and
+           /Library/LaunchDaemons, the helper tools in
+           /Library/PrivilegedHelperTools, and the Native Messaging
+           manifests in the folders of browsers. Of each file only the keys
+           that name a program, an app or an extension are read, and a file
+           that names no scanned app is passed over. With a PATH this is
+           read only with --installed-items.
            With neither --html nor --json, the report for reading is written
            to report.html in a folder only you can read: ~/Library/
            Application Support/exposure on macOS, and ~/.local/share/exposure
@@ -72,9 +98,34 @@ options:
                 A report lists the apps a person uses, so a report file is
                 created readable by its owner only.
   --no-open     Do not open the report in the browser.
+  --no-table    Do not print the findings table.
+  --table-only  Print the findings table and nothing else: the whole of it,
+                every app and every finding, with no progress lines and no
+                checklist. The report is not opened, and with neither --html
+                nor --json none is written.
   --threads N   Worker threads for scan. Default: one per core. The report
                 does not depend on it.
   --no-cache    Read every app again, and neither use nor keep the cache.
+  --installed-items
+                With a PATH: also read what the apps at the PATHs set up
+                outside their bundles to be started without being opened,
+                as a scan without a PATH does.
+  --app-cache   Also read the HTTP cache each scanned app keeps in your home
+                folder, as Electron apps do: the Cache_Data folders under
+                ~/Library/Application Support/<the app's name or id>, and
+                under ~/Library/Containers for a sandboxed app. A folder
+                that two scanned apps declare the name of is read for
+                neither. It shows which hosts the app has contacted on this
+                Mac, and finds a host under the app's own domain that
+                another company answers for. Of each cached answer the
+                scan reads the host, the shape of the path, the names of
+                the query parameters, the DNS aliases and the names on the
+                certificate. It never reads a page, a cookie, a header or
+                the value of a parameter. A host is kept in the report only
+                if a rule names it or it is under the app's own domain; the
+                others are counted and forgotten. Off unless given, since a
+                cache says what you did with the app, which an app's files
+                do not.
   --fail-on CONDITION
                 Exit with status 3 when a finding meets CONDITION, after the
                 reports are written. For `diff`, only the findings that
@@ -119,6 +170,15 @@ pub(crate) struct Scan {
     /// Whether the report may be opened in the browser. It is only when
     /// it goes to the default place and the scan runs in a terminal.
     pub(crate) open: bool,
+    /// What the scan prints of its findings.
+    pub(crate) table: Table,
+    /// Whether a scan of given paths also reads what the apps set up
+    /// outside their bundles (`--installed-items`). A scan without a path
+    /// always does.
+    pub(crate) installed_items: bool,
+    /// Whether the scan reads the HTTP cache each app keeps in the home
+    /// folder (`--app-cache`).
+    pub(crate) app_cache: bool,
     /// When the scan exits with [`EXIT_MATCHED`](crate::EXIT_MATCHED).
     pub(crate) fail_on: Vec<FailOn>,
 }
@@ -166,6 +226,19 @@ impl std::fmt::Display for FailOn {
     }
 }
 
+/// What a scan prints of its findings.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Table {
+    /// The findings table, cut to what a person takes in at once, before
+    /// the rest of what a scan prints.
+    #[default]
+    Shown,
+    /// The whole table and nothing else (`--table-only`).
+    Only,
+    /// No table (`--no-table`).
+    Off,
+}
+
 /// Where a scan keeps the results it can use again.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) enum Cache {
@@ -207,6 +280,10 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
     let mut signature: Option<PathBuf> = None;
     let mut no_cache = false;
     let mut no_open = false;
+    let mut no_table = false;
+    let mut table_only = false;
+    let mut installed_items = false;
+    let mut app_cache = false;
     let mut fail_on: Vec<FailOn> = Vec::new();
 
     while let Some(arg) = parser.next().map_err(|error| error.to_string())? {
@@ -218,6 +295,10 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             Long("sig") => signature = Some(value(&mut parser, "--sig")?.into()),
             Long("no-cache") => no_cache = true,
             Long("no-open") => no_open = true,
+            Long("no-table") => no_table = true,
+            Long("table-only") => table_only = true,
+            Long("installed-items") => installed_items = true,
+            Long("app-cache") => app_cache = true,
             Long("fail-on") => {
                 let text = value(&mut parser, "--fail-on")?;
                 let text = text.to_str().ok_or("--fail-on takes text")?;
@@ -256,6 +337,21 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
         Some("scan") => {
             reject("--sig", signature.is_some(), "scan")?;
             let cache = if no_cache { Cache::Off } else { Cache::Default };
+            let to_stdout =
+                |file: &Option<PathBuf>| file.as_deref() == Some(std::path::Path::new("-"));
+            let table = match (no_table, table_only) {
+                (true, true) => {
+                    return Err(String::from("--no-table and --table-only cannot both be given"));
+                }
+                (false, true) if to_stdout(&html) || to_stdout(&json) => {
+                    return Err(String::from(
+                        "--table-only cannot be given when a report goes to standard output",
+                    ));
+                }
+                (false, true) => Table::Only,
+                (true, false) => Table::Off,
+                (false, false) => Table::Shown,
+            };
             Ok(Command::Scan(Scan {
                 paths: rest,
                 html,
@@ -263,6 +359,9 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
                 threads: threads.unwrap_or(0),
                 cache,
                 open: !no_open,
+                table,
+                installed_items,
+                app_cache,
                 fail_on,
             }))
         }
@@ -271,6 +370,10 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             reject("--threads", threads.is_some(), "report")?;
             reject("--no-cache", no_cache, "report")?;
             reject("--no-open", no_open, "report")?;
+            reject("--no-table", no_table, "report")?;
+            reject("--table-only", table_only, "report")?;
+            reject("--installed-items", installed_items, "report")?;
+            reject("--app-cache", app_cache, "report")?;
             match <[PathBuf; 1]>::try_from(rest) {
                 Ok([file]) => Ok(Command::Report(Report { file, html, json, fail_on })),
                 Err(_) => Err(String::from("report takes exactly one FILE")),
@@ -282,6 +385,10 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             reject("--threads", threads.is_some(), "diff")?;
             reject("--no-cache", no_cache, "diff")?;
             reject("--no-open", no_open, "diff")?;
+            reject("--no-table", no_table, "diff")?;
+            reject("--table-only", table_only, "diff")?;
+            reject("--installed-items", installed_items, "diff")?;
+            reject("--app-cache", app_cache, "diff")?;
             match <[PathBuf; 2]>::try_from(rest) {
                 Ok([old, new]) => Ok(Command::Diff(Diff { old, new, json, fail_on })),
                 Err(_) => Err(String::from("diff takes exactly two FILEs, OLD and NEW")),
@@ -294,6 +401,10 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             reject("--threads", threads.is_some(), "rules")?;
             reject("--no-cache", no_cache, "rules")?;
             reject("--no-open", no_open, "rules")?;
+            reject("--no-table", no_table, "rules")?;
+            reject("--table-only", table_only, "rules")?;
+            reject("--installed-items", installed_items, "rules")?;
+            reject("--app-cache", app_cache, "rules")?;
             let mut rest = rest.into_iter();
             let action = rest.next();
             let pack = rest.next();
@@ -327,6 +438,44 @@ mod tests {
         parse(lexopt::Parser::from_args(words.iter().copied()))
     }
 
+    /// The table is printed unless it is turned off, and can be all that
+    /// is printed: but not both, and not beside a report on standard output.
+    #[test]
+    fn the_table_is_shown_left_out_or_printed_alone() {
+        let table = |words: &[&str]| match parse_words(words) {
+            Ok(Command::Scan(scan)) => Ok(scan.table),
+            Ok(other) => panic!("{other:?}"),
+            Err(error) => Err(error),
+        };
+        assert_eq!(table(&["scan"]), Ok(Table::Shown));
+        assert_eq!(table(&["scan", "--no-table"]), Ok(Table::Off));
+        assert_eq!(table(&["scan", "--table-only", "--json", "out.json"]), Ok(Table::Only));
+        assert_eq!(table(&["scan", "--json", "-"]), Ok(Table::Shown));
+        assert_eq!(
+            table(&["scan", "--no-table", "--table-only"]),
+            Err(String::from("--no-table and --table-only cannot both be given"))
+        );
+        for report in ["--json", "--html"] {
+            assert_eq!(
+                table(&["scan", "--table-only", report, "-"]),
+                Err(String::from(
+                    "--table-only cannot be given when a report goes to standard output"
+                ))
+            );
+        }
+        for words in [
+            &["report", "a.json", "--no-table"][..],
+            &["report", "a.json", "--table-only"],
+            &["diff", "a", "b", "--no-table"],
+            &["diff", "a", "b", "--table-only"],
+            &["rules", "show", "--no-table"],
+            &["rules", "show", "--table-only"],
+        ] {
+            let error = parse_words(words).unwrap_err();
+            assert!(error.contains("does not apply to"), "{words:?}: {error}");
+        }
+    }
+
     #[test]
     fn scan_takes_paths_and_options_in_any_order() {
         let expected = Command::Scan(Scan {
@@ -336,6 +485,9 @@ mod tests {
             threads: 4,
             cache: Cache::Default,
             open: true,
+            table: Table::Shown,
+            installed_items: false,
+            app_cache: false,
             fail_on: vec![],
         });
         assert_eq!(
@@ -371,6 +523,9 @@ mod tests {
                 threads: 0,
                 cache: Cache::Default,
                 open: true,
+                table: Table::Shown,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -387,6 +542,9 @@ mod tests {
                 threads: 0,
                 cache: Cache::Default,
                 open: true,
+                table: Table::Shown,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -418,6 +576,14 @@ mod tests {
         };
         assert!(open(&["scan"]));
         assert!(!open(&["scan", "--no-open"]));
+        let outside = |words: &[&str]| match parse_words(words) {
+            Ok(Command::Scan(scan)) => (scan.installed_items, scan.app_cache),
+            other => panic!("{words:?} gave {other:?}"),
+        };
+        // Nothing outside the artifacts is read unless it is asked for.
+        assert_eq!(outside(&["scan", "x.app"]), (false, false));
+        assert_eq!(outside(&["scan", "x.app", "--installed-items"]), (true, false));
+        assert_eq!(outside(&["--app-cache", "scan"]), (false, true));
         for words in [&["scan", "x.app", "--cache-dir", "kept"][..], &["--cache-dir=kept", "scan"]]
         {
             assert!(parse_words(words).is_err(), "{words:?} should be refused");
@@ -435,6 +601,9 @@ mod tests {
                 threads: 0,
                 cache: Cache::Default,
                 open: true,
+                table: Table::Shown,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -447,6 +616,9 @@ mod tests {
                 threads: 2,
                 cache: Cache::Default,
                 open: true,
+                table: Table::Shown,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -463,6 +635,9 @@ mod tests {
                 threads: 0,
                 cache: Cache::Default,
                 open: true,
+                table: Table::Shown,
+                installed_items: false,
+                app_cache: false,
                 fail_on: vec![]
             }))
         );
@@ -546,6 +721,9 @@ mod tests {
             &["scan", "x.app", "--cache"],
             &["report", "a.json", "--no-cache"],
             &["rules", "show", "--no-cache"],
+            &["report", "a.json", "--app-cache"],
+            &["diff", "a.json", "b.json", "--installed-items"],
+            &["rules", "show", "--app-cache"],
             &["report", "a.json", "--no-open"],
             &["rules", "show", "--no-open"],
             &["scan", "--html", "-", "--json", "-"],

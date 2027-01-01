@@ -4,6 +4,113 @@ All notable changes to `exposure` are listed here. The project follows
 [Semantic Versioning](https://semver.org); while the version is 0.x, a minor
 version can change commands, the report format or the evidence format.
 
+## Unreleased
+
+What a scan misses when it only asks which SDKs an app ships: code that
+inspects the device, services that score a device for fraud, and third
+parties reached under the app publisher's own name. The study behind it, with
+its sources and what is still not covered, is
+[docs/hidden-modules.md](docs/hidden-modules.md).
+
+### Added
+
+- **A scan prints its findings in the terminal**, as a table within 80
+  columns, before it says where the report is: app by app, each company with
+  what was found of it, its category, its grade and its confidence; the hosts
+  of the app's own that a name under another domain answers for, with that
+  name and who is behind it; the code that can inspect the device; how many
+  permissions the app asks for; and what the scan did not read. It lists the
+  five apps and browser extensions with the most to look at, at most six
+  findings of each, and says how many more the report has. Colour is used
+  only when standard output is a terminal, and not when `NO_COLOR` is set or
+  `TERM` is `dumb`. `--table-only` prints the whole table and nothing else,
+  and `--no-table` leaves it out.
+- **Fraud, bot-detection and device-fingerprinting services**, as a category
+  of their own (`fraud_detection`), beside the headline: Sift, Fingerprint,
+  ThreatMetrix, HUMAN (PerimeterX), Arkose Labs, DataDome, Forter, Riskified,
+  Sardine, SEON, Incognia, Castle, hCaptcha, reCAPTCHA and Cloudflare
+  Turnstile, each under its parent company and each token with its source.
+- **`--app-cache`**: also read the HTTP cache an Electron or other
+  Chromium-based app keeps in the home folder. Off unless given. Of each
+  cached answer the scan reads the host, the shape of the path, the names of
+  the query parameters, the DNS aliases and the name and organization on the
+  certificate; never a page, a cookie, a header or the value of a parameter.
+  A host is kept only if a rule names it or it is under the app's own domain.
+  This is the first evidence graded `contacts`.
+- **A third party behind a first-party name** (`cloaked_host`): a host under
+  the app's own domain that a name under another domain answers for, by a DNS
+  alias or by its certificate. The report names the app's host, the domain
+  that answers, the company when the rule pack lists one, and the proof; when
+  it lists none it does not call the domain a third party: it says that who
+  runs it is not known and that it may be the publisher's own. Eighteen rules for
+  delivery networks and hosting platforms (`content_delivery`) keep an app's
+  own server behind one from being reported as hidden.
+- **Code that can inspect the device** (`device_inspection`): hardware
+  identifiers, system profiling, listing other apps and processes, virtual
+  machine checks, keyboard and mouse monitoring outside the app, screen
+  capture, network and nearby-device listing, and graphics and audio readout
+  in a page. Found in Electron scripts, npm packages and the names of system
+  functions that binaries and native modules import. Graded `contains`, with
+  no company: what the app is able to do, not that it does it.
+- **What an app set up outside its bundle**: launchd jobs in
+  `~/Library/LaunchAgents`, `/Library/LaunchAgents` and
+  `/Library/LaunchDaemons`, helper tools in `/Library/PrivilegedHelperTools`,
+  and Native Messaging manifests in the folders of browsers, with the
+  extension ids each lets in and whether that browser and that extension are
+  there; and the login items, jobs and helper tools a bundle ships. Each is an
+  access claim in the new category `background`. Read by a scan without a
+  `PATH`, and for a `PATH` with `--installed-items`. A file is reported for an
+  app only when it names that app. A folder there that the system keeps
+  from the scan is a coverage note for the scan and not for an app: its
+  subject is of the new kind `folders`, `home` or `system`.
+- **Compiled JavaScript (`.jsc`) is searched.** A V8 code cache stores the
+  text of a script as plain bytes, so hosts and names in it are found as in a
+  script. Its compiled code is not decoded.
+- A scan of macOS apps that did not read their HTTP cache, or what they set
+  up outside their bundles, prints a `not read` line that names what was left
+  unread and the option that reads it. The HTML report says the same under
+  its limits.
+- A cache entry whose fields after the certificate cannot be read is counted
+  in a coverage note, since its DNS aliases are then not known. A cache that
+  Chromium keeps as databases, which this version cannot read, is a coverage
+  note too.
+- The cache reader is tested against an entry Chrome for Testing 131 wrote
+  for a made-up host, and reads the vary data of that version, a digest with
+  no kind before it.
+- The JSON report lists what a scan read besides the apps in `also_read`, and
+  a Native Messaging record says in `state` whether the browser and the
+  extension are installed. Both are optional fields of `exposure-report/1`.
+- Fuzz targets for the HTTP cache and certificate readers, and for the job
+  file and Native Messaging manifest readers.
+
+### Changed
+
+- A scan given `--html FILE` or `--json FILE` printed nothing on standard
+  output; it now prints the findings table and, under it, the paths of the
+  reports it wrote. `--no-table` keeps standard output empty. A report sent
+  to standard output is still the only thing there: the table is not printed
+  beside it.
+- The README starts with the install and the first scan, then shows each way
+  to use the scanner with its command and what that command printed. The
+  table of tests and the roadmap moved to [docs/testing.md](docs/testing.md)
+  and [docs/roadmap.md](docs/roadmap.md).
+- The coverage note for a `.jsc` file is now `unrecognized`,
+  `compiled_script` (read, and not understood) where it was `skipped`.
+- The rule pack is version 9, with 89 rules.
+- Beside the three headline counts, the report and the terminal summary say
+  how many companies a connection was recorded to in categories the counts
+  leave out, and the report names them. The counts are defined as before.
+- A report can hold new values where it held a fixed set: matchers
+  (`cache_host`, `cache_param`, `cache_delivery`, `cache_alias`,
+  `cache_certificate`, `installed_item`), collectors (`macos.http_cache`,
+  `macos.installed_items`), regions, categories, permissions, kinds of
+  subject (`folders`) and reasons of a coverage record (`shared_name`). The
+  `where` of a coverage record about `folders` that ends in `/*` is not a
+  path: the record counts folders inside the place before it. A program
+  that reads reports should pass over a value it does not know.
+- A scan without a `PATH` now opens files outside the apps it scans: the
+  folders named above. `--help`, the README and the report say which.
+
 ## 0.2.0 (2026-11-22)
 
 Source only, as before; there are no prebuilt binaries. Install with

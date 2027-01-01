@@ -1,10 +1,11 @@
 #!/bin/sh
 # Runs every fuzz target for a number of seconds (60 unless given), starting
 # from the committed fixture package and app bundle and their parts, from the
-# manifests of the committed fixture extensions, and from the binaries,
-# property lists and asar archive of the committed fixture app bundles. The
-# resource table of an APK has no committed seed: its target starts from
-# nothing.
+# manifests of the committed fixture extensions, from the binaries,
+# property lists and asar archive of the committed fixture app bundles, and
+# from the committed cache entries, job file and Native Messaging manifest.
+# The resource table of an APK has no committed seed: its target starts
+# from nothing.
 #
 #   fuzz/run.sh [SECONDS]
 #
@@ -21,7 +22,8 @@ rm -rf "$seeds"
 bundle=../tests/fixtures/android/Skeleton.aab
 mkdir -p "$seeds/zip" "$seeds/apk" "$seeds/dex" "$seeds/android_manifest" \
     "$seeds/extension_manifest" "$seeds/android_resources" "$seeds/android_proto" \
-    "$seeds/macho" "$seeds/codesign" "$seeds/plist" "$seeds/asar"
+    "$seeds/macho" "$seeds/codesign" "$seeds/plist" "$seeds/asar" \
+    "$seeds/http_cache" "$seeds/installed_items"
 cp "$fixture" "$seeds/zip/"
 cp "$fixture" "$seeds/apk/"
 cp "$bundle" "$seeds/apk/"
@@ -59,13 +61,18 @@ find "$bundles" -type f -name '*.asar' | while IFS= read -r file; do
     cp "$file" "$seeds/asar/$n.asar"
 done
 
+# What an app keeps and sets up outside its bundle.
+outside=../tests/fixtures/outside
+cp "$outside"/*.cache-entry "$seeds/http_cache/"
+cp "$outside"/*.plist "$outside"/*.json "$seeds/installed_items/"
+
 # Build for the compiler's own host. cargo-fuzz defaults to the triple it was
 # built for, and its prebuilt Linux binary is a musl one: that target is not
 # installed and cannot carry the address sanitizer.
 host="$(rustc -vV | sed -n 's/^host: //p')"
 
 for target in zip dex android_manifest android_resources android_proto apk extension_manifest \
-    macho codesign plist asar; do
+    macho codesign plist asar http_cache installed_items; do
     mkdir -p "corpus/$target"
     echo "== $target: $seconds s"
     cargo fuzz run --target "$host" "$target" "corpus/$target" "$seeds/$target" -- \

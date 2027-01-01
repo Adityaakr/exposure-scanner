@@ -149,6 +149,9 @@ impl Record {
         if read && self.subject().kind == SubjectKind::Browser {
             return Err(RecordError::BrowserSubject);
         }
+        if read && self.subject().kind == SubjectKind::Folders {
+            return Err(RecordError::FoldersSubject);
+        }
         match self {
             Self::Coverage(record) if read || record.status == CoverageStatus::Skipped => {
                 record.validate()
@@ -179,6 +182,12 @@ pub enum RecordError {
     /// access. A channel edge points at an SDK or a host and rests on any
     /// other kind of witness. Nothing else is a link of either type.
     ObjectOffEdge,
+    /// A proof read from an app's HTTP cache names the cache as its region,
+    /// and no other proof does.
+    RegionOffMatcher,
+    /// Only the proof of a Native Messaging manifest says whether the
+    /// browser and the extension are there.
+    BadState,
     /// A count of zero says nothing was seen, which is not evidence.
     ZeroCount,
     /// A highest API level is only part of an Android permission, and is at
@@ -192,6 +201,10 @@ pub enum RecordError {
     /// artifact: the only record about one is a `coverage` record that says
     /// its extensions were not read.
     BrowserSubject,
+    /// The subject is the folders outside the artifacts and carries a
+    /// digest. They are not an artifact: the only record about them is a
+    /// `coverage` record that says a folder there was not read.
+    FoldersSubject,
 }
 
 impl fmt::Display for RecordError {
@@ -210,6 +223,13 @@ impl fmt::Display for RecordError {
                 "an access edge points at a permission and rests on a declaration of access, and \
                  a channel edge points at an SDK or a host and rests on any other witness",
             ),
+            Self::RegionOffMatcher => f.write_str(
+                "a proof read outside the artifact names a region outside it, a proof read \
+                 from an app's HTTP cache the region `http_cache`, and no other proof does",
+            ),
+            Self::BadState => {
+                f.write_str("only the proof of a Native Messaging manifest has a state")
+            }
             Self::ZeroCount => f.write_str("count must be at least 1"),
             Self::BadMaxSdk => f.write_str(
                 "a highest API level belongs to an Android permission only and is at least 1",
@@ -221,6 +241,10 @@ impl fmt::Display for RecordError {
             Self::BrowserSubject => f.write_str(
                 "a browser is not an artifact, so the only record about it is a coverage \
                  record that says its extensions were skipped",
+            ),
+            Self::FoldersSubject => f.write_str(
+                "the folders outside the artifacts are not an artifact, so the only record \
+                 about them is a coverage record that says a folder there was skipped",
             ),
         }
     }
@@ -263,6 +287,12 @@ impl Subject {
         {
             return Err(RecordError::BadText("subject.id"));
         }
+        if self.kind == SubjectKind::Folders
+            && (self.platform != Platform::Macos
+                || ![FOLDERS_HOME, FOLDERS_SYSTEM].contains(&self.id.as_str()))
+        {
+            return Err(RecordError::BadText("subject.id"));
+        }
         Ok(())
     }
 }
@@ -280,7 +310,27 @@ pub enum SubjectKind {
     /// record that says the extensions of a browser could not be read, and
     /// of no other record. Its id is a [`Browser`] id.
     Browser,
+    /// The folders outside the artifacts that a scan of macOS apps looks
+    /// into for all of them: those of the user's home folder, with the id
+    /// [`FOLDERS_HOME`], or those every user of the computer shares, with
+    /// the id [`FOLDERS_SYSTEM`]. They are not an artifact and have no
+    /// digest: they are the subject of the `coverage` record that says a
+    /// folder there could not be read, which is so for the scan and not for
+    /// one app, and of no other record.
+    Folders,
 }
+
+/// The id of the [`SubjectKind::Folders`] subject for the user's home
+/// folder.
+pub const FOLDERS_HOME: &str = "home";
+/// The id of the [`SubjectKind::Folders`] subject for the folders every
+/// user of the computer shares.
+pub const FOLDERS_SYSTEM: &str = "system";
+/// What the `where` of a `coverage` record about a [`SubjectKind::Folders`]
+/// subject ends in when the record is about folders inside the place it
+/// names, which it counts and does not name. Without it the record is
+/// about the one folder at that place itself.
+pub const FOLDERS_INSIDE: &str = "/*";
 
 /// The platform an artifact is built for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -423,6 +473,16 @@ pub enum Collector {
     /// The manifest of a browser extension.
     #[serde(rename = "browser.extension")]
     BrowserExtension,
+    /// The HTTP cache a macOS app keeps in its own data folder: which hosts
+    /// it fetched from and who answered. Read only when the scan is asked
+    /// to.
+    #[serde(rename = "macos.http_cache")]
+    MacosHttpCache,
+    /// What a macOS app has set up outside its bundle so that it is started
+    /// without being opened: launch agents and daemons, and Native Messaging
+    /// manifests in the folders of browsers.
+    #[serde(rename = "macos.installed_items")]
+    MacosInstalledItems,
 }
 
 /// The two kinds of link a subject can have.
@@ -526,7 +586,20 @@ impl EdgeRecord {
             ObjectKind::Host if declared::category(&self.rule).is_none() => {
                 return Err(RecordError::ObjectRuleMismatch);
             }
-            ObjectKind::Host => {}
+            // A host somebody else answers for rests on the name of that
+            // somebody, read from the app's cache, and on nothing else.
+            ObjectKind::Host => {
+                let observed = matches!(
+                    self.proof.matcher,
+                    MatcherKind::CacheAlias | MatcherKind::CacheCertificate
+                );
+                if observed != (self.rule == declared::CLOAKED_HOST) {
+                    return Err(RecordError::ObjectRuleMismatch);
+                }
+                if observed && !text::is_host(&self.proof.token) {
+                    return Err(RecordError::BadText("proof.token"));
+                }
+            }
             // A browser extension's permission is one of its own fixed list,
             // under the built-in rule. The proof names the manifest key it
             // was read from, which is what tells a held permission from an
@@ -553,6 +626,17 @@ impl EdgeRecord {
                 }
             }
         }
+        // What was read from an app's cache says so, and only that does.
+        if self.proof.matcher.is_cache() != (self.proof.region == Region::HttpCache) {
+            return Err(RecordError::RegionOffMatcher);
+        }
+        // A cache hit of a kind rules have tokens for is the work of a rule.
+        if self.proof.matcher.is_cache()
+            && !self.proof.matcher.boundaries().is_empty()
+            && self.object.kind != ObjectKind::Sdk
+        {
+            return Err(RecordError::ObjectRuleMismatch);
+        }
         check_text("proof.token", &self.proof.token, text::MAX_TOKEN_BYTES)?;
         if let Some(example) = &self.proof.example {
             check_text("proof.example", example, text::MAX_EXAMPLE_BYTES)?;
@@ -564,6 +648,19 @@ impl EdgeRecord {
             && (level == 0 || self.proof.matcher != MatcherKind::AndroidPermission)
         {
             return Err(RecordError::BadMaxSdk);
+        }
+        if self.proof.state.is_some()
+            && (self.proof.matcher != MatcherKind::InstalledItem
+                || self.proof.token != access::item::NATIVE_MESSAGING_HOSTS)
+        {
+            return Err(RecordError::BadState);
+        }
+        // A place outside the artifact is named only by the two collectors
+        // that read one, and they name no other.
+        let outside =
+            matches!(self.collector, Collector::MacosHttpCache | Collector::MacosInstalledItems);
+        if outside != self.proof.region.is_outside_artifact() {
+            return Err(RecordError::RegionOffMatcher);
         }
         Ok(())
     }
@@ -621,6 +718,13 @@ pub mod declared {
     pub const UPDATE_FEED: &str = "declared/update-feed";
     /// A tracking domain a privacy manifest lists.
     pub const TRACKING_DOMAIN: &str = "declared/tracking-domain";
+    /// A host under the app's own domain that somebody else answers for:
+    /// the app's own HTTP cache stored a DNS alias under another domain for
+    /// it, or a certificate issued for a name under another domain. The
+    /// host is not declared by the app; it is observed in its cache, and
+    /// the edge names this rule all the same, because no rule of the pack
+    /// names a host of the app's own.
+    pub const CLOAKED_HOST: &str = "observed/cloaked-host";
 
     /// The category id of the claims a built-in rule supports, or `None` if
     /// `rule` is not a built-in rule. A rule pack must define these
@@ -630,6 +734,7 @@ pub mod declared {
         match rule {
             UPDATE_FEED => Some("update_feed"),
             TRACKING_DOMAIN => Some("tracking_domain"),
+            CLOAKED_HOST => Some("cloaked_host"),
             _ => None,
         }
     }
@@ -674,6 +779,26 @@ pub struct Proof {
     /// when the app asks on every level, and for every other witness.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_sdk: Option<u32>,
+    /// For a Native Messaging manifest in the folder of a browser, whether
+    /// that browser is used on this account and whether the extension the
+    /// proof names is installed in it. Absent for every other witness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<ItemState>,
+}
+
+/// What the folder a Native Messaging manifest sits in says about the
+/// browser, and about the extension one proof names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemState {
+    /// The browser's folder holds nothing but the manifest's own folder:
+    /// the browser has not been used on this account.
+    BrowserUnused,
+    /// The browser is used on this account, and no profile of it holds the
+    /// extension.
+    ExtensionAbsent,
+    /// A profile of the browser holds the extension.
+    ExtensionInstalled,
 }
 
 /// The table or section a hit was found in.
@@ -715,6 +840,28 @@ pub enum Region {
     /// The entries a JSON manifest lists under one key. The count is the
     /// number of distinct entries that ask for the object of the edge.
     ManifestKey,
+    /// The entries of the HTTP cache an app keeps in its own data folder.
+    /// The count is the number of cached responses. The place is named from
+    /// the user's home folder on, without the folder's own name.
+    HttpCache,
+    /// A file in the user's home folder, outside the artifact, named from
+    /// the home folder on: `Library/LaunchAgents/com.example.agent.plist`.
+    HomeFolder,
+    /// A file in the folders of the computer that all its users share,
+    /// outside the artifact, named from the root of the disk on:
+    /// `Library/LaunchDaemons/com.example.helper.plist`.
+    SystemFolder,
+}
+
+impl Region {
+    /// Whether the place of a hit in this region is outside the artifact:
+    /// in the user's home folder or in the computer's shared folders. Such
+    /// a place is still relative, and never holds the name of the home
+    /// folder, so it is the same for every user.
+    #[must_use]
+    pub const fn is_outside_artifact(self) -> bool {
+        matches!(self, Self::HttpCache | Self::HomeFolder | Self::SystemFolder)
+    }
 }
 
 /// What kind of code a file holds (design report, section 5.2 control 1).
@@ -833,6 +980,17 @@ pub struct CoverageRecord {
 }
 
 impl CoverageRecord {
+    /// The place whose folders this record counts, when it is about folders
+    /// inside a place outside the artifacts and not about the folder at its
+    /// `where` itself ([`FOLDERS_INSIDE`]).
+    #[must_use]
+    pub fn folders_inside(&self) -> Option<&str> {
+        if self.subject.kind != SubjectKind::Folders {
+            return None;
+        }
+        self.location.as_ref()?.as_str().strip_suffix(FOLDERS_INSIDE)
+    }
+
     const fn validate(&self) -> Result<(), RecordError> {
         if self.count == 0 {
             return Err(RecordError::ZeroCount);
@@ -886,10 +1044,16 @@ pub enum CoverageReason {
     /// nothing is there, or a link, which is never followed. An app's
     /// `Info.plist` names its main executable, for one.
     Missing,
-    /// JavaScript compiled to V8 bytecode (`.jsc`). Its literals are not
-    /// stored as contiguous text, so it is not searched, and an SDK inside it
-    /// would not be found. The count is how many files.
+    /// JavaScript that V8 has already compiled (a code cache, `.jsc`). It
+    /// is searched as bytes for the text it stores as plain characters, and
+    /// its compiled code is not decoded: an SDK whose names are stored
+    /// another way, or put together while the code runs, would not be
+    /// found. The count is how many files.
     CompiledScript,
+    /// A folder outside the artifact goes by a name that scanned apps with
+    /// different ids share, so what it holds could not be said to be one
+    /// app's, and it was not read for any of them.
+    SharedName,
 }
 
 #[cfg(test)]
@@ -1073,6 +1237,164 @@ pub(crate) mod tests {
         assert_eq!(declared::category(declared::UPDATE_FEED), Some("update_feed"));
         assert_eq!(declared::category(declared::TRACKING_DOMAIN), Some("tracking_domain"));
         assert_eq!(declared::category("sdk/sparkle"), None);
+    }
+
+    /// A made-up app, as the subject of a record about it.
+    fn notes() -> serde_json::Value {
+        json!({
+            "kind": "app", "platform": "macos", "id": "com.example.notes",
+            "digest": "bd1:8aa0e5bf089ace014976eb8cae42a857ceb0604a7d2f00870419a3f03c588293"
+        })
+    }
+
+    /// The result of validating `record` with the value at `pointer`
+    /// replaced.
+    fn changed(
+        record: &serde_json::Value,
+        pointer: &str,
+        value: serde_json::Value,
+    ) -> Result<(), RecordError> {
+        let mut tree = record.clone();
+        *tree.pointer_mut(pointer).unwrap() = value;
+        serde_json::from_value::<Record>(tree).unwrap().validate()
+    }
+
+    /// What an app's HTTP cache shows of a rule's service: an edge at
+    /// `contacts` from the collector that reads caches, in the region that
+    /// says so.
+    #[test]
+    fn a_host_in_an_app_s_cache_is_a_rule_s_edge_and_says_where_it_was_read() {
+        let answer = json!({
+            "v": 1, "kind": "edge", "collector": "macos.http_cache", "subject": notes(),
+            "edge": "channel", "grade": "contacts",
+            "object": {"kind": "sdk", "id": "sdk/riskcheck"},
+            "rule": "sdk/riskcheck",
+            "proof": {
+                "matcher": "cache_host", "token": "riskcheck.example.net", "count": 3,
+                "example": "b-0.riskcheck.example.net",
+                "where": "Library/Application Support/Notes/Cache/Cache_Data",
+                "region": "http_cache", "scope": "resource"
+            }
+        });
+        let record: Record = serde_json::from_value(answer.clone()).unwrap();
+        record.validate().unwrap();
+        assert_eq!(serde_json::to_value(&record).unwrap(), answer);
+
+        // The region and the collector go together with what was read.
+        for (pointer, value) in [
+            ("/proof/region", json!("files")),
+            ("/proof/matcher", json!("content_literal")),
+            ("/collector", json!("macos.bundle")),
+        ] {
+            assert_eq!(
+                changed(&answer, pointer, value),
+                Err(RecordError::RegionOffMatcher),
+                "{pointer}"
+            );
+        }
+        // The shape of a request and a delivery network are a rule's too.
+        assert_eq!(changed(&answer, "/proof/matcher", json!("cache_param")), Ok(()));
+        assert_eq!(changed(&answer, "/proof/matcher", json!("cache_delivery")), Ok(()));
+        // No rule names a host as its object.
+        assert_eq!(
+            changed(&answer, "/object", json!({"kind": "host", "id": "riskcheck.example.net"})),
+            Err(RecordError::ObjectRuleMismatch)
+        );
+    }
+
+    /// Another party behind a host of the app's own: the object is the
+    /// domain that answers, the token is the app's host, and the proof is
+    /// the other name or the certificate the cache stored.
+    #[test]
+    fn a_domain_that_answers_for_an_app_s_host_names_that_host() {
+        let behind = json!({
+            "v": 1, "kind": "edge", "collector": "macos.http_cache", "subject": notes(),
+            "edge": "channel", "grade": "contacts",
+            "object": {"kind": "host", "id": "example.net"},
+            "rule": "observed/cloaked-host",
+            "proof": {
+                "matcher": "cache_certificate", "token": "s-cdn.example.com", "count": 3,
+                "example": "b-0.riskcheck.example.net (Riskcheck, Inc.)",
+                "where": "Library/Application Support/Notes/Cache/Cache_Data",
+                "region": "http_cache", "scope": "resource"
+            }
+        });
+        let record: Record = serde_json::from_value(behind.clone()).unwrap();
+        record.validate().unwrap();
+        assert_eq!(serde_json::to_value(&record).unwrap(), behind);
+        assert_eq!(declared::category(declared::CLOAKED_HOST), Some("cloaked_host"));
+        assert_eq!(changed(&behind, "/proof/matcher", json!("cache_alias")), Ok(()));
+
+        // Only what the cache stored of the answer says so, and it says
+        // nothing else.
+        assert_eq!(
+            changed(&behind, "/rule", json!("declared/update-feed")),
+            Err(RecordError::ObjectRuleMismatch)
+        );
+        assert_eq!(
+            changed(&behind, "/proof/matcher", json!("cache_host")),
+            Err(RecordError::ObjectRuleMismatch)
+        );
+        // The app's own host is a host: no address, no path.
+        for not_a_host in ["https://s-cdn.example.com/images/1.gif", "s-cdn.example.com/images"] {
+            assert_eq!(
+                changed(&behind, "/proof/token", json!(not_a_host)),
+                Err(RecordError::BadText("proof.token"))
+            );
+        }
+    }
+
+    /// What an app set up outside its bundle: an access edge from the
+    /// collector that reads those folders, and only a Native Messaging
+    /// manifest says whether the browser and the extension are there.
+    #[test]
+    fn what_an_app_set_up_outside_its_bundle_says_where_and_in_what_state() {
+        let bridge = json!({
+            "v": 1, "kind": "edge", "collector": "macos.installed_items", "subject": notes(),
+            "edge": "access", "grade": "requested",
+            "object": {"kind": "permission", "id": "browser-bridge"},
+            "rule": access::rule::INSTALLED_ITEM,
+            "proof": {
+                "matcher": "installed_item", "token": "NativeMessagingHosts", "count": 1,
+                "example": "abcdefghijklmnopabcdefghijklmnop",
+                "where": "Library/Application Support/Google/Chrome/NativeMessagingHosts/com.example.notes.json",
+                "region": "home_folder", "scope": "app_code",
+                "state": "extension_installed"
+            }
+        });
+        let record: Record = serde_json::from_value(bridge.clone()).unwrap();
+        record.validate().unwrap();
+        assert_eq!(serde_json::to_value(&record).unwrap(), bridge);
+        for state in ["extension_absent", "browser_unused"] {
+            assert_eq!(changed(&bridge, "/proof/state", json!(state)), Ok(()));
+        }
+
+        // A job file has no browser to be in a state.
+        let mut agent = bridge.clone();
+        agent["object"]["id"] = json!("launch-agent");
+        agent["proof"]["token"] = json!("LaunchAgents");
+        assert_eq!(
+            serde_json::from_value::<Record>(agent.clone()).unwrap().validate(),
+            Err(RecordError::BadState)
+        );
+        agent["proof"].as_object_mut().unwrap().remove("state");
+        assert_eq!(serde_json::from_value::<Record>(agent.clone()).unwrap().validate(), Ok(()));
+        // The key is one that stands for this permission.
+        assert_eq!(
+            changed(&agent, "/object/id", json!("launch-daemon")),
+            Err(RecordError::ObjectRuleMismatch)
+        );
+        // A folder outside the app is named by the collector that reads
+        // them, and by no other.
+        assert_eq!(
+            changed(&agent, "/collector", json!("macos.bundle")),
+            Err(RecordError::RegionOffMatcher)
+        );
+        assert_eq!(
+            changed(&agent, "/proof/region", json!("property_list")),
+            Err(RecordError::RegionOffMatcher)
+        );
+        assert_eq!(changed(&agent, "/proof/region", json!("system_folder")), Ok(()));
     }
 
     /// An edge to a permission the app asks for: the object is one of the
@@ -1319,6 +1641,38 @@ pub(crate) mod tests {
             assert_eq!(Browser::from_id(browser.as_str()), Some(browser));
             assert_eq!(serde_json::to_value(browser).unwrap(), json!(browser.as_str()));
         }
+    }
+
+    /// The folders outside the artifacts are no artifact either: one of
+    /// two, on macOS, and only ever said to have been skipped.
+    #[test]
+    fn the_folders_outside_the_artifacts_are_only_ever_the_subject_of_a_skip() {
+        let skipped = |id: &str, platform: &str, digest: &str, status: &str| {
+            serde_json::from_value::<Record>(json!({
+                "v": 1, "kind": "coverage", "collector": "macos.installed_items",
+                "subject": {"kind": "folders", "platform": platform, "id": id, "digest": digest},
+                "status": status, "reason": "no_privilege",
+                "where": "Library/Application Support", "count": 3
+            }))
+            .unwrap()
+            .validate()
+        };
+        assert_eq!(skipped("home", "macos", "unread", "skipped"), Ok(()));
+        assert_eq!(skipped("system", "macos", "unread", "skipped"), Ok(()));
+        assert_eq!(
+            skipped("home", "macos", "unread", "unrecognized"),
+            Err(RecordError::UnreadSubject)
+        );
+        let digest = "bd1:8aa0e5bf089ace014976eb8cae42a857ceb0604a7d2f00870419a3f03c588293";
+        assert_eq!(skipped("home", "macos", digest, "skipped"), Err(RecordError::FoldersSubject));
+        assert_eq!(
+            skipped("/Users/someone", "macos", "unread", "skipped"),
+            Err(RecordError::BadText("subject.id"))
+        );
+        assert_eq!(
+            skipped("home", "android", "unread", "skipped"),
+            Err(RecordError::BadText("subject.id"))
+        );
     }
 
     #[test]

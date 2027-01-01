@@ -1,0 +1,13 @@
+id = "sdk/cdn-akamai"
+name = "Akamai"
+entity = "akamai"
+category = "content_delivery"
+sources = [
+    "https://techdocs.akamai.com/gtm/docs/traffic-mgmt-domains",
+    "https://techdocs.akamai.com/property-mgr/docs/key-concepts-terms",
+    "https://techdocs.akamai.com/property-mgr/reference/modify-property-hostnames",
+    "https://techdocs.akamai.com/property-mgr/reference/post-edgehostnames",
+]
+
+[match]
+cache_delivery = ["akadns.net", "akamaiedge.net", "akamaized.net", "edgekey.net", "edgesuite.net"]

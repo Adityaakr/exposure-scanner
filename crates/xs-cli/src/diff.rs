@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
-use xs_model::claim::{ClaimKey, ClaimObject, Party};
+use xs_model::claim::{self, ClaimKey, ClaimObject, Party};
 use xs_model::pack::PackRef;
 use xs_model::record::{EdgeType, Grade, Platform, Record};
 use xs_model::report::Scanner;
@@ -282,7 +282,7 @@ impl<'a> Diff<'a> {
                     why.push(format!("grade {} → {}", grade_id(was.grade), grade_id(claim.grade)));
                 }
                 if was.category != claim.category {
-                    let old = category_name(pack, &was.category);
+                    let old = category_name(pack, &was.category, was.company.as_deref());
                     why.push(format!("new category, was {old}"));
                 }
                 if was.company != claim.company {
@@ -312,7 +312,7 @@ fn title(platform: Platform, id: &str, name: Option<&str>) -> String {
 
 /// A finding's category and the company it names, if it names one.
 fn about(pack: &Pack, category: &str, company: Option<&str>) -> String {
-    let category = category_name(pack, category);
+    let category = category_name(pack, category, company);
     match company.map(|id| pack.entity(id).map_or(id, |entity| entity.name.as_str())) {
         Some(company) => format!("{category}, {company}"),
         None => format!("{category}, no company"),
@@ -329,15 +329,16 @@ const fn platform_name(platform: Platform) -> &'static str {
     }
 }
 
-/// What a line of the comparison calls a category: the rule pack's name for
-/// it, or the fixed name of an access category. A category this build does
-/// not know, from a report made with other rules, is shown by its id.
-fn category_name<'p>(pack: &'p Pack, id: &'p str) -> &'p str {
+/// What a line of the comparison calls the category of a finding that
+/// names `company`: what the report calls it, which is the rule pack's name
+/// for it or the fixed name of an access category. A category this build
+/// does not know, from a report made with other rules, is shown by its id.
+fn category_name<'p>(pack: &'p Pack, id: &'p str, company: Option<&str>) -> &'p str {
     if id == permission::CATEGORY {
         return permission::CATEGORY_NAME;
     }
     pack.category(id)
-        .map(|category| category.name.as_str())
+        .map(|category| claim::category_name(id, company.is_some(), &category.name))
         .or_else(|| access::category(id).map(|category| category.name))
         .unwrap_or(id)
 }
@@ -371,7 +372,7 @@ pub(crate) fn text(diff: &Diff<'_>, pack: &Pack) -> String {
         out.push('\n');
         for (sign, list) in [('+', &app.added), ('-', &app.removed), ('~', &app.changed)] {
             for change in list {
-                let category = category_name(pack, change.category);
+                let category = category_name(pack, change.category, change.company);
                 let company = change
                     .company
                     .map(|id| pack.entity(id).map_or(id, |entity| entity.name.as_str()));

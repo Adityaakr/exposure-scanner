@@ -67,7 +67,9 @@ fn scan(paths: &[&Path], threads: usize) -> Scanned {
     args.extend(paths.iter().map(|path| text(path)));
     let output = exposure(&args);
     assert!(output.status.success(), "exit {:?}: {}", output.status.code(), stderr(&output));
-    assert!(output.stdout.is_empty(), "both reports go to their files");
+    // The findings table is printed; both reports go to their files only.
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert!(!printed.contains('{') && !printed.contains("<!doctype"), "{printed}");
     Scanned { html: fs::read_to_string(html).unwrap(), json: fs::read_to_string(json).unwrap() }
 }
 
@@ -510,7 +512,9 @@ fn the_page_is_written_owner_only_and_alone_when_only_it_is_asked_for() {
     let [bundle, _, _] = fixtures();
     let output = exposure(&["scan", text(&bundle), "--html", text(&page)]);
     assert!(output.status.success(), "{}", stderr(&output));
-    assert!(output.stdout.is_empty(), "the JSON report is not printed beside the page");
+    // The findings table is printed; the JSON report is not, beside the page.
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert!(!printed.contains('{') && !printed.contains("<!doctype"), "{printed}");
     assert!(stderr(&output).contains("scanned 1 app"));
     assert_eq!(fs::metadata(&page).unwrap().permissions().mode() & 0o777, 0o600);
     let written = fs::read_to_string(&page).unwrap();

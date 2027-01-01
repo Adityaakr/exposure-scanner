@@ -1,0 +1,30 @@
+id = "sdk/capability-network-scan"
+name = "Network interface and nearby device listing"
+# The network cards of the device with their addresses, and what is around
+# it: Wi-Fi networks, Bluetooth devices and services on the local network.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/documentation/corebluetooth/cbcentralmanager/scanforperipherals(withservices:options:)",
+    "https://developer.apple.com/documentation/corewlan/cwinterface/scanfornetworks(withname:)",
+    "https://developer.apple.com/documentation/corewlan/cwwificlient",
+    "https://developer.apple.com/documentation/foundation/netservicebrowser",
+    "https://developer.apple.com/documentation/iobluetooth/iobluetoothdevice",
+    "https://nodejs.org/api/os.html",
+    "https://registry.npmjs.org/@abandonware/noble",
+    "https://registry.npmjs.org/arp-a",
+    "https://registry.npmjs.org/bonjour-service",
+    "https://registry.npmjs.org/local-devices",
+    "https://registry.npmjs.org/node-wifi",
+]
+
+[match]
+npm_package = ["@abandonware/noble", "arp-a", "bonjour-service", "local-devices", "node-wifi"]
+content_literal = [{ lit = "networkInterfaces", at = "word" }]
+macho_token = [
+    { lit = "CWWiFiClient", at = "word" },
+    { lit = "IOBluetoothDevice", at = "word" },
+    { lit = "NSNetServiceBrowser", at = "word" },
+    { lit = "scanForNetworksWithName:error:", at = "word" },
+    { lit = "scanForPeripheralsWithServices:options:", at = "word" },
+]

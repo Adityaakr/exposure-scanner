@@ -89,7 +89,12 @@ fn pack() -> Pack {
 
 fn scan_with(paths: &[PathBuf], threads: usize) -> ScanOutcome {
     let pack = pack();
-    scan(paths, &Matchers::build(&pack).unwrap(), ScanOptions { threads, cache: None }).unwrap()
+    scan(
+        paths,
+        &Matchers::build(&pack).unwrap(),
+        ScanOptions { threads, cache: None, ..ScanOptions::default() },
+    )
+    .unwrap()
 }
 
 fn coverage(evidence: &EvidenceSet) -> Vec<&CoverageRecord> {

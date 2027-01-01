@@ -55,11 +55,39 @@ pub enum MatcherKind {
     /// each as a permission from the fixed list in
     /// [`permission`](crate::permission).
     ExtensionManifest,
+    /// The host a response in the app's own HTTP cache came from, or a DNS
+    /// alias the cache stored for that host. The cache is the app's own
+    /// record of a connection it made, so a hit is graded `contacts`.
+    CacheHost,
+    /// The names of the query parameters of one request in the app's own
+    /// HTTP cache: the shape of a beacon. Values are never read. A rule
+    /// asks for several names of one request with `min_distinct`.
+    CacheParam,
+    /// A DNS alias the cache stored for a host under the app's own domain,
+    /// or the name the certificate it answered with was issued to, for the
+    /// rules that name the delivery network a company's own host is served
+    /// through.
+    CacheDelivery,
+    /// A DNS alias the cache stored for a host under the app's own domain,
+    /// which sits under another domain: somebody else answers for the host.
+    /// The collector reports the host as itself; a rule has no tokens of
+    /// this kind or the next.
+    CacheAlias,
+    /// The subject of the certificate that answered for a host under the
+    /// app's own domain, when it was issued for a name under another domain.
+    CacheCertificate,
+    /// Something an app set up so that it is started without being opened:
+    /// a login item, a launch agent or daemon, a helper tool, or a Native
+    /// Messaging manifest that lets browser extensions start one of its
+    /// programs. Like the declarations of access before it, the keys are a
+    /// fixed list (see [`access`](crate::access)) and a rule has no tokens
+    /// of this kind.
+    InstalledItem,
 }
 
 impl MatcherKind {
     /// Every kind, in declaration order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 22] = [
         Self::ManifestComponent,
         Self::AndroidClassPrefix,
         Self::ApkFile,
@@ -76,6 +104,12 @@ impl MatcherKind {
         Self::Entitlement,
         Self::AndroidPermission,
         Self::ExtensionManifest,
+        Self::CacheHost,
+        Self::CacheParam,
+        Self::CacheDelivery,
+        Self::CacheAlias,
+        Self::CacheCertificate,
+        Self::InstalledItem,
     ];
 
     /// The name used in rule files and records.
@@ -98,7 +132,28 @@ impl MatcherKind {
             Self::Entitlement => "entitlement",
             Self::AndroidPermission => "android_permission",
             Self::ExtensionManifest => "extension_manifest",
+            Self::CacheHost => "cache_host",
+            Self::CacheParam => "cache_param",
+            Self::CacheDelivery => "cache_delivery",
+            Self::CacheAlias => "cache_alias",
+            Self::CacheCertificate => "cache_certificate",
+            Self::InstalledItem => "installed_item",
         }
+    }
+
+    /// Whether this kind reads the HTTP cache an app keeps in its own data
+    /// folder, outside the artifact. Such a hit shows a connection the app
+    /// made on this device.
+    #[must_use]
+    pub const fn is_cache(self) -> bool {
+        matches!(
+            self,
+            Self::CacheHost
+                | Self::CacheParam
+                | Self::CacheDelivery
+                | Self::CacheAlias
+                | Self::CacheCertificate
+        )
     }
 
     /// Whether this kind searches free-form bytes rather than a parsed table.
@@ -122,11 +177,16 @@ impl MatcherKind {
             }
             Self::ManifestComponent | Self::MachoObjcClass => &[Boundary::Exact, Boundary::Prefix],
             Self::PrivacyManifest => &[Boundary::Exact, Boundary::Host],
+            Self::CacheHost | Self::CacheDelivery => &[Boundary::Host],
+            Self::CacheParam => &[Boundary::Exact],
             Self::UpdateFeed
             | Self::UsageDescription
             | Self::Entitlement
             | Self::AndroidPermission
-            | Self::ExtensionManifest => &[],
+            | Self::ExtensionManifest
+            | Self::CacheAlias
+            | Self::CacheCertificate
+            | Self::InstalledItem => &[],
             Self::DexString => &[Boundary::Host, Boundary::Word, Boundary::Exact, Boundary::None],
             Self::ContentLiteral | Self::MachoToken => {
                 &[Boundary::Host, Boundary::Word, Boundary::None]
@@ -159,13 +219,15 @@ impl MatcherKind {
                 | Self::Entitlement
                 | Self::AndroidPermission
                 | Self::ExtensionManifest
+                | Self::InstalledItem
         )
     }
 
     /// The grade a hit of this kind supports. A privacy manifest and an
     /// update feed are the app's own declarations of a channel. A
     /// declaration of access shows that the app or extension asks for a
-    /// permission, which a report words as "may access". Everything else
+    /// permission, which a report words as "may access". An entry of the
+    /// app's own HTTP cache shows a connection it made. Everything else
     /// shows that code is shipped.
     #[must_use]
     pub const fn grade(self) -> Grade {
@@ -174,7 +236,13 @@ impl MatcherKind {
             Self::UsageDescription
             | Self::Entitlement
             | Self::AndroidPermission
-            | Self::ExtensionManifest => Grade::Requested,
+            | Self::ExtensionManifest
+            | Self::InstalledItem => Grade::Requested,
+            Self::CacheHost
+            | Self::CacheParam
+            | Self::CacheDelivery
+            | Self::CacheAlias
+            | Self::CacheCertificate => Grade::Contacts,
             _ => Grade::Contains,
         }
     }
@@ -254,10 +322,10 @@ mod tests {
     #[test]
     fn content_matchers_have_no_default_boundary() {
         for kind in MatcherKind::ALL {
-            if kind == MatcherKind::UpdateFeed || kind.is_access() {
+            if kind.boundaries().is_empty() {
+                assert_eq!(kind.default_boundary(), None, "{kind}");
                 continue;
             }
-            assert!(!kind.boundaries().is_empty(), "{kind}");
             match kind.default_boundary() {
                 Some(boundary) => {
                     assert!(!kind.is_content(), "{kind}");
@@ -272,6 +340,7 @@ mod tests {
     /// The update feed is reported as its host and mapped to nothing by a
     /// rule, so the kind offers a token no boundary at all. A declaration of
     /// access is read by the platform's own key, which no rule holds either.
+    /// A host that somebody else answers for is reported as itself too.
     #[test]
     fn the_app_s_own_declarations_that_no_rule_names_take_no_tokens() {
         let declarations = [
@@ -280,6 +349,9 @@ mod tests {
             MatcherKind::Entitlement,
             MatcherKind::AndroidPermission,
             MatcherKind::ExtensionManifest,
+            MatcherKind::CacheAlias,
+            MatcherKind::CacheCertificate,
+            MatcherKind::InstalledItem,
         ];
         for kind in MatcherKind::ALL {
             let takes_none = declarations.contains(&kind);
@@ -299,12 +371,16 @@ mod tests {
                 Grade::Declares
             } else if kind.is_access() {
                 Grade::Requested
+            } else if kind.is_cache() {
+                Grade::Contacts
             } else {
                 Grade::Contains
             };
             assert_eq!(kind.grade(), expected, "{kind}");
             // A declared value is a whole value: it is matched, not searched.
-            assert!(!((declaration || kind.is_access()) && kind.is_content()), "{kind}");
+            // So is a name read from a cache entry.
+            let whole = declaration || kind.is_access() || kind.is_cache();
+            assert!(!(whole && kind.is_content()), "{kind}");
         }
     }
 

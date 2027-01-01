@@ -1,0 +1,11 @@
+id = "sdk/cdn-railway"
+name = "Railway"
+entity = "railway"
+category = "content_delivery"
+sources = [
+    "https://docs.railway.com/networking/domains/working-with-domains",
+    "https://docs.railway.com/networking/public-networking",
+]
+
+[match]
+cache_delivery = ["railway.app"]

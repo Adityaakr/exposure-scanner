@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>com.example.notes.agent</string>
+<key>ProgramArguments</key><array><string>/Applications/Notes.app/Contents/Helpers/notes-agent</string><string>--token=made-up-value-7731</string></array>
+<key>RunAtLoad</key><true/>
+</dict></plist>

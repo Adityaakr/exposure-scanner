@@ -30,13 +30,19 @@ use alloc::vec::Vec;
 use core::cmp::Reverse;
 
 use xs_model::Claim;
+use xs_model::MatcherKind;
 use xs_model::access;
-use xs_model::claim::{Confidence, Party};
+use xs_model::claim::{
+    CATEGORY_CLOAKED_HOST, CATEGORY_CONTENT_DELIVERY, CATEGORY_DEVICE_INSPECTION,
+    CATEGORY_FRAUD_DETECTION, Confidence, Party,
+};
 use xs_model::fix::{AppFix, NoSetting, Setting};
 use xs_model::matcher::Boundary;
 use xs_model::pack::Pack;
 use xs_model::permission::{self, Permission};
-use xs_model::record::{Browser, EdgeType, ObjectKind, Platform, SubjectKind, declared};
+use xs_model::record::{
+    Browser, EdgeRecord, EdgeType, ObjectKind, Platform, Record, SubjectKind, declared,
+};
 
 use super::view::{App, Finding, Found, View};
 use super::words::{list_words, plural};
@@ -52,8 +58,10 @@ pub(crate) enum Priority {
     /// they do in the browser.
     High,
     /// What an app may reach of the person and their surroundings: the
-    /// camera, the microphone, the screen, location and personal data. And
-    /// a domain an app itself declares it tracks through.
+    /// camera, the microphone, the screen, location and personal data. A
+    /// domain an app itself declares it tracks through. And a fraud or
+    /// bot-detection service of another company, or another company that
+    /// answers under a name of the app's own publisher.
     Medium,
     /// The rest that a person can act on: other services of a company in an
     /// app, such as crash reporting, and access to files, nearby devices or
@@ -91,7 +99,16 @@ pub(crate) enum Place {
     AppPermissions,
     /// Nowhere: why not, as a sentence.
     Nowhere(&'static str),
+    /// A place that takes more than the name of a switch to say: what to
+    /// do there, as sentences.
+    Steps(&'static str),
 }
+
+/// Where macOS lists what is started without the app being opened.
+const BACKGROUND_ITEMS: &str = "Open System Settings > General > Login Items & Extensions. \
+Remove the app from the items opened at login, and turn off its entry in the list of items \
+allowed in the background, which may carry the name of its developer. macOS then no longer \
+starts the program on its own; the app may ask again when it is next opened.";
 
 /// What is said of a permission no place is known for.
 const NO_PLACE_KNOWN: &str = "No place in the settings is known to this report where this can \
@@ -139,6 +156,15 @@ pub(crate) const fn macos_place(permission: &str) -> Place {
              It never receives a fingerprint, and there is no switch per app.",
         ),
         b"usb" => Place::Nowhere("macOS has no switch per app for USB devices."),
+        b"login-item" | b"launch-agent" | b"launch-daemon" | b"privileged-helper" => {
+            Place::Steps(BACKGROUND_ITEMS)
+        }
+        b"browser-bridge" => Place::Steps(
+            "Nothing passes through this unless the extension the file names is installed in \
+             that browser: the evidence says whether it is. To close it, remove that extension \
+             from the browser. The file itself is in the browser's NativeMessagingHosts folder \
+             and can be deleted; the app may write it again when it next runs.",
+        ),
         _ => Place::Nowhere(NO_PLACE_KNOWN),
     }
 }
@@ -269,9 +295,16 @@ pub(crate) fn in_app<'a>(pack: &'a Pack, app: &App<'_>, category: &str) -> InApp
 /// report's word, and nor is anything of the app's own publisher (project
 /// spec, "Fixes").
 ///
+/// A fraud or bot-detection service of another company is blocked like an
+/// SDK of a counted category, with its own warning of what that can cost.
+/// A domain that answers under a host of the app's own is blocked by that
+/// host, which is the name the app asks for: the hosts are those its
+/// evidence names.
+///
 /// `counted` is whether the claim's category is one the headline counts.
 pub(crate) fn block_hosts<'a>(
     pack: &'a Pack,
+    view: &View<'a>,
     claim: &'a Claim,
     counted: bool,
 ) -> Option<Vec<&'a str>> {
@@ -279,7 +312,27 @@ pub(crate) fn block_hosts<'a>(
         return None;
     }
     match claim.object.kind {
-        ObjectKind::Sdk if counted && claim.party == Party::Third => {
+        ObjectKind::Host if is_cloaked_host(&claim.category) => {
+            let tracked = declares_tracking(view, claim);
+            // The app's own hosts are named only when a company is: a
+            // domain nobody lists may be the publisher's own hosting. A
+            // domain the app declares it tracks through is named either
+            // way, as it is without a host it answers for.
+            if claim.company.is_none() && !tracked {
+                return None;
+            }
+            let mut hosts =
+                if claim.company.is_some() { own_hosts(view, claim) } else { Vec::new() };
+            if tracked {
+                hosts.push(claim.object.id.as_str());
+            }
+            hosts.sort_unstable();
+            hosts.dedup();
+            Some(hosts)
+        }
+        ObjectKind::Sdk
+            if (counted || is_fraud_detection(&claim.category)) && claim.party == Party::Third =>
+        {
             let mut hosts: Vec<&str> = Vec::new();
             if let Some(rule) = pack.rule(&claim.object.id) {
                 hosts.extend(
@@ -297,7 +350,7 @@ pub(crate) fn block_hosts<'a>(
             hosts.dedup();
             Some(hosts)
         }
-        ObjectKind::Host if is_tracking_domain(&claim.category) => {
+        ObjectKind::Host if declares_tracking(view, claim) => {
             Some(alloc::vec![claim.object.id.as_str()])
         }
         _ => None,
@@ -308,9 +361,136 @@ fn is_tracking_domain(category: &str) -> bool {
     declared::category(declared::TRACKING_DOMAIN) == Some(category)
 }
 
+fn is_fraud_detection(category: &str) -> bool {
+    category == CATEGORY_FRAUD_DETECTION
+}
+
+fn is_content_delivery(category: &str) -> bool {
+    category == CATEGORY_CONTENT_DELIVERY
+}
+
+fn is_cloaked_host(category: &str) -> bool {
+    category == CATEGORY_CLOAKED_HOST
+}
+
+fn is_device_inspection(category: &str) -> bool {
+    category == CATEGORY_DEVICE_INSPECTION
+}
+
+/// The edges `claim` rests on.
+fn evidence_edges<'a>(view: &View<'a>, claim: &'a Claim) -> Vec<&'a EdgeRecord> {
+    let Some(app) = view.app_of(&claim.subject) else { return Vec::new() };
+    claim
+        .evidence
+        .iter()
+        .filter_map(|id| {
+            let at = app.records.binary_search_by(|(other, _)| (*other).cmp(id)).ok()?;
+            match app.records.get(at)? {
+                (_, Record::Edge(edge)) => Some(edge),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// The hosts of the app's own that the evidence of `claim` names: those
+/// another domain was seen to answer for. Only a record of an alias or of
+/// a certificate names one; a claim about a domain may also rest on the
+/// app's declaration of that domain, whose record names a key.
+fn own_hosts<'a>(view: &View<'a>, claim: &'a Claim) -> Vec<&'a str> {
+    evidence_edges(view, claim)
+        .into_iter()
+        .filter(|edge| {
+            matches!(edge.proof.matcher, MatcherKind::CacheAlias | MatcherKind::CacheCertificate)
+        })
+        .map(|edge| edge.proof.token.as_str())
+        .collect()
+}
+
+/// Whether the app declares the host `claim` is about as a domain it
+/// tracks through, whatever category the claim has: a domain that is also
+/// seen to answer for a host of the app's own is one claim, in that other
+/// category.
+fn declares_tracking(view: &View<'_>, claim: &Claim) -> bool {
+    is_tracking_domain(&claim.category)
+        || evidence_edges(view, claim).iter().any(|edge| edge.rule == declared::TRACKING_DOMAIN)
+}
+
+/// What a finding in one of the categories this build knows by name is, for
+/// a reader who has not met one: what it is and what it can see. The
+/// wording keeps to what the evidence can show: `named` is whether the
+/// finding names a company, without which a domain that answers for a host
+/// of the app's own is not shown to be another party's.
+pub(crate) fn about_category(category: &str, named: bool) -> Option<&'static str> {
+    if is_fraud_detection(category) {
+        Some(
+            "A service that an app calls to judge whether a device or a person looks like a \
+             fraud risk or a bot. Such a service works by collecting what tells one device \
+             from another, such as screen size, time zone, fonts, hardware and browser \
+             details, and it can link what it collects across the apps and sites that use \
+             it. What this one collected here is not in the report: the scan reads no \
+             request contents.",
+        )
+    } else if is_cloaked_host(category) && !named {
+        Some(
+            "The app asks for a host under its own publisher's domain, and the answer carries \
+             a name under this other domain: a DNS alias, or the name on the certificate. Who \
+             runs that domain is not known to this report. It may be another company, and it \
+             may be the publisher's own: publishers also serve their hosts under second \
+             domains of theirs and through hosting services.",
+        )
+    } else if is_cloaked_host(category) {
+        Some(
+            "The app asks for a host under its own publisher's domain, and a server of this \
+             other domain answers. To a firewall, a block list or anyone looking at the \
+             names the app connects to, the connection looks like one to the publisher \
+             itself. Publishers also serve their own sites this way, so the finding says who \
+             answers, not why.",
+        )
+    } else if is_content_delivery(category) {
+        Some(
+            "A delivery network or hosting platform that a host of the app's own is served \
+             through. It carries the app's traffic for the app's publisher, and sees the \
+             addresses of the devices that connect.",
+        )
+    } else if is_device_inspection(category) {
+        Some(
+            "Code that can read something that identifies or describes this device. Its \
+             presence shows what the app is able to do. It does not show that the code runs, \
+             what it is used for, or that anything it reads leaves the device: many apps \
+             ship such code for ordinary reasons.",
+        )
+    } else {
+        None
+    }
+}
+
 /// What blocking hosts may cost and cannot reach, after the list of hosts.
 const BLOCK_COST: &str = ". Blocking can stop features that rely on the service, and does not \
                           reach what the app sends through its own servers.";
+
+/// The same for a service that checks devices for fraud.
+const BLOCK_COST_FRAUD: &str = ". Blocking can stop you from signing in or paying: a service \
+                                that checks devices for fraud may refuse one it cannot check. \
+                                It does not reach what the app sends through its own servers.";
+
+/// The same for a host of the app's own that another domain answers for.
+const BLOCK_COST_CLOAKED: &str = ". This is the name the app itself asks for: a block list \
+                                  that names only the other domain does not match it, unless \
+                                  the blocker follows DNS aliases. Blocking can stop features \
+                                  that rely on the service, such as signing in.";
+
+/// What blocking costs for `claim`. Only a claim that names a company is
+/// blocked by hosts of the app's own.
+fn block_cost(claim: &Claim) -> &'static str {
+    if is_fraud_detection(&claim.category) {
+        BLOCK_COST_FRAUD
+    } else if is_cloaked_host(&claim.category) && claim.company.is_some() {
+        BLOCK_COST_CLOAKED
+    } else {
+        BLOCK_COST
+    }
+}
 
 /// What blocking a declared tracking domain may cost when who runs it is
 /// not established.
@@ -345,14 +525,20 @@ pub(crate) fn finding_steps(
             extension_steps(page, app, &[finding]);
         }
         (EdgeType::Access, _) | (_, ObjectKind::Permission) => access_step(page, app, finding),
-        (EdgeType::Channel, _) => channel_steps(page, pack, app, finding),
+        (EdgeType::Channel, _) => channel_steps(page, pack, view, app, finding),
     }
 }
 
 /// The steps for a channel, what a person can do first: the app's own
 /// setting, a block list, then what its publisher says cannot be done or
 /// that nothing is on record, another app, removing the app.
-fn channel_steps(page: &mut Markup, pack: &Pack, app: &App<'_>, finding: &Finding<'_>) {
+fn channel_steps(
+    page: &mut Markup,
+    pack: &Pack,
+    view: &View<'_>,
+    app: &App<'_>,
+    finding: &Finding<'_>,
+) {
     let claim = finding.claim;
     if is_update_feed(&claim.category) {
         step(page, |page| {
@@ -363,7 +549,43 @@ fn channel_steps(page: &mut Markup, pack: &Pack, app: &App<'_>, finding: &Findin
         });
         return;
     }
+    if is_content_delivery(&claim.category) {
+        step(page, |page| {
+            page.raw(
+                "Nothing to do: this is how the app's own servers are reached. Blocking it \
+                 would cut the app off from its own publisher.",
+            );
+        });
+        return;
+    }
+    if is_device_inspection(&claim.category) {
+        step(page, |page| {
+            page.raw(
+                "Code inside an app has no switch. What the app can reach with it is limited \
+                 by what the operating system allows the app: see what this app may access, \
+                 under \"What the apps may access\", and turn off what it does not need.",
+            );
+        });
+        step(page, |page| {
+            page.raw(
+                "To learn what the code is used for, ask the app's publisher, or read its \
+                 privacy policy: a scan of files cannot say.",
+            );
+        });
+        return;
+    }
     let Some(company) = finding.company else {
+        let tracked = declares_tracking(view, claim);
+        if is_cloaked_host(&claim.category) && !tracked {
+            step(page, |page| {
+                page.raw(
+                    "Nothing to do on this report's word: who runs this domain is not known \
+                     to it. It may be the publisher's own, or a hosting, help-desk or \
+                     mailing service the publisher uses.",
+                );
+            });
+            return;
+        }
         if claim.object.kind == ObjectKind::Sdk {
             step(page, |page| {
                 page.raw(
@@ -372,13 +594,13 @@ fn channel_steps(page: &mut Markup, pack: &Pack, app: &App<'_>, finding: &Findin
             });
             return;
         }
-        if !is_tracking_domain(&claim.category) {
+        if !tracked {
             step(page, |page| {
                 page.raw("Nothing to do on this report's word: no company is named for this host.");
             });
             return;
         }
-        block_step(page, pack, app, finding);
+        block_step(page, pack, view, app, finding);
         uninstall_step(page, app);
         return;
     };
@@ -396,7 +618,7 @@ fn channel_steps(page: &mut Markup, pack: &Pack, app: &App<'_>, finding: &Findin
     if let InApp::Settings(fix, settings) = &own {
         setting_steps(page, fix, settings, finding.category.name);
     }
-    block_step(page, pack, app, finding);
+    block_step(page, pack, view, app, finding);
     match own {
         InApp::Settings(..) => {}
         InApp::None(none) => step(page, |page| page.text(&none.says)),
@@ -443,14 +665,21 @@ fn setting_steps(page: &mut Markup, fix: &AppFix, settings: &[&Setting], categor
 }
 
 /// The block list for a finding, when blocking is advice for it.
-fn block_step(page: &mut Markup, pack: &Pack, app: &App<'_>, finding: &Finding<'_>) {
+fn block_step(
+    page: &mut Markup,
+    pack: &Pack,
+    view: &View<'_>,
+    app: &App<'_>,
+    finding: &Finding<'_>,
+) {
     let claim = finding.claim;
-    match block_hosts(pack, claim, finding.category.headline) {
+    match block_hosts(pack, view, claim, finding.category.headline) {
         Some(hosts) if !hosts.is_empty() => block(
             page,
             &hosts,
             |page| page.text(app.title()),
             firewall(app.subject.platform),
+            block_cost(claim),
             claim.party == Party::Unknown,
         ),
         Some(_) => step(page, |page| {
@@ -473,12 +702,14 @@ fn block_step(page: &mut Markup, pack: &Pack, app: &App<'_>, finding: &Finding<'
 const HOSTS_IN_LINE: usize = 4;
 
 /// The step that blocks `hosts` for the apps `apps` writes, with `tool`.
-/// `unknown` is whether who publishes one of the apps is not established.
+/// `cost` is what blocking may cost, and `unknown` whether who publishes
+/// one of the apps is not established.
 fn block(
     page: &mut Markup,
     hosts: &[&str],
     apps: impl FnOnce(&mut Markup),
     tool: &'static str,
+    cost: &'static str,
     unknown: bool,
 ) {
     let listed = hosts.len() > HOSTS_IN_LINE;
@@ -509,7 +740,7 @@ fn block(
             page.raw(": ");
             codes(page);
         }
-        page.raw(BLOCK_COST);
+        page.raw(cost);
         if unknown {
             page.raw(UNKNOWN_HOST);
         }
@@ -558,6 +789,7 @@ fn access_step(page: &mut Markup, app: &App<'_>, finding: &Finding<'_>) {
             page.raw(" to Don't allow. Phone makers can name these menus differently.");
         }
         Place::Nowhere(why) => page.raw(why),
+        Place::Steps(steps) => page.raw(steps),
     });
 }
 
@@ -729,13 +961,15 @@ impl<'a> Entry<'_, 'a> {
 fn checklist<'v, 'a>(view: &'v View<'a>) -> Vec<(Priority, String, Entry<'v, 'a>)> {
     let mut entries: Vec<(Priority, String, Entry<'v, 'a>)> = Vec::new();
     for found in &view.found {
-        if found.edge != EdgeType::Channel
-            || (found.company.is_none() && !is_tracking_domain(category_id(found)))
-        {
+        let tracked = found.apps.values().any(|app| declares_tracking(view, app.claim));
+        if found.edge != EdgeType::Channel || (found.company.is_none() && !tracked) {
             continue;
         }
         let outside = found.apps.values().any(|app| app.claim.party != Party::First);
-        if !outside || is_update_feed(category_id(found)) {
+        // An update feed and a delivery network are how the app reaches its
+        // own publisher: there is nothing to act on.
+        if !outside || is_update_feed(category_id(found)) || is_content_delivery(category_id(found))
+        {
             continue;
         }
         // Text inside a library the app ships is the weakest evidence the
@@ -746,9 +980,13 @@ fn checklist<'v, 'a>(view: &'v View<'a>) -> Vec<(Priority, String, Entry<'v, 'a>
             .values()
             .filter(|app| app.claim.party != Party::First)
             .all(|app| app.claim.confidence == Confidence::Low);
+        // A service that fingerprints devices, and another company behind
+        // a name of the app's own publisher, are what a person would want
+        // to know of before the rest that is beside the headline.
+        let notable = is_fraud_detection(category_id(found)) || is_cloaked_host(category_id(found));
         let priority = if found.category.headline && !only_low {
             Priority::High
-        } else if found.category.headline || is_tracking_domain(category_id(found)) {
+        } else if found.category.headline || tracked || (notable && !only_low) {
             Priority::Medium
         } else {
             Priority::Low
@@ -860,8 +1098,9 @@ pub(crate) fn actions(page: &mut Markup, pack: &Pack, view: &View<'_>) {
          publish; and a browser extension that may read the pages you visit or what you do in \
          the browser.</li>\n\
          <li><span class=\"prio p-medium\">Medium</span> What apps may reach of you and your \
-         surroundings: camera, microphone, screen, location and personal data; and a domain an \
-         app declares for tracking.</li>\n\
+         surroundings: camera, microphone, screen, location and personal data; a domain an \
+         app declares for tracking; a fraud or bot-detection service of another company; and \
+         another company that answers under a name of an app's own publisher.</li>\n\
          <li><span class=\"prio p-low\">Low</span> Other services of a company in an app, such \
          as crash reporting, and access to files, nearby devices and other apps.</li>\n\
          </ul>\n</details>\n",
@@ -887,7 +1126,8 @@ pub(crate) fn actions(page: &mut Markup, pack: &Pack, view: &View<'_>) {
          name them. A setting can move between versions of an app, and what a setting covers is \
          what its publisher documents: a scan of files cannot show what an app sends once it is \
          turned off. Block lists name only hosts of advertising, analytics, attribution, \
-         profiling and session replay, and domains an app declares for tracking: blocking a \
+         profiling, session replay and fraud or bot detection, domains an app declares for \
+         tracking, and hosts of an app's own that another company answers for: blocking a \
          crash reporter or an app's own servers breaks more than it protects.</p>\n",
     );
 }
@@ -1070,23 +1310,30 @@ fn channel_entry(
             InApp::None(none) => none_said.push((app, claim, none)),
             InApp::Unknown => silent.push((app, claim)),
         }
-        if matches!(block_hosts(pack, claim, found.category.headline), Some(hosts) if !hosts.is_empty())
+        if matches!(block_hosts(pack, view, claim, found.category.headline), Some(hosts) if !hosts.is_empty())
         {
             blockable.push((app, claim));
         }
     }
-    let mut firewalls: Vec<&'static str> = Vec::new();
-    for (app, _) in &blockable {
-        let tool = firewall(app.subject.platform);
-        if !firewalls.contains(&tool) {
-            firewalls.push(tool);
+    // One step per firewall and list of hosts: the apps of one platform
+    // share the hosts of an SDK, and each app has its own hosts that
+    // another domain answers for.
+    let hosts_of =
+        |claim| block_hosts(pack, view, claim, found.category.headline).unwrap_or_default();
+    let mut lists: Vec<(&'static str, Vec<&str>)> = Vec::new();
+    for (app, claim) in &blockable {
+        let list = (firewall(app.subject.platform), hosts_of(claim));
+        if !lists.contains(&list) {
+            lists.push(list);
         }
     }
-    for tool in firewalls {
-        let group: Vec<_> =
-            blockable.iter().filter(|(app, _)| firewall(app.subject.platform) == tool).collect();
-        let Some(&&(_, claim)) = group.first() else { continue };
-        let hosts = block_hosts(pack, claim, found.category.headline).unwrap_or_default();
+    for (tool, hosts) in lists {
+        let group: Vec<_> = blockable
+            .iter()
+            .filter(|(app, claim)| {
+                firewall(app.subject.platform) == tool && hosts_of(claim) == hosts
+            })
+            .collect();
         let unknown = group.iter().any(|(_, claim)| claim.party == Party::Unknown);
         let apps = |page: &mut Markup| {
             for (at, (app, claim)) in group.iter().enumerate() {
@@ -1096,7 +1343,8 @@ fn channel_entry(
                 app_link(page, app, claim);
             }
         };
-        block(page, &hosts, apps, tool, unknown);
+        let cost = group.first().map_or(BLOCK_COST, |(_, claim)| block_cost(claim));
+        block(page, &hosts, apps, tool, cost, unknown);
     }
     for (app, claim, none) in none_said {
         step(page, |page| {
@@ -1266,7 +1514,7 @@ fn android_entry(
                 app_link(page, app, finding.claim);
                 page.raw(".");
             }),
-            Place::Privacy(_) | Place::Nowhere(_) => {}
+            Place::Privacy(_) | Place::Nowhere(_) | Place::Steps(_) => {}
         }
     }
     if !on_page.is_empty() {
@@ -1309,6 +1557,9 @@ mod tests {
                     }
                     Place::AppPermissions => assert_eq!(platform, Platform::Android),
                     Place::Nowhere(why) => assert!(why.ends_with('.')),
+                    Place::Steps(steps) => {
+                        assert!(steps.ends_with('.') && platform == Platform::Macos)
+                    }
                 }
             }
         }

@@ -1,0 +1,8 @@
+id = "sdk/cdn-digitalocean"
+name = "DigitalOcean Spaces"
+entity = "digitalocean"
+category = "content_delivery"
+sources = ["https://docs.digitalocean.com/products/spaces/how-to/enable-cdn/"]
+
+[match]
+cache_delivery = ["digitaloceanspaces.com"]

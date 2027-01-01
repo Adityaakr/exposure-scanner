@@ -20,6 +20,12 @@
 //! that is in the system's own permission store, outside the artifact, and
 //! needs a privilege a scan of app files does not have.
 //!
+//! Two further parts read outside the artifacts, in the home folder of
+//! whoever runs the scan and in the computer's shared folders
+//! ([`outside`]): what an app set up there to be started without being
+//! opened ([`installed`]), and, only when the scan is asked to, the HTTP
+//! cache an app keeps there ([`webcache`]).
+//!
 //! Everything here is read-only towards what is scanned. Nothing is
 //! extracted, executed or changed, and symbolic links inside an artifact are
 //! never followed, so a hostile bundle cannot point the scanner at files
@@ -56,9 +62,12 @@ pub mod browser;
 pub mod cache;
 pub mod discover;
 mod electron;
+pub mod installed;
 pub mod macos;
+pub mod outside;
 pub mod read;
 pub mod schedule;
+pub mod webcache;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -68,11 +77,13 @@ use std::path::{Path, PathBuf};
 use xs_match::Matchers;
 use xs_model::EvidenceSet;
 use xs_model::evidence::EvidenceError;
-pub use xs_model::report::ScanScope;
+use xs_model::record::{Collector, Record, Region};
+pub use xs_model::report::{AlsoRead, ScanScope};
 
 pub use crate::cache::CacheError;
 use crate::cache::{Cache, Collected, Kind, Slot, State};
 use crate::discover::Artifacts;
+pub use crate::outside::Device;
 use crate::schedule::{Job, Pool};
 
 /// How to run a scan.
@@ -84,6 +95,21 @@ pub struct ScanOptions<'a> {
     /// not there; see [`cache`] and [`cache::default_dir`]. Without one,
     /// every artifact is read and nothing is written anywhere.
     pub cache: Option<&'a Path>,
+    /// Also read the HTTP cache each scanned macOS app keeps in the home
+    /// folder of the user who runs the scan; see [`webcache`]. Off unless
+    /// asked for: it is the one part of a scan that reads what an app
+    /// wrote while it ran.
+    pub app_cache: bool,
+    /// Also look outside the bundles that were given, in the home folder
+    /// and in the computer's shared folders, for what the apps set up to be
+    /// started without being opened; see [`installed`]. A scan of the
+    /// installed apps always does: it is a scan of this machine. A scan of
+    /// given paths does only when asked, so that the report of a bundle is
+    /// the same on every machine.
+    pub installed_items: bool,
+    /// The folders to read those two from, for a test. `None` means the
+    /// real ones: the home folder of the user who runs the scan and `/`.
+    pub device: Option<Device<'a>>,
 }
 
 /// What a scan produced.
@@ -99,6 +125,10 @@ pub struct ScanOutcome {
     /// Why the cache the scan was given could not be used, in which case
     /// every artifact was read. `None` if it was used, or if none was given.
     pub cache_failure: Option<CacheError>,
+    /// What the scan read besides the artifacts, for the macOS apps it
+    /// scanned: nothing when it scanned none. Like the scope, it is not
+    /// evidence.
+    pub also_read: Vec<AlsoRead>,
 }
 
 /// Totals of one scan.
@@ -117,6 +147,10 @@ pub struct ScanStats {
     /// How many of the artifacts were not read, because they have not
     /// changed since the result the cache holds for them was made.
     pub reused: u64,
+    /// Apps whose own HTTP cache was read, when the scan was asked to.
+    pub cached_apps: u64,
+    /// Entries of those caches that were read.
+    pub cache_entries: u64,
 }
 
 /// Why a scan could not run. Problems with a single artifact are not errors;
@@ -212,8 +246,22 @@ pub fn scan(
         Some(Err(error)) => (None, Some(error)),
         None => (None, None),
     };
-    let (evidence, stats) = collect(&found, matchers, &pool, cache.as_ref())?;
-    Ok(ScanOutcome { evidence, stats, scope, cache_failure })
+    let home = std::env::home_dir();
+    let device = options.device.unwrap_or(Device { home: home.as_deref(), root: Path::new("/") });
+    let outside = Outside {
+        device,
+        app_cache: options.app_cache,
+        installed_items: options.installed_items || scope == ScanScope::Installed,
+    };
+    let (evidence, stats, also_read) = collect(&found, matchers, &pool, cache.as_ref(), &outside)?;
+    Ok(ScanOutcome { evidence, stats, scope, cache_failure, also_read })
+}
+
+/// What a scan reads outside the artifacts.
+struct Outside<'a> {
+    device: Device<'a>,
+    app_cache: bool,
+    installed_items: bool,
 }
 
 /// An artifact once it is listed, which reads none of its content.
@@ -251,14 +299,17 @@ enum Done {
     Package(android::Package),
 }
 
-/// Reads `found` on `pool` and returns the evidence with the scan's totals.
+/// Reads `found` on `pool` and returns the evidence with the scan's totals
+/// and what was read besides the artifacts.
 ///
 /// Four steps. Every artifact is listed, which only looks at names, sizes
 /// and times, and one that `cache` holds in the state listed is done with.
 /// Every file to read of the others, of whatever artifact, is read as a
 /// task of its own, largest first. What was read is turned into records,
 /// one artifact at a time, which touches no file. And the records of each
-/// artifact that was read are stored in `cache`.
+/// artifact that was read are stored in `cache`. What `outside` asks for is
+/// read last, for the macOS apps among the artifacts: with none of them
+/// there is nothing to read it for, and it is not read.
 ///
 /// # Errors
 ///
@@ -268,7 +319,8 @@ fn collect<'c>(
     matchers: &Matchers<'_>,
     pool: &Pool,
     cache: Option<&'c Cache>,
-) -> Result<(EvidenceSet, ScanStats), EvidenceError> {
+    outside: &Outside<'_>,
+) -> Result<(EvidenceSet, ScanStats, Vec<AlsoRead>), EvidenceError> {
     // Listing is stat-bound and independent per artifact.
     let bundles: Vec<Listed<'c, macos::Plan>> = pool.map_io(&found.bundles, |root| {
         let plan = macos::plan(root);
@@ -370,6 +422,21 @@ fn collect<'c>(
         });
     }
 
+    // The bundles come first, in the order they were found in. What is read
+    // outside them is read for the app each one turned out to be.
+    let mut apps: Vec<outside::App> = Vec::new();
+    if outside.app_cache || outside.installed_items {
+        for (root, (result, _)) in found.bundles.iter().zip(&artifacts) {
+            let subject = result.evidence.iter().find_map(|(_, record)| match record {
+                Record::Artifact(artifact) if artifact.collector == Collector::MacosBundle => {
+                    Some(artifact.subject.clone())
+                }
+                _ => None,
+            });
+            apps.extend(subject.map(|subject| outside::App::load(root, subject)));
+        }
+    }
+
     let mut evidence = EvidenceSet::new();
     for (result, _) in artifacts {
         stats.artifacts += 1;
@@ -381,7 +448,44 @@ fn collect<'c>(
         evidence.insert(android::unread(name, count))?;
     }
     extensions(found, &mut evidence, &mut stats)?;
-    Ok((evidence, stats))
+    let mut also_read = Vec::new();
+    if outside.installed_items && !apps.is_empty() {
+        for record in installed::read(&outside.device, &apps) {
+            evidence.insert(record)?;
+        }
+        also_read.push(AlsoRead::InstalledItems);
+    }
+    if let (true, Some(home), false) = (outside.app_cache, outside.device.home, apps.is_empty()) {
+        // One app after the other: a cache is many small files, and what is
+        // kept of one is a handful of records.
+        let (assigned, refused) = webcache::assign(home, &apps);
+        if let Some(reason) = refused {
+            // Said once for the scan, whichever of the two readers met it.
+            let place = outside::APPLICATION_SUPPORT;
+            let region = Region::HomeFolder;
+            let said =
+                outside::unlisted(Collector::MacosInstalledItems, region, reason, place, None);
+            if evidence.get(&said.id()?).is_none() {
+                evidence.insert(outside::unlisted(
+                    Collector::MacosHttpCache,
+                    region,
+                    reason,
+                    place,
+                    None,
+                ))?;
+            }
+        }
+        for (app, folders) in apps.iter().zip(assigned) {
+            let read = webcache::read(app, &folders, matchers);
+            stats.cached_apps += u64::from(read.found);
+            stats.cache_entries += read.entries;
+            for record in read.records {
+                evidence.insert(record)?;
+            }
+        }
+        also_read.push(AlsoRead::AppCache);
+    }
+    Ok((evidence, stats, also_read))
 }
 
 /// Reads the browser extensions of `found`, one after the other, and adds

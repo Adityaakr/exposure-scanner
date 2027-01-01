@@ -1,0 +1,10 @@
+id = "sdk/capability-system-profile"
+name = "System information library"
+# A library that reads hardware, operating system, disk, network and process
+# details in one place.
+component = true
+category = "device_inspection"
+sources = ["https://registry.npmjs.org/systeminformation"]
+
+[match]
+npm_package = ["systeminformation"]

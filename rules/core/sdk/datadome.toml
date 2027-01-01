@@ -1,0 +1,29 @@
+id = "sdk/datadome"
+name = "DataDome"
+entity = "datadome"
+category = "fraud_detection"
+sources = [
+    "https://docs.datadome.co/docs/javascript-tag.md",
+    "https://docs.datadome.co/docs/sdk-android.md",
+    "https://docs.datadome.co/docs/sdk-ios-urlsession-v3.md",
+    "https://registry.npmjs.org/@datadome/react-native-datadome/-/react-native-datadome-2.0.10.tgz",
+]
+
+# Bot detection. The vendor documents a first-party tag: an alias of its
+# domain under the customer's own.
+[match]
+android_class_prefix = ["co.datadome.android.", "co.datadome.sdk."]
+npm_package = [
+    "@datadome/react-native-core-datadome",
+    "@datadome/react-native-datadome",
+    "@datadome/react-native-datadome-fetch",
+]
+content_literal = [
+    { lit = "api-js.datadome.co", at = "host" },
+    { lit = "ct.captcha-delivery.com", at = "host" },
+    { lit = "js.datadome.co", at = "host" },
+]
+dex_string = [{ lit = "api-sdk.datadome.co", at = "host" }]
+apple_framework = ["DataDomeSDK.framework"]
+macho_token = [{ lit = "api-sdk.datadome.co", at = "host" }]
+cache_host = ["api-js.datadome.co", "api-sdk.datadome.co", "captcha-delivery.com", "js.datadome.co"]

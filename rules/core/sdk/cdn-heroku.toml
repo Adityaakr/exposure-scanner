@@ -1,0 +1,8 @@
+id = "sdk/cdn-heroku"
+name = "Heroku"
+entity = "heroku"
+category = "content_delivery"
+sources = ["https://devcenter.heroku.com/articles/custom-domains"]
+
+[match]
+cache_delivery = ["herokuapp.com", "herokudns.com"]
