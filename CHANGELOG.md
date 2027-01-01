@@ -147,7 +147,7 @@ ready-made binaries.
   Public Suffix List was compiled into it twice, and it carried the names
   of its own functions. Reports are the same, byte for byte.
   `cargo xtask weight`, which CI runs on every change, fails when the
-  binary grows past 4.4 MB or is built from more crates than it is today.
+  binary grows past 4.4 MB.
 
 ## 0.2.0 (2026-11-22)
 

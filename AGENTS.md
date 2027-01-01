@@ -721,8 +721,7 @@ cargo xtask difftest        # every report equals main's, byte for byte
 `rust-toolchain.toml` pins the toolchain; `rustup` installs it on first use.
 CI also runs `cargo deny check`, `cargo xtask guardrails`,
 `cargo xtask no-network` and `cargo xtask weight`, which fails when the
-release binary grows past its size budget or is built from more crates
-than it is today: a new dependency has to earn its place.
+release binary grows past its size budget.
 
 Rules a change must keep, most of them enforced by CI:
 

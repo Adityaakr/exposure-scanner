@@ -68,10 +68,10 @@ release
                           --tag alone the formula builds that tag from source
 
 weight
-  weight [FILE]           fail if the release binary is over its size budget, or if
-                          more crates are built into it than the budget allows, and
-                          print both. Without a FILE: the release build of the
-                          working tree for this machine
+  weight [FILE]           fail if the release binary is over its size budget, and
+                          print its size and how many crates it is built from.
+                          Without a FILE: the release build of the working tree
+                          for this machine
 
 speed
   bench [--strict] [PATH...]  time a scan at 1, 2, 4 and 8 threads, with an empty

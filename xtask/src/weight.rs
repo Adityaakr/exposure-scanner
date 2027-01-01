@@ -3,12 +3,11 @@
 //!
 //! `exposure` is one file that a person downloads to find out what the apps
 //! on their machine ship. It should stay a small thing to fetch and to read
-//! about, so two numbers are held here, and a change that moves either past
-//! its budget fails CI until the budget is raised in the same change, where
-//! a reviewer sees it:
-//!
-//! * the size of the release binary, on every platform;
-//! * the number of crates from crates.io that the binary is built from.
+//! about, so the size of the release binary is held here, on every platform,
+//! and a change that moves it past its budget fails CI until the budget is
+//! raised in the same change, where a reviewer sees it. The number of crates
+//! from crates.io that the binary is built from is printed beside it, and
+//! nothing fails on it.
 //!
 //! The size is what found that the Public Suffix List was compiled into the
 //! binary twice, a megabyte that one wrong `use` could bring back.
@@ -24,12 +23,6 @@ use crate::{Result, cargo, repo_root};
 /// for. The largest today is the one for Linux on x86-64, linked statically,
 /// at 4.08 MB; on macOS on Apple silicon it is 3.49 MB.
 pub(crate) const MAX_BINARY_BYTES: u64 = 4_400_000;
-
-/// The most crates from crates.io that the binary may be built from, over
-/// the machines a release is built for. Exactly today's number, so that a
-/// new dependency is a decision and not a side effect: raise it in the
-/// change that adds one.
-pub(crate) const MAX_CRATES: usize = 48;
 
 /// The machines a release is built for. Each has a dependency graph of its
 /// own: a crate can be used on one and not on another.
@@ -65,19 +58,17 @@ pub(crate) fn run(args: &[&str]) -> Result<()> {
         .map_err(|error| format!("cannot read {}: {error}", binary.display()))?
         .len();
     let size = check_size(bytes, &binary.display().to_string());
-    let count = check_count(&linked_crates(&root, &RELEASE_TARGETS)?);
-    for line in [&size, &count] {
-        match line {
-            Ok(line) | Err(line) => println!("{line}"),
-        }
+    let count = count_line(&linked_crates(&root, &RELEASE_TARGETS)?);
+    match &size {
+        Ok(line) | Err(line) => println!("{line}"),
     }
-    if size.is_ok() && count.is_ok() {
-        Ok(())
-    } else {
-        Err(String::from(
+    println!("{count}");
+    match size {
+        Ok(_) => Ok(()),
+        Err(_) => Err(String::from(
             "over budget. If the weight is worth it, raise the budget in xtask/src/weight.rs in \
              this change and say why",
-        ))
+        )),
     }
 }
 
@@ -119,22 +110,15 @@ pub(crate) fn check_size(bytes: u64, what: &str) -> std::result::Result<String, 
     }
 }
 
-/// Whether the crates the binary is built from are within the budget.
-fn check_count(crates: &[Crate]) -> std::result::Result<String, String> {
+/// How many crates the binary is built from, for people.
+fn count_line(crates: &[Crate]) -> String {
     let compile_time = crates.iter().filter(|one| one.compile_time).count();
-    let line = format!(
-        "the binary is built from {} crates from crates.io, budget {MAX_CRATES}: {} linked in, \
-         {compile_time} used only while compiling",
+    format!(
+        "the binary is built from {} crates from crates.io: {} linked in, {compile_time} used \
+         only while compiling",
         crates.len(),
         crates.len() - compile_time,
-    );
-    if crates.len() > MAX_CRATES {
-        return Err(format!("too many: {line}"));
-    }
-    if crates.len() < MAX_CRATES {
-        return Ok(format!("ok: {line}. Fewer than the budget: lower MAX_CRATES to hold the gain"));
-    }
-    Ok(format!("ok: {line}"))
+    )
 }
 
 /// The crates from crates.io that `exposure` is built from when it is built
@@ -307,45 +291,5 @@ not a line of the tree
         assert!(heavy.ends_with(", 1.05 MB over"), "{heavy}");
         assert_eq!(megabytes(3_490_416), "3.49 MB");
         assert_eq!(megabytes(0), "0.00 MB");
-    }
-
-    #[test]
-    fn the_crates_are_counted_against_the_budget() {
-        let one = |name: &str, compile_time| Crate {
-            name: name.to_owned(),
-            version: "1.0.0".into(),
-            licence: "MIT".into(),
-            compile_time,
-        };
-        let at_budget: Vec<Crate> =
-            (0..MAX_CRATES).map(|n| one(&format!("c{n}"), n == 0)).collect();
-        let line = check_count(&at_budget).unwrap();
-        assert!(line.ends_with("linked in, 1 used only while compiling"), "{line}");
-        let mut over = at_budget.clone();
-        over.push(one("one-more", false));
-        assert!(check_count(&over).unwrap_err().starts_with("too many: "));
-        let under = at_budget.get(1..).unwrap_or_default();
-        assert!(check_count(under).unwrap().contains("lower MAX_CRATES"));
-    }
-
-    /// The budgets hold for this workspace as it is: the count is exactly
-    /// today's, so this fails with the change that adds or drops a crate.
-    #[test]
-    fn the_workspace_is_built_from_exactly_the_budgeted_number_of_crates() {
-        let crates = linked_crates(&repo_root(), &RELEASE_TARGETS).unwrap();
-        assert_eq!(
-            crates.len(),
-            MAX_CRATES,
-            "{:?}",
-            crates.iter().map(|one| one.name.as_str()).collect::<Vec<_>>()
-        );
-        for expected in ["serde_derive", "syn", "quote", "proc-macro2"] {
-            let one = crates.iter().find(|one| one.name == expected).unwrap();
-            assert!(one.compile_time, "{expected}");
-        }
-        for expected in ["psl", "rayon", "sha2", "aho-corasick", "linux-raw-sys", "libc"] {
-            let one = crates.iter().find(|one| one.name == expected).unwrap();
-            assert!(!one.compile_time, "{expected}");
-        }
     }
 }

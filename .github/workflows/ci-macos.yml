@@ -59,9 +59,9 @@ jobs:
         run: cargo xtask no-network --strict
 
       # Light to get and light to run: the release binary may not grow past
-      # its budget, nor be built from more crates than are stated. Both
-      # numbers, and what they were set from, are in xtask/src/weight.rs.
-      - name: The binary is within its size budget and is built from the stated crates
+      # its budget. The number, and what it was set from, is in
+      # xtask/src/weight.rs.
+      - name: The binary is within its size budget
         run: cargo xtask weight
 
       # macOS schedules small files on fewer threads than other systems

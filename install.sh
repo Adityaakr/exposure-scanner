@@ -21,7 +21,6 @@
 #   --version X.Y.Z   the release to install (default: the latest one)
 #   --to DIR          where to put `exposure` (default: ~/.local/bin)
 #
-# The same can be set with EXPOSURE_VERSION and EXPOSURE_INSTALL_DIR.
 # EXPOSURE_BASE_URL replaces the address the files are fetched from, for a
 # mirror or a test; it must hold the archive and SHA256SUMS of the version.
 #
@@ -63,8 +62,8 @@ sha256_of() {
 }
 
 main() {
-    version="${EXPOSURE_VERSION:-}"
-    dest="${EXPOSURE_INSTALL_DIR:-}"
+    version=""
+    dest=""
     while [ $# -gt 0 ]; do
         case "$1" in
             --version)
@@ -92,6 +91,7 @@ main() {
         /*) ;;
         *) fail "--to takes a full path, such as $HOME/.local/bin, not $dest" ;;
     esac
+    new="$dest/.exposure.new.$$"
     command -v curl >/dev/null 2>&1 || fail "curl is needed to download the release"
     command -v tar >/dev/null 2>&1 || fail "tar is needed to unpack the release"
 
@@ -128,7 +128,7 @@ main() {
     archive="exposure-$version-$target.tar.gz"
 
     work=$(mktemp -d "${TMPDIR:-/tmp}/exposure-install.XXXXXXXX") || fail "cannot make a temporary folder"
-    trap 'rm -rf "$work"' EXIT
+    trap 'rm -rf "$work"; rm -f "$new"' EXIT
     trap 'exit 1' HUP INT TERM
 
     say "exposure $version for $target"
@@ -153,20 +153,18 @@ main() {
     unpacked="$work/exposure-$version-$target"
     [ -f "$unpacked/exposure" ] || fail "$archive holds no exposure binary"
     # It must run here and be the version asked for, before it replaces anything.
-    said=$("$unpacked/exposure" --version 2>/dev/null) ||
+    mkdir -p "$dest" || fail "cannot create $dest"
+    { cp "$unpacked/exposure" "$new" && chmod 755 "$new"; } || fail "cannot write to $dest"
+    said=$("$new" --version 2>/dev/null) ||
         fail "the binary for $target does not run on this machine and was not installed"
     [ "$said" = "exposure $version" ] || fail "the binary says \`$said\`, not exposure $version, and was not installed"
 
     docs="$HOME/.local/share/doc/exposure"
-    mkdir -p "$dest" "$docs" || fail "cannot create $dest and $docs"
+    mkdir -p "$docs" || fail "cannot create $docs"
     replaced=""
     [ -e "$dest/exposure" ] && replaced=" (replaced the one that was there)"
     # Into place in one step, so that a half-written file is never run.
-    new="$dest/.exposure.new.$$"
-    if ! { cp "$unpacked/exposure" "$new" && chmod 755 "$new" && mv -f "$new" "$dest/exposure"; }; then
-        rm -f "$new"
-        fail "cannot write $dest/exposure"
-    fi
+    mv -f "$new" "$dest/exposure" || fail "cannot write $dest/exposure"
     rm -rf "$docs/LICENSES"
     cp -R "$unpacked/LICENSE" "$unpacked/NOTICE" "$unpacked/LICENSES" "$unpacked/THIRD-PARTY-LICENSES.txt" "$docs/" ||
         fail "cannot write the licences to $docs"
