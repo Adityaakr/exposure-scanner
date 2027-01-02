@@ -42,7 +42,8 @@ the program claims to read, through a real mitmproxy; the servers count what
 arrives, and the report must say the same. Other marked values (cookies,
 tokens, account names, answers) are sent along and must be in no output and
 in no file but the app's own. A run is also stopped with Ctrl-C and killed,
-and must leave nothing. CI installs mitmproxy for it; to run it yourself:
+while the app runs and while the run ends, and must leave nothing. CI
+installs mitmproxy for it; to run it yourself:
 
 ```console
 $ python3 -m venv /tmp/mitm && /tmp/mitm/bin/pip install mitmproxy

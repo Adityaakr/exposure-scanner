@@ -4,9 +4,10 @@
 //!
 //! - Everything it makes is in one folder that only its owner can open: the
 //!   project, the app's profile and the certificate. It is removed at the
-//!   end, also after Ctrl-C. When this program is killed outright, the
-//!   recorder notices that its input ended, stops the app and removes the
-//!   folder; a folder both left behind is removed by the next run.
+//!   end, also after Ctrl-C. When this program is killed outright, or ended
+//!   by a second Ctrl-C, the recorder notices that its input ended, stops
+//!   the app and removes the folder. A folder both left behind, or one from
+//!   before the recorder had started, is removed by the next run.
 //! - The certificate is made by mitmproxy for this run. Its key is deleted
 //!   from the folder before the app starts. Only the app is told to trust
 //!   it, by variables and switches it is started with; no keychain and no
@@ -56,6 +57,12 @@ const GRACE: Duration = Duration::from_secs(5);
 /// How long the recorder may take to search what is still open.
 const FINISH: Duration = Duration::from_secs(60);
 const TICK: Duration = Duration::from_millis(100);
+
+const CHROMIUM_FRAMEWORKS: &[&str] = &[
+    "Chromium Embedded Framework.framework",
+    "Electron Framework.framework",
+    "Google Chrome Framework.framework",
+];
 
 /// The variables of this terminal an app is started with. The rest stays
 /// out: it may hold keys of the person's that an app would pick up.
@@ -161,8 +168,10 @@ pub(crate) fn run(args: &args::Run) -> Result<()> {
 
     let report = tally.finish(target.app, args.label.clone(), around.found(), &matchers);
     drop(app);
-    drop(proxy);
+    // The recorder ends last: until then it removes the folder if this
+    // program is killed.
     let kept_nothing = folder.remove();
+    drop(proxy);
     // Each is done whatever became of the others: the run cannot be had again.
     let printed = print(&report.to_text());
     let saved = args.json.as_ref().map_or(Ok(()), |path| {
@@ -224,11 +233,10 @@ impl Target {
         let path = std::path::absolute(path).map_err(|error| cannot("find", path, &error))?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         if !path.is_dir() {
-            return Ok(Self {
-                program: path,
-                app: App { name, ..App::default() },
-                chromium: false,
-            });
+            // It may be the program inside a bundle.
+            let chromium = fs::canonicalize(&path)
+                .is_ok_and(|program| program.ancestors().nth(2).is_some_and(is_chromium));
+            return Ok(Self { program: path, app: App { name, ..App::default() }, chromium });
         }
         let contents = path.join("Contents");
         let list = contents.join("Info.plist");
@@ -239,10 +247,7 @@ impl Target {
             .executable
             .filter(|name| !name.contains('/'))
             .ok_or_else(|| format!("{} names no program", list.display()))?;
-        let chromium =
-            ["Electron Framework", "Chromium Embedded Framework", "Google Chrome Framework"]
-                .iter()
-                .any(|name| contents.join("Frameworks").join(format!("{name}.framework")).exists());
+        let chromium = is_chromium(&contents);
         Ok(Self {
             program: contents.join("MacOS").join(executable),
             app: App {
@@ -253,6 +258,17 @@ impl Target {
             chromium,
         })
     }
+}
+
+/// Whether the bundle with this `Contents` folder is built on Chromium: one of
+/// its frameworks has a name known for that, or holds the data file of ICU that
+/// Chromium comes with. Browsers name the framework after themselves.
+fn is_chromium(contents: &Path) -> bool {
+    let Ok(frameworks) = fs::read_dir(contents.join("Frameworks")) else { return false };
+    frameworks.flatten().any(|framework| {
+        CHROMIUM_FRAMEWORKS.iter().any(|name| framework.file_name() == *name)
+            || framework.path().join("Resources/icudtl.dat").exists()
+    })
 }
 
 /// The fake secrets of this run: random, so that no two runs are confused

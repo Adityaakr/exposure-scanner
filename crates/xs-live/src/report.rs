@@ -19,6 +19,14 @@ use crate::Result;
 use crate::names;
 
 const SCHEMA: &str = "exposure-live/1";
+
+/// What the numbers of bytes count.
+const BYTES: &str = "\
+Bytes are counted without headers: those of bodies as they were sent, compressed or
+not, and those of WebSocket messages after the connection's compression was undone,
+so fewer may have gone over the network.
+";
+
 /// Largest saved report that is read.
 const MAX_REPORT_BYTES: u64 = 64 << 20;
 
@@ -226,8 +234,9 @@ struct PathSeen {
     delivered: bool,
     /// Requests, or messages of a WebSocket.
     requests: u64,
-    /// Bytes of the bodies or messages, as the app sent them: compressed
-    /// when the app compressed them, and without headers.
+    /// Bytes without headers: of bodies as the app sent them, compressed when
+    /// it compressed them, and of WebSocket messages after the compression of
+    /// the connection was undone.
     bytes: u64,
     found: Vec<Found>,
     unread: Vec<Unread>,
@@ -491,8 +500,9 @@ impl Report {
         for line in self.gaps() {
             let _ = writeln!(out, "  - {line}");
         }
-        out.push_str(
-            "\nBytes are those of bodies and messages as they were sent, without headers.\n\
+        let _ = write!(
+            out,
+            "\n{BYTES}\
              A secret that was not seen may still have been sent: in something listed under\n\
              \"Not read\", encrypted, hashed or written in another encoding, later, or by another\n\
              way of using the app.\n",
@@ -574,8 +584,8 @@ impl Report {
              programs the app had macOS open. They may have sent data, and may still be running",
         ));
         lines.push(String::from(
-            "text in an encoding this program does not know is not recognised and not listed: a \
-             secret written that way is missed",
+            "data in an encoding this program does not know is not recognised, and is listed only \
+             when its bytes look random: a secret written that way is missed",
         ));
         lines
     }
@@ -698,7 +708,7 @@ pub(crate) fn compare(first: &Report, second: &Report) -> String {
             let _ = writeln!(out, "  {}: {one}, then {two}", clean(host));
         }
     }
-    out.push_str("\nBytes sent\n");
+    out.push_str("\nBytes\n");
     let (one, two) = (first.by_host(), second.by_host());
     for host in keys(&one, &two) {
         let sent = |report: &Report, run: &BTreeMap<&str, (u64, u64)>| match run.get(host) {
@@ -708,6 +718,7 @@ pub(crate) fn compare(first: &Report, second: &Report) -> String {
         let (one, two) = (sent(first, &one), sent(second, &two));
         let _ = writeln!(out, "  {}: {one}, then {two}", clean(host));
     }
+    let _ = write!(out, "\n{BYTES}");
     for (name, run) in [("first", first), ("second", second)] {
         let _ = writeln!(out, "\nNot read in the {name} run");
         for line in run.gaps() {
@@ -749,9 +760,15 @@ mod tests {
         let (mut on, off) = (report("on", ON), report("off", ""));
         on.not_read.around = Some(Vec::new());
         let compared = compare(&on, &off);
-        for limit in ["WebKit window", "text in an encoding this program does not know"] {
+        for limit in ["WebKit window", "listed only when its bytes look random"] {
             assert!(on.to_text().contains(limit) && off.to_text().contains(limit), "{limit}");
             assert_eq!(compared.matches(limit).count(), 2, "{limit}: {compared}");
+        }
+        for text in [on.to_text(), off.to_text(), compared.clone()] {
+            assert!(
+                text.contains("WebSocket messages after the connection's compression"),
+                "{text}"
+            );
         }
         assert!(compared.contains("us.i.posthog.com: seen once, then not seen"), "{compared}");
         assert!(compared.contains("us.i.posthog.com: 90 in 1, then none seen"), "{compared}");

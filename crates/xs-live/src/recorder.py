@@ -13,11 +13,12 @@ value a line:
     in   {"secrets": {NAME: VALUE}, "folder": PATH}   first
          {"app": PROCESS_GROUP}                       once the app runs
          {"helpers": [PROCESS, ...]}                  those outside that group
-         {"finish": true}                             at the end
+         {"finish": true}                             once the app is stopped
     out  {"ready": {...}}, then a line for each event, then {"end": null}
 
-When standard input ends without `finish`, `exposure-live` itself was killed.
-Then this process stops the app and removes the run's folder.
+It ends when its standard input does, also when that is because
+`exposure-live` itself was killed. Then it first stops the app, if that still
+runs, and removes the run's folder, if that is still there.
 """
 
 import asyncio
@@ -435,12 +436,12 @@ class Recorder:
             if "helpers" in message:
                 self.helpers = message["helpers"]
             if "finish" in message:
+                self.app, self.helpers = None, []
                 self.loop.call_soon_threadsafe(self.finish)
-                return
-        self.abandon()
+        self.leave()
 
-    def abandon(self):
-        """exposure-live is gone: leave nothing of the run behind."""
+    def leave(self):
+        """exposure-live is done or gone: leave nothing of the run behind."""
         for how in (signal.SIGTERM, signal.SIGKILL):
             reached = False
             for stop, of in [(os.killpg, self.app)] + [(os.kill, one) for one in self.helpers]:
@@ -454,13 +455,12 @@ class Recorder:
                 break
             threading.Event().wait(1)
         shutil.rmtree(self.folder, ignore_errors=True)
-        os._exit(1)
+        os._exit(0)
 
     def finish(self):
         for exchange in list(self.open.values()):
             self.close(exchange)
         self.later(self.say, "end", None)
-        self.later(self.loop.call_soon_threadsafe, ctx.master.shutdown)
 
     def later(self, work, *values):
         """Does `work` in the worker. If it fails the run says so: a request

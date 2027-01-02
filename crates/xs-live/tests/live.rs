@@ -122,8 +122,8 @@ struct Going {
 impl Going {
     /// Starts a run of an app that stays, and returns once it has sent
     /// everything.
-    fn start(stage: &Stage) -> Self {
-        let mut child = stage.command("stay.json", &["on", "stay"]).spawn().unwrap();
+    fn start(stage: &Stage, mode: &str) -> Self {
+        let mut child = stage.command("stay.json", &[mode, "stay"]).spawn().unwrap();
         let mut errors = BufReader::new(child.stderr.take().unwrap());
         let folder = loop {
             let mut line = String::new();
@@ -371,7 +371,7 @@ fn two_runs_are_compared_and_what_was_not_seen_is_not_said_to_be_unsent() {
 #[test]
 fn a_run_listens_on_this_machine_only_keeps_no_key_and_leaves_nothing_after_ctrl_c() {
     let Some(stage) = Stage::set() else { return };
-    let run = Going::start(&stage);
+    let run = Going::start(&stage, "on");
 
     // While it goes on: no key, and nothing of what was sent, in any file
     // but the ones the app itself wrote.
@@ -439,11 +439,41 @@ fn a_helper_that_outlives_the_run_is_stopped_and_said_to_have_had_more_to_send()
 #[test]
 fn a_run_that_is_killed_outright_still_leaves_nothing() {
     let Some(stage) = Stage::set() else { return };
-    let mut run = Going::start(&stage);
+    let mut run = Going::start(&stage, "on");
     run.signal("-KILL");
     run.child.wait().unwrap();
     wait_for("the folder to go", || (!run.folder.exists()).then_some(()));
     wait_for("the processes to end", || run.processes().is_empty().then_some(()));
+}
+
+/// Ends a run by `signal` after the app was stopped, while what it sent is
+/// still being searched.
+fn end_while_it_finishes(signal: &str) {
+    let Some(stage) = Stage::set() else { return };
+    let mut run = Going::start(&stage, "busy");
+    run.signal("-INT");
+    wait_for("the app to end", || {
+        let of_the_app = |line: &String| line.contains("/project") || line.contains("/profile");
+        (!run.processes().iter().any(of_the_app)).then_some(())
+    });
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(run.child.try_wait().unwrap().is_none(), "the run was over too soon to test this");
+    assert!(run.folder.exists());
+    run.signal(signal);
+    assert!(!run.child.wait().unwrap().success());
+    assert!(!stage.file("stay.json").exists());
+    wait_for("the processes to end", || run.processes().is_empty().then_some(()));
+    assert!(!run.folder.exists());
+}
+
+#[test]
+fn a_run_that_is_killed_while_it_finishes_leaves_nothing() {
+    end_while_it_finishes("-KILL");
+}
+
+#[test]
+fn a_second_ctrl_c_while_a_run_finishes_leaves_nothing() {
+    end_while_it_finishes("-INT");
 }
 
 #[test]
@@ -531,6 +561,73 @@ fn without_mitmproxy_a_run_says_what_to_install_and_starts_nothing() {
     assert_eq!(output.status.code(), Some(1));
     let errors = String::from_utf8(output.stderr).unwrap();
     assert!(errors.contains("brew install mitmproxy"), "{errors}");
+}
+
+/// A mitmdump that records nothing and a made-up bundle whose program writes
+/// down what it was started with. Returns those arguments.
+fn started_with(framework: &str, data: Option<&str>, inside: bool) -> String {
+    let folder = tempfile::tempdir().unwrap();
+    let program = |path: &Path, script: &str| {
+        fs::write(path, script).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    let mitmdump = folder.path().join("mitmdump");
+    program(
+        &mitmdump,
+        "#!/bin/sh\necho '{\"ready\":{\"port\":9,\"key\":\"made-up\"}}'\n\
+         while read -r line; do case $line in *finish*) echo '{\"end\":null}';; esac; done\n",
+    );
+    let app = folder.path().join("Made Up.app");
+    let contents = app.join("Contents");
+    let version = contents.join("Frameworks").join(framework).join("Versions/A");
+    fs::create_dir_all(contents.join("MacOS")).unwrap();
+    fs::create_dir_all(version.join("Resources")).unwrap();
+    std::os::unix::fs::symlink("Versions/A/Resources", version.join("../../Resources")).unwrap();
+    if let Some(data) = data {
+        fs::write(version.join("Resources").join(data), "made up").unwrap();
+    }
+    fs::write(
+        contents.join("Info.plist"),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>\
+         <key>CFBundleExecutable</key><string>made-up</string></dict></plist>",
+    )
+    .unwrap();
+    let inner = contents.join("MacOS/made-up");
+    program(&inner, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/arguments\"\n");
+    let output = Command::new(env!("CARGO_BIN_EXE_exposure-live"))
+        .args(["run", "--mitmdump"])
+        .arg(&mitmdump)
+        .arg(if inside { &inner } else { &app })
+        .args(["--", "its-own"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    fs::read_to_string(contents.join("MacOS/arguments")).unwrap()
+}
+
+#[test]
+fn an_app_built_on_chromium_is_kept_out_of_the_keychain_whatever_its_framework_is_called() {
+    let (browser, icu) = ("Made Up Browser Framework.framework", Some("icudtl.dat"));
+    let runs = [
+        (browser, icu, false, true),
+        (browser, icu, true, true),
+        ("Electron Framework.framework", None, false, true),
+        ("Chromium Embedded Framework.framework", None, false, true),
+        ("Google Chrome Framework.framework", None, false, true),
+        ("Sparkle.framework", Some("other.dat"), false, false),
+    ];
+    std::thread::scope(|scope| {
+        for (framework, data, inside, chromium) in runs {
+            scope.spawn(move || {
+                let arguments = started_with(framework, data, inside);
+                let has = |switch: &str| arguments.lines().any(|line| line.starts_with(switch));
+                for switch in ["--use-mock-keychain", "--user-data-dir=", "--proxy-server="] {
+                    assert_eq!(has(switch), chromium, "{framework}, {inside}: {arguments}");
+                }
+                assert!(has("its-own"), "{arguments}");
+            });
+        }
+    });
 }
 
 #[test]

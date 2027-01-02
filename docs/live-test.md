@@ -91,9 +91,11 @@ hosts the app sent to, and what was not read.
   while a connection to that server was up. For an assistant that answers
   with a model on a server, the prompt and the files it reads have to be
   sent there: that is how it works. What to look at is the other hosts.
-- **Bytes** are those of bodies and WebSocket messages as the app sent them,
-  compressed when the app compressed them, and without headers. They are all
-  that was sent to the host, not the size of the secrets.
+- **Bytes** are counted without headers. Those of bodies are as the app sent
+  them, compressed when the app compressed them. Those of WebSocket messages
+  are counted after the connection's own compression was undone, so fewer may
+  have gone over the network. They are for all that was sent to the host, not
+  the size of the secrets.
 - **A path** is shown as its shape: words are kept, numbers and ids become
   `<n>` and `<id>`, and so does what follows a word such as `users`.
 - **A company** is named only when a rule of the scanner gives the host to
@@ -111,8 +113,9 @@ A part whose bytes look random, as encrypted or compressed ones do, is listed
 under "Not read", also when the rest of the request could be read. Two things
 are neither read nor listed one by one:
 
-- **Text in an encoding not named above**, such as base32 or base85. It looks
-  like any other text. The report says so in a general line.
+- **Data in an encoding not named above whose bytes do not look random**, of
+  any length: text in base32 or base85, or text with each byte changed in the
+  same way. The report says so in a general line.
 - **Random-looking parts shorter than 257 bytes.** Almost every request has an
   id, a key or a signature that looks the same.
 
@@ -153,7 +156,7 @@ the app takes such advice:
 
 | Traffic of | Read |
 |---|---|
-| Electron and Chromium, in a page or in the main process | Yes, by switches it is started with |
+| Electron and Chromium, in a page or in the main process | Yes, by switches it is started with, when it is recognised as below |
 | Node.js, in an Electron app or beside it | Yes, where it follows `NODE_USE_ENV_PROXY` (Node 22.21, and 24 or later) |
 | Go, built with Go 1.27 or later | Yes |
 | Go, built with Go 1.26 or older, on macOS | **No.** It trusts the keychain alone and refuses the certificate. Listed as not readable |
@@ -161,6 +164,13 @@ the app takes such advice:
 | Apps that use Apple's own networking | No: it takes the proxy from the system's settings, which are left alone. A connection that lasts is listed as around the proxy, but only when the app or a helper it started holds it |
 | A WebKit window, as in apps built with Tauri, and transfers in the background | **No, and not listed.** macOS makes these connections in processes of its own |
 | Apps that accept only their own certificate | No. Listed as not readable |
+
+An app is taken for one built on Chromium when a framework in its
+`Contents/Frameworks` holds `Resources/icudtl.dat`, a data file Chromium comes
+with, or is named as those of Electron, the Chromium Embedded Framework and
+Google Chrome are. This was tried with Electron and with made-up bundles, not
+with an installed browser. Another app that has such a file gets the switches
+too. A script that starts an app is not recognised: name the app itself.
 
 The first four rows were each checked with a made-up app on macOS. Many
 desktop assistants are an Electron app with a helper in Go: expect the
@@ -179,7 +189,7 @@ would trust it.
 | **The certificate is made for the run** | Its key is deleted from the disk before the app starts and is gone when mitmproxy ends. No keychain is changed |
 | **The app gets an empty profile** | A home folder and, for Electron and Chromium, a data folder of the run. Variables of your terminal that may hold keys are not handed on. An app can still find your real home folder if it looks for it |
 | **Nothing of what is sent is kept** | Headers and bodies are searched in memory. No file, no message and no report holds a cookie, a token, an account or a piece of a body |
-| **Everything is in one folder**, `/tmp/exposure-live-…`, that only you can open | It is removed at the end, after Ctrl-C, and when `exposure-live` is killed. If its helper is killed as well, the next run removes it |
+| **Everything is in one folder**, `/tmp/exposure-live-…`, that only you can open | It is removed at the end, after Ctrl-C, also a second one, and when `exposure-live` is killed. If its helper is killed as well, or had not started yet, the next run removes it |
 | **The app and its helpers are stopped** when the run ends | Helpers are looked for once a second. One that cuts itself loose from the app sooner than that may go on running, and so may a program it had macOS open. What it sends within five seconds of the app quitting is recorded, what it sends later is not |
 | **No `sudo`** | Nothing here needs it |
 
