@@ -13,9 +13,10 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use xs_match::Matchers;
 
 use crate::Result;
-use crate::names::{self, Companies};
+use crate::names;
 
 const SCHEMA: &str = "exposure-live/1";
 /// Largest saved report that is read.
@@ -353,7 +354,7 @@ impl Tally {
         app: App,
         label: Option<String>,
         around: Option<Vec<String>>,
-        companies: &Companies,
+        matchers: &Matchers<'_>,
     ) -> Report {
         self.not_read.around = around;
         let mut hosts: Vec<Host> = Vec::new();
@@ -365,7 +366,7 @@ impl Tally {
         }
         for host in &mut hosts {
             let paths = host.paths.iter().map(|path| path.path.as_str());
-            host.company = companies.of(&host.host, paths);
+            host.company = names::company(matchers, &host.host, paths);
         }
         Report {
             schema: String::from(SCHEMA),
@@ -705,8 +706,9 @@ mod tests {
         for line in events.lines() {
             tally.add(serde_json::from_str(line).unwrap());
         }
-        let companies = Companies::built_in().unwrap();
-        tally.finish(App::default(), Some(String::from(label)), None, &companies)
+        let pack = names::rule_pack().unwrap();
+        let matchers = Matchers::build(&pack).unwrap();
+        tally.finish(App::default(), Some(String::from(label)), None, &matchers)
     }
 
     const ON: &str = r#"{"sent":{"host":"us.i.posthog.com","path":"/batch","kind":"http","requests":1,"bytes":90,"delivered":true,"found":[{"secret":"env","place":"body","whole":true,"through":["gzip"]}],"unread":[]}}"#;

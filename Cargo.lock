@@ -237,7 +237,10 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "tempfile",
+ "xs-collect",
+ "xs-derive",
  "xs-formats",
+ "xs-match",
  "xs-model",
  "xs-rules",
 ]

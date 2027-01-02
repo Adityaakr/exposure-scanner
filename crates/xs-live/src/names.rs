@@ -6,14 +6,22 @@
 
 use std::net::IpAddr;
 
+use xs_match::{HitAcc, Matchers};
 use xs_model::Pack;
 use xs_model::matcher::{Boundary, MatcherKind};
+use xs_model::record::Scope;
 use xs_rules::{SignedLayer, TRUSTED_KEYS};
 
 use crate::Result;
 
 const PACK: &[u8] = include_bytes!("../../../rules/dist/core.pack.json");
 const SIGNATURE: &str = include_str!("../../../rules/dist/core.pack.json.minisig");
+
+/// The kinds of token that are compared with a host.
+const HOST_KINDS: [MatcherKind; 2] = [MatcherKind::CacheHost, MatcherKind::PrivacyManifest];
+/// The kinds of token that are searched for where a file names an address.
+const URL_KINDS: [MatcherKind; 3] =
+    [MatcherKind::ContentLiteral, MatcherKind::DexString, MatcherKind::MachoToken];
 
 /// Most segments of a path that are spelled out.
 const MAX_SEGMENTS: usize = 8;
@@ -155,61 +163,61 @@ fn is_version(part: &str) -> bool {
         && word.bytes().all(|byte| byte.is_ascii_lowercase())
 }
 
-/// The rule pack, asked for the company behind a host.
-pub(crate) struct Companies(Pack);
-
-impl Companies {
-    /// The signed pack this build holds, the scanner's own.
-    pub(crate) fn built_in() -> Result<Self> {
-        xs_rules::load_pack(&[SignedLayer { bytes: PACK, signature: SIGNATURE }], TRUSTED_KEYS)
-            .map(Self)
-            .map_err(|error| format!("the built-in rule pack was refused: {error}"))
-    }
-
-    /// The company a rule gives `host` to, by its name. `None` when no rule
-    /// names the host: nothing is guessed from how a name looks. A host of a
-    /// delivery network gives `None` too, because whoever rents it is who
-    /// receives the data. A rule that names an address with a path gives the
-    /// company only when one of `paths` is under it: the host may serve others.
-    pub(crate) fn of<'a>(
-        &self,
-        host: &str,
-        paths: impl Iterator<Item = &'a str> + Clone,
-    ) -> Option<String> {
-        let under = |domain: &str| {
-            host.strip_suffix(domain).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
-        };
-        let by_rule = self.0.rules().find(|rule| {
-            rule.matchers.iter().any(|(&kind, tokens)| {
-                kind != MatcherKind::CacheDelivery
-                    && tokens.iter().any(|token| {
-                        if let Some((of, path)) = token.lit.split_once('/') {
-                            let path = path.trim_end_matches('/');
-                            return of == host && paths.clone().any(|sent| begins(sent, path));
-                        }
-                        let names_a_host =
-                            token.at == Boundary::Host || kind == MatcherKind::CacheHost;
-                        names_a_host && under(&token.lit)
-                    })
-            })
-        });
-        let entity = match by_rule.and_then(|rule| rule.entity.as_deref()) {
-            Some(entity) => entity,
-            None => self.0.entity_by_host(host)?.id.as_str(),
-        };
-        self.0.company_of(entity).map(|company| company.name.clone())
-    }
+/// The signed rule pack this build holds, the scanner's own.
+pub(crate) fn rule_pack() -> Result<Pack> {
+    xs_rules::load_pack(&[SignedLayer { bytes: PACK, signature: SIGNATURE }], TRUSTED_KEYS)
+        .map_err(|error| format!("the built-in rule pack was refused: {error}"))
 }
 
-/// Whether the path `sent` is `path`, given without its first slash, or is
-/// under it.
-fn begins(sent: &str, path: &str) -> bool {
-    let rest = sent.strip_prefix('/').and_then(|sent| sent.strip_prefix(path));
-    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+/// The company a rule gives `host` to, by its name. `None` when no rule
+/// names the host: nothing is guessed from how a name looks. A host of a
+/// delivery network gives `None` too, because whoever rents it is who
+/// receives the data. A rule that names an address with a path gives the
+/// company only when one of `paths` is under it: the host may serve others.
+///
+/// What a rule means is decided by the scanner's matchers alone. They are
+/// given the host, and each address as the scanner would find it in a file.
+pub(crate) fn company<'a>(
+    matchers: &Matchers<'_>,
+    host: &str,
+    paths: impl Iterator<Item = &'a str>,
+) -> Option<String> {
+    let hits = |kinds: &[MatcherKind], value: &str| {
+        let mut hits = HitAcc::new();
+        for &kind in kinds {
+            matchers.match_value(kind, Scope::AppCode, value.as_bytes(), &mut hits);
+        }
+        hits
+    };
+    if !hits(&[MatcherKind::CacheDelivery], host).is_empty() {
+        return None;
+    }
+    let by_host = matchers.judge(&hits(&HOST_KINDS, host)).edges;
+    let by_address = paths.flat_map(|path| {
+        // A name that is only in the path is not who receives the request.
+        let in_path = hits(&URL_KINDS, path);
+        let mut found = matchers.judge(&hits(&URL_KINDS, &format!("https://{host}{path}"))).edges;
+        // Nor is a word of a script that a host is called by.
+        found.retain(|finding| {
+            in_path.count(finding.pattern) == 0
+                && (finding.token.at == Boundary::Host || finding.token.lit.contains('/'))
+        });
+        found
+    });
+    let pack = matchers.pack();
+    let by_rule =
+        by_host.into_iter().chain(by_address).find_map(|found| found.rule.entity.as_deref());
+    let entity = by_rule.or_else(|| Some(pack.entity_by_host(host)?.id.as_str()))?;
+    pack.company_of(entity).map(|company| company.name.clone())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::fs;
+
+    use xs_collect::{ScanOptions, scan};
+
     use super::*;
 
     #[test]
@@ -249,27 +257,76 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_company_is_named_by_a_rule_and_never_guessed() {
-        let companies = Companies::built_in().unwrap();
-        for (host, company) in [
-            ("us.i.posthog.com", Some("PostHog Inc.")),
-            ("b-0.hexagon-cdn.com", Some("Sift Science, Inc.")),
-            ("policies.google.com", Some("Google LLC")),
-            ("notposthog.com", None),
-            ("posthog.com.example.com", None),
-            ("telemetry.example.com", None),
-            ("someone.run.app", None),
-            ("127.0.0.1", None),
+    /// The companies the scanner names for an app whose script holds the
+    /// address and whose privacy manifest declares the host.
+    fn by_the_scanner(matchers: &Matchers<'_>, host: &str, path: &str) -> BTreeSet<String> {
+        let folder = tempfile::tempdir().unwrap();
+        let app = folder.path().join("MadeUp.app");
+        let code = app.join("Contents/Resources/app");
+        fs::create_dir_all(&code).unwrap();
+        let list = |body: &str| format!("<plist version=\"1.0\"><dict>{body}</dict></plist>");
+        for (file, text) in [
+            (
+                "Contents/Info.plist",
+                list("<key>CFBundleIdentifier</key><string>org.example.made-up</string>"),
+            ),
+            (
+                "Contents/Resources/PrivacyInfo.xcprivacy",
+                list(&format!(
+                    "<key>NSPrivacyTrackingDomains</key><array><string>{host}</string></array>"
+                )),
+            ),
+            ("Contents/Resources/app/package.json", String::from("{\"name\":\"made-up\"}")),
+            ("Contents/Resources/app/main.js", format!("fetch(\"https://{host}{path}\");")),
         ] {
-            assert_eq!(companies.of(host, ["/"].into_iter()).as_deref(), company, "{host}");
+            fs::write(app.join(file), text).unwrap();
         }
-        // A rule that names a path of a host names nobody for the others.
-        for (path, company) in
-            [("/recaptcha/api.js", Some("Google LLC")), ("/recaptchas", None), ("/", None)]
-        {
-            let named = companies.of("www.gstatic.com", ["/x", path].into_iter());
-            assert_eq!(named.as_deref(), company, "{path}");
+        let found = scan(&[app], matchers, ScanOptions::default()).unwrap();
+        let claims = xs_derive::derive(&found.evidence, matchers.pack()).unwrap();
+        assert!(claims.iter().any(|claim| claim.object.id == host), "{host} was not read");
+        let companies = claims.iter().filter_map(|claim| claim.company.as_deref());
+        companies.map(|id| matchers.pack().entity(id).unwrap().name.clone()).collect()
+    }
+
+    #[test]
+    fn a_company_is_the_one_the_scanner_names_and_never_guessed() {
+        let pack = rule_pack().unwrap();
+        let matchers = Matchers::build(&pack).unwrap();
+        for (host, path, company) in [
+            ("us.i.posthog.com", "/e", Some("PostHog Inc.")),
+            ("b-0.hexagon-cdn.com", "/", Some("Sift Science, Inc.")),
+            ("policies.google.com", "/", Some("Google LLC")),
+            // Look-alikes.
+            ("notposthog.com", "/", None),
+            ("us.i.posthog.com.example.com", "/", None),
+            ("www.gstatic.com.example.com", "/recaptcha/api.js", None),
+            ("telemetry.example.com", "/v1/plain", None),
+            // Named by a rule with a path only.
+            ("www.gstatic.com", "/recaptcha/api.js", Some("Google LLC")),
+            ("www.gstatic.com", "/recaptchas", None),
+            ("www.gstatic.com", "/", None),
+            ("www.googletagmanager.com", "/gtag/js", Some("Google LLC")),
+            ("www.googletagmanager.com", "/gtag/jsx", None),
+            // A delivery network's.
+            ("someone.run.app", "/", None),
+            ("someone.cloudfront.net", "/", None),
+        ] {
+            let named = super::company(&matchers, host, [path].into_iter());
+            assert_eq!(named.as_deref(), company, "{host}{path}");
+            let scanner = by_the_scanner(&matchers, host, path);
+            assert_eq!(named.into_iter().collect::<BTreeSet<_>>(), scanner, "{host}{path}");
         }
+        // A script that holds these names somebody. A request is received by
+        // its host, whatever its path or its host is called like.
+        for (host, path) in [
+            ("proxy.example.com", "/us.i.posthog.com/e"),
+            ("proxy.example.com", "/www.gstatic.com/recaptcha/api.js"),
+            ("browser-rum-sdk.example.com", "/"),
+        ] {
+            assert_eq!(super::company(&matchers, host, [path].into_iter()), None, "{host}{path}");
+        }
+        let paths = ["/x", "/recaptcha/api.js"].into_iter();
+        let named = super::company(&matchers, "www.gstatic.com", paths);
+        assert_eq!(named.as_deref(), Some("Google LLC"));
     }
 }

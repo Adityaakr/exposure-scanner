@@ -53,7 +53,8 @@ exposure-live run --label "telemetry on" --json on.json "/Applications/Some App.
 
 What follows `--` is handed to the app. `{project}` stands for the
 project's folder there and `{prompt}` for the text, for an app that takes
-them on its command line:
+them on its command line. They are also replaced inside an argument, as in
+`--folder={project}`:
 
 ```sh
 exposure-live run ./my-tool -- --ask {prompt} {project}
@@ -95,13 +96,18 @@ hosts the app sent to, and what was not read.
 - **A path** is shown as its shape: words are kept, numbers and ids become
   `<n>` and `<id>`, and so does what follows a word such as `users`.
 - **A company** is named only when a rule of the scanner gives the host to
-  it. No name means that no rule does, and nothing more.
+  it. No name means that no rule does, and nothing more. A host of a delivery
+  network names nobody: whoever rents it is who receives the data.
 - **"part of it"** means that one half of the secret was found and not all of
   it.
 
 It looks through gzip, deflate, brotli, zstd, base64, hex, percent-encoding,
 text escapes as in JSON, and UTF-16, one inside the other, in HTTP/1.1,
-HTTP/2, gRPC and WebSocket, and in the bytes of other protocols.
+HTTP/2, gRPC and WebSocket, and in the bytes of other protocols. A part that
+looks encrypted or is in a format it does not know is listed under "Not read",
+also when the rest of the request could be read. Parts shorter than 257 bytes
+are not listed: almost every request has an id, a key or a signature that
+looks the same.
 
 ## What it can never show
 

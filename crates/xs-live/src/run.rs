@@ -15,11 +15,11 @@
 //!   Ctrl-C reaches this program alone and it can end both in order.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::SocketAddr;
-use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -34,8 +34,9 @@ use rustix::process::{
     Pid, Signal, kill_process, kill_process_group, test_kill_process, test_kill_process_group,
 };
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use xs_match::Matchers;
 
-use crate::names::Companies;
+use crate::names;
 use crate::report::{App, Event, Ready, Secret, Tally};
 use crate::{Result, args, print, say};
 
@@ -88,7 +89,11 @@ const TRUST_VARIABLES: &[&str] = &[
 
 /// `exposure-live run`
 pub(crate) fn run(args: &args::Run) -> Result<()> {
-    let companies = Companies::built_in()?;
+    let pack = names::rule_pack()?;
+    let matchers = Matchers::build(&pack).map_err(|error| error.to_string())?;
+    if let Some(path) = &args.json {
+        check_writable(path)?;
+    }
     let target = Target::find(&args.app)?;
     let mitmdump = find_mitmdump(args.mitmdump.as_deref())?;
     let stop = watch_signals()?;
@@ -151,15 +156,18 @@ pub(crate) fn run(args: &args::Run) -> Result<()> {
         tally.incomplete();
     }
 
-    let report = tally.finish(target.app, args.label.clone(), around.found(), &companies);
+    let report = tally.finish(target.app, args.label.clone(), around.found(), &matchers);
     drop(app);
     drop(proxy);
     let kept_nothing = folder.remove();
-    if let Some(path) = &args.json {
-        write_private(path, report.to_json()?.as_bytes())?;
-    }
-    print(&report.to_text())?;
-    kept_nothing
+    // Each is done whatever became of the others: the run cannot be had again.
+    let printed = print(&report.to_text());
+    let saved = args.json.as_ref().map_or(Ok(()), |path| {
+        report.to_json().and_then(|json| write_private(path, json.as_bytes()))
+    });
+    let failed: Vec<String> =
+        [printed, saved, kept_nothing].into_iter().filter_map(Result::err).collect();
+    if failed.is_empty() { Ok(()) } else { Err(failed.join("\n")) }
 }
 
 fn cannot(what: &str, path: &Path, error: &std::io::Error) -> String {
@@ -303,23 +311,34 @@ fn private_folder(path: &Path) -> Result<()> {
         .map_err(|error| cannot("make", path, &error))
 }
 
-/// Writes a new file that only its owner can read and gives it its name
-/// last, so a file or a link that is there is replaced, not written into.
-fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
+/// What a file is called until all of it is written, and the new file.
+fn part_of(path: &Path) -> (PathBuf, std::io::Result<fs::File>) {
     let mut part = path.as_os_str().to_owned();
     part.push(format!(".{}.part", std::process::id()));
     let part = PathBuf::from(part);
-    fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&part)
-        .and_then(|mut file| file.write_all(bytes))
-        .and_then(|()| fs::rename(&part, path))
-        .map_err(|error| {
+    let file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&part);
+    (part, file)
+}
+
+/// Fails where [`write_private`] would, and leaves what is there as it is.
+fn check_writable(path: &Path) -> Result<()> {
+    if fs::metadata(path).is_ok_and(|there| !there.is_file()) {
+        return Err(format!("cannot write {}: it is not a file", path.display()));
+    }
+    let (part, file) = part_of(path);
+    file.and_then(|_| fs::remove_file(&part)).map_err(|error| cannot("write", path, &error))
+}
+
+/// Writes a new file that only its owner can read and gives it its name
+/// last, so a file or a link that is there is replaced, not written into.
+fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
+    let (part, file) = part_of(path);
+    file.and_then(|mut file| file.write_all(bytes)).and_then(|()| fs::rename(&part, path)).map_err(
+        |error| {
             let _ = fs::remove_file(&part);
             cannot("write", path, &error)
-        })
+        },
+    )
 }
 
 /// The folder of a run. Removed when dropped.
@@ -517,6 +536,26 @@ impl Drop for Proxy {
     }
 }
 
+/// An argument for the app, with the project's folder and the text to paste
+/// in the places that stand for them.
+fn filled_in(arg: &OsStr, project: &Path, prompt: &str) -> OsString {
+    let mut filled = Vec::new();
+    let mut rest = arg.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        if let Some(after) = rest.strip_prefix(b"{project}") {
+            filled.extend_from_slice(project.as_os_str().as_bytes());
+            rest = after;
+        } else if let Some(after) = rest.strip_prefix(b"{prompt}") {
+            filled.extend_from_slice(prompt.as_bytes());
+            rest = after;
+        } else {
+            filled.push(first);
+            rest = after;
+        }
+    }
+    OsString::from_vec(filled)
+}
+
 /// The app, and the helpers it started in its process group.
 struct RunningApp {
     child: Child,
@@ -574,11 +613,7 @@ impl RunningApp {
             ]);
         }
         for arg in &args.args {
-            command.arg(match arg.as_bytes() {
-                b"{project}" => project.as_os_str().to_owned(),
-                b"{prompt}" => secrets.prompt_text().into(),
-                _ => arg.clone(),
-            });
+            command.arg(filled_in(arg, project, &secrets.prompt_text()));
         }
         let child = command
             .process_group(0)
@@ -753,6 +788,21 @@ mod tests {
             addresses(listing),
             ["192.0.2.1:443", "[2001:db8::1]:443", "an address that could not be read"]
         );
+    }
+
+    #[test]
+    fn a_placeholder_is_filled_in_wherever_it_is_in_an_argument() {
+        let project = Path::new("/tmp/{prompt}");
+        for (arg, filled) in [
+            ("{project}", "/tmp/{prompt}"),
+            ("--folder={project}", "--folder=/tmp/{prompt}"),
+            ("{prompt}: {project}/src {prompt}", "ask me: /tmp/{prompt}/src ask me"),
+            ("{{project}}", "{/tmp/{prompt}}"),
+            ("{projects} {Prompt} {", "{projects} {Prompt} {"),
+            ("", ""),
+        ] {
+            assert_eq!(filled_in(OsStr::new(arg), project, "ask me"), filled, "{arg}");
+        }
     }
 
     #[test]

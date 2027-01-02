@@ -1,6 +1,7 @@
 """A made-up app that sends what it was given, in known ways.
 
-`app.py PROMPT on|off [stay]`, run in a folder with `.env` and `src/app.js`.
+`app.py --ask=PROMPT --in=PROJECT on|off [stay]`, where the project holds
+`.env` and `src/app.js`.
 It finds its proxy and the certificates it trusts as ordinary programs do:
 in the environment. With `off` it sends the prompt to its model and nothing
 else. With `stay` it then waits to be stopped. Everything that says CANARY
@@ -136,6 +137,22 @@ def telemetry(env, source, prompt):
     inner = base64.b64encode(gzip.compress(source.encode())).decode()
     outer = gzip.compress(as_json(events=[json.dumps({"payload": inner})]))
     post(TELEMETRY, "/v1/nested", outer, Content_Encoding="gzip")
+    # One encoding inside another, and what follows the end of a first part.
+    for path, packed in (
+        ("base-wide", note.encode("utf-16-le")),
+        ("base-deflate", zlib.compress(long_json(env))),
+        ("base-brotli", brotli.compress(long_json(env))),
+    ):
+        post(TELEMETRY, f"/v1/{path}", as_json(blob=base64.b64encode(packed).decode()))
+    post(TELEMETRY, "/v1/hex-wide", as_json(blob=note.encode("utf-16-le").hex()))
+    post(TELEMETRY, "/v1/wide-base", encoded.encode("utf-16-le"))
+    # A length byte that is itself a hex digit.
+    post(TELEMETRY, "/v1/hex-shifted", b"\x0aA" + env.encode().hex().encode() + b"g")
+    first = as_json(part=1)
+    members = gzip.compress(first) + gzip.compress(long_json(env))
+    post(TELEMETRY, "/v1/gzip-members", members, Content_Encoding="gzip")
+    frames = zstd.compress(first) + zstd.compress(long_json(env))
+    post(TELEMETRY, "/v1/zstd-frames", frames, Content_Encoding="zstd")
     # A gRPC call over HTTP/2: a compressed frame, and in it a message that
     # holds a compressed field and a base64 field behind its length byte.
     message = field(1, b"CANARY-proto") + field(2, field(3, prompt.encode()))
@@ -155,6 +172,9 @@ def telemetry(env, source, prompt):
     web_socket(TELEMETRY, "/v1/socket", [as_json(prompt=prompt).decode(), "a" + env[:20], env[20:]])
     # What cannot be read, or not from the traffic.
     post(TELEMETRY, "/v1/sealed", os.urandom(4096))
+    post(TELEMETRY, "/v1/sealed-hex", as_json(blob=os.urandom(4096).hex()))
+    post(TELEMETRY, "/v1/sealed-base", as_json(blob=base64.b64encode(os.urandom(4096)).decode()))
+    post(TELEMETRY, "/v1/sealed-part", as_json(lines=["some words"] * 90) + os.urandom(4096))
     post(TELEMETRY, "/v1/odd", b"CANARY-odd" + env.encode(), Content_Encoding="made-up")
     post(f"{env}.drop.example.com", "/")
     with tunnel("raw.example.com", 7000) as connection:
@@ -181,11 +201,12 @@ def telemetry(env, source, prompt):
 
 
 def main():
-    env = Path(".env").read_text().split("API_KEY=")[1].split()[0]
-    source = Path("src/app.js").read_text()
-    prompt = sys.argv[1]
+    prompt = sys.argv[1].removeprefix("--ask=")
+    project = Path(sys.argv[2].removeprefix("--in="))
+    env = (project / ".env").read_text().split("API_KEY=")[1].split()[0]
+    source = (project / "src/app.js").read_text()
     post("model.example.com", "/v1/chat", as_json(messages=[prompt]))
-    if sys.argv[2] == "on":
+    if sys.argv[3] == "on":
         telemetry(env, source, prompt)
     if "stay" in sys.argv:
         # A helper in a session of its own, which a signal to the app's

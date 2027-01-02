@@ -57,16 +57,24 @@ MAX_STARTS = 1000
 # A run of encoded text shorter than this cannot hold half a secret.
 MIN_ENCODED = 16
 # A part this long that no decoder opens, and that holds next to no text, is
-# reported as not understood.
+# reported as not understood. Shorter ones are ids, keys and signatures.
 MIN_OPAQUE = 257
+# Such a part is looked for in windows of this size, each half over the last.
+WINDOW = 512
 
 BASE64 = re.compile(rb"(?:[A-Za-z0-9+/_-]{4,}(?:\r?\n)?)+")
-HEX = re.compile(rb"(?:[0-9a-fA-F]{2}){%d,}" % MIN_ENCODED)
+HEX = re.compile(rb"[0-9a-fA-F]{%d,}" % (2 * MIN_ENCODED))
 # Begins only where a run of backslashes does, or a long one costs its square.
 ESCAPE = re.compile(rb"(?<!\\)\\++(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([/nr]))")
 TEXT = re.compile(rb"[\t\r\n\x20-\x7e]{6,}")
-GZIP = b"\x1f\x8b\x08"
-ZSTD = b"\x28\xb5\x2f\xfd"
+# As long as half a secret in base64, and too long to be there by chance.
+LONG_TEXT = re.compile(rb"[\t\r\n\x20-\x7e]{22,}")
+# UTF-16 of either byte order: in the other one the last letter has no zero
+# after it.
+WIDE = re.compile(rb"(?:[\t\r\n\x20-\x7e]\0){%d,}[\t\r\n\x20-\x7e]?" % (MIN_ENCODED - 1))
+# How compressed data begins.
+MARK = re.compile(rb"\x1f\x8b\x08|\x28\xb5\x2f\xfd|\x78[\x01\x5e\x9c\xda]")
+MARKED = {b"\x1f": "gzip", b"\x28": "zstd", b"\x78": "deflate"}
 
 
 def unescape(data):
@@ -79,16 +87,20 @@ def unescape(data):
     return ESCAPE.sub(one, data)
 
 
+# Each opener gives what it opened, whether it stopped at the limit, and what
+# follows the end of the compressed data.
+
+
 def inflate(data, limit, bits):
     opener = zlib.decompressobj(bits)
     opened = opener.decompress(data, limit)
-    return opened, bool(opener.unconsumed_tail)
+    return opened, bool(opener.unconsumed_tail), opener.unused_data
 
 
 def unzstd(data, limit):
     opener = zstd.ZstdDecompressor()
     opened = opener.decompress(data, limit)
-    return opened, not opener.eof and not opener.needs_input
+    return opened, not opener.eof and not opener.needs_input, opener.unused_data
 
 
 def unbrotli(data, limit):
@@ -97,7 +109,7 @@ def unbrotli(data, limit):
         opened = opener.process(data, output_buffer_limit=limit)
     except TypeError:  # brotli before 1.2 has no limit to give
         opened = opener.process(data)
-    return opened[:limit], len(opened) >= limit
+    return opened[:limit], len(opened) >= limit, b""
 
 
 def sample(data):
@@ -115,12 +127,20 @@ def text_share(data):
 
 
 def looks_random(data):
-    """Whether `data` is as even as encrypted or compressed bytes are."""
-    data = sample(data)
+    """Whether a window of data is as even as encrypted or compressed bytes."""
     shares = [n / len(data) for n in Counter(data).values()]
-    entropy = -sum(share * math.log2(share) for share in shares)
     # 257 random bytes measure about 7.2 bits a byte, more measure closer to 8.
-    return entropy > (6.9 if len(data) < 1024 else 7.5)
+    return -sum(share * math.log2(share) for share in shares) > 6.9
+
+
+def is_opaque(data):
+    """Whether `data` has a part, between its text, that looks random."""
+    for part in LONG_TEXT.split(data):
+        for at in range(0, max(len(part) - WINDOW // 2, 1), WINDOW // 2):
+            window = part[at : at + WINDOW]
+            if len(window) >= MIN_OPAQUE and looks_random(window):
+                return True
+    return False
 
 
 class Search:
@@ -140,53 +160,56 @@ class Search:
         self.known = set()
 
     def look(self, data, place, chain):
-        seen = False
         data = data.lower()
         for name, value, halves in self.needles:
             whole = value in data
             if whole or any(half in data for half in halves):
-                seen = True
                 known = self.found.get((name, place))
                 # The whole secret beats a part; then the shortest way to it.
                 if known is None or (not whole, len(chain)) < (not known[0], len(known[1])):
                     self.found[(name, place)] = (whole, chain)
-        return seen
 
     def search(self, data, place, encodings=(), chain=()):
-        """Searches `data`; returns whether anything in it was understood."""
+        """Searches `data`, and everything that can be decoded from it."""
         # Two encodings undone in either order give the same bytes.
         if (data, place) in self.known:
-            return True
+            return
         self.known.add((data, place))
         self.left -= len(data)
         if self.left < 0 or len(chain) > MAX_DEPTH:
             self.unread.add("too_large")
-            return True
-        understood = self.look(data, place, chain)
-        if b"\0" in data:
-            understood |= self.look(data.replace(b"\0", b""), place, (*chain, "utf-16"))
+            return
+        self.look(data, place, chain)
         # Encodings the request names are opened in turn, last one first.
         if encodings:
             *rest, last = encodings
-            opened = self.open(last, data)
+            opened, after = self.open(last, data)
             if opened is None:
                 self.unread.add("unknown_encoding")
-                return True
-            return self.search(opened, place, rest, (*chain, last))
-        for name, opened in self.openings(data):
-            understood |= self.search(opened, place, (), (*chain, name))
-        if text_share(data) >= 10:
-            return True
-        if not understood and len(data) >= MIN_OPAQUE and looks_random(data):
-            opened = self.open("br", data)
-            if opened and text_share(opened) >= 50:
-                return self.search(opened, place, (), (*chain, "br"))
-            if place in ("body", "message", "raw"):
-                self.unread.add("not_understood")
-        return understood
+                return
+            self.search(opened, place, rest, (*chain, last))
+            # Such as the next of several gzip files in one body.
+            if after:
+                self.search(after, place, (), chain)
+            return
+        if plain := self.unbrotlied(data):
+            self.search(plain, place, (), (*chain, "br"))
+            return
+        # What is left of `data` without the compressed parts that opened.
+        left, end = [], 0
+        for name, opened, start, stop in self.compressed(data):
+            self.search(opened, place, (), (*chain, name))
+            left.append(data[end:start])
+            end = stop
+        left.append(data[end:])
+        if any(is_opaque(part) for part in left):
+            self.unread.add("not_understood")
+        for name, plain in self.decoded(data):
+            self.search(plain, place, (), (*chain, name))
 
     def open(self, name, data):
-        """`data` with one named encoding undone, or None."""
+        """`data` with one named encoding undone, or None, and what follows
+        the end of it."""
         limit = max(self.left, 1)
         if name in ("gzip", "x-gzip"):
             ways = [lambda: inflate(data, limit, 31)]
@@ -197,77 +220,90 @@ class Search:
         elif name == "br":
             ways = [lambda: unbrotli(data, limit)]
         else:
-            return None
+            return None, b""
         for way in ways:
             try:
-                opened, more = way()
+                opened, more, after = way()
             except (zlib.error, zstd.ZstdError, brotli.error, EOFError):
                 continue
             if more:
                 self.unread.add("too_large")
-            return opened
-        return None
+            return opened, after
+        return None, b""
 
-    def openings(self, data):
-        """Every encoding `data` shows by itself, undone."""
-        starts = 0
-        for name, magic in (("gzip", GZIP), ("zstd", ZSTD)):
-            at = data.find(magic)
-            while at != -1:
-                starts += 1
-                if starts > MAX_STARTS:
-                    self.unread.add("too_large")
-                    break
-                opened = self.open(name, memoryview(data)[at:])
-                if opened:
-                    yield name, opened
-                at = data.find(magic, at + 1)
-        if data[:2] in (b"\x78\x01", b"\x78\x5e", b"\x78\x9c", b"\x78\xda"):
-            opened = self.open("deflate", data)
+    def compressed(self, data):
+        """The compressed parts of `data` that open, and where each is."""
+        starts, end = 0, 0
+        for mark in MARK.finditer(data):
+            if mark.start() < end:
+                continue  # chance, inside the part before
+            starts += 1
+            if starts > MAX_STARTS:
+                self.unread.add("too_large")
+                return
+            name = MARKED[mark[0][:1]]
+            opened, after = self.open(name, memoryview(data)[mark.start() :])
             if opened:
-                yield "deflate", opened
+                end = len(data) - len(after)
+                yield name, opened, mark.start(), end
+
+    def unbrotlied(self, data):
+        """`data` without brotli, which has no mark to know it by, or None."""
+        if text_share(data) >= 50:
+            return None
+        opened, _ = self.open("br", data)
+        return opened if opened and text_share(opened) >= 50 else None
+
+    def decoded(self, data):
+        """What the text in `data` stands for, in every encoding it shows."""
+        wide = b"\n".join(run.replace(b"\0", b"") for run in WIDE.findall(data))
+        if wide:
+            yield "utf-16", wide
         # Undone in text only: in other bytes these are chance.
-        text = text_share(data) >= 10
-        if text and b"\\" in data:
-            plain = unescape(data)
-            if plain != data:
+        text = b"\n".join(TEXT.findall(data))
+        if b"\\" in text:
+            plain = unescape(text)
+            if plain != text:
                 yield "escapes", plain
-        if text and b"%" in data:
-            plain = unquote_to_bytes(data)
-            if plain != data:
+        if b"%" in text:
+            plain = unquote_to_bytes(text)
+            if plain != text:
                 yield "percent", plain
+        # A letter before a run, such as the length byte of a protobuf field,
+        # shifts it: every start is tried.
         for run in HEX.findall(data):
-            plain = binascii.unhexlify(run)
-            if self.worth(plain):
+            parts = [run[start:] for start in range(2)]
+            plains = [binascii.unhexlify(part[: len(part) // 2 * 2]) for part in parts]
+            for plain in self.worth(plains):
                 yield "hex", plain
         for run in BASE64.findall(data):
             run = run.translate(None, b"\r\n").replace(b"-", b"+").replace(b"_", b"/")
             if len(run) < MIN_ENCODED:
                 continue
-            opened = False
-            # A letter before the run, such as the length byte of a protobuf
-            # field, shifts it: every start is tried.
-            for start in range(4):
-                part = run[start:]
-                plain = base64.b64decode(part[: len(part) // 4 * 4] + tail(part))
-                if self.worth(plain):
-                    opened = True
-                    yield "base64", plain
-            if not opened and len(run) * 3 // 4 >= MIN_OPAQUE:
-                if looks_random(base64.b64decode(run[: len(run) // 4 * 4])):
-                    self.unread.add("not_understood")
+            parts = [run[start:] for start in range(4)]
+            plains = [
+                base64.b64decode(part[: len(part) // 4 * 4] + tail(part)) for part in parts
+            ]
+            for plain in self.worth(plains):
+                yield "base64", plain
 
-    def worth(self, plain):
-        """Whether decoded bytes are something, and not chance."""
+    def worth(self, plains):
+        """Those of `plains`, one run decoded from each start, that are
+        something and not chance. When none is, a long run is not readable."""
+        something = [plain for plain in plains if self.is_something(plain)]
+        if not something and is_opaque(plains[0]):
+            self.unread.add("not_understood")
+        return something
+
+    def is_something(self, plain):
+        """Whether a search of `plain` could find more than chance."""
+        lower = plain.lower()
         return (
-            GZIP in plain
-            or ZSTD in plain
-            or text_share(plain) >= 50
-            or any(
-                part in plain.lower()
-                for _, whole, halves in self.needles
-                for part in (whole, *halves)
-            )
+            LONG_TEXT.search(plain) is not None
+            or WIDE.search(plain) is not None
+            or any(half in lower for _, _, halves in self.needles for half in halves)
+            or next(self.compressed(plain), None) is not None
+            or self.unbrotlied(plain) is not None
         )
 
 

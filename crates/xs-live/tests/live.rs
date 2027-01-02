@@ -83,7 +83,7 @@ impl Stage {
             .arg("--mitmdump")
             .arg(self.file("mitmdump"))
             .arg(&self.python)
-            .args(["--", "-B", &format!("{MADE_UP}/app.py"), "{prompt}"])
+            .args(["--", "-B", &format!("{MADE_UP}/app.py"), "--ask={prompt}", "--in={project}"])
             .args(mode)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -221,6 +221,14 @@ fn every_way_a_secret_was_sent_is_found_and_the_bytes_are_those_the_servers_got(
         ("/v1/percent", "env", "body", true, "percent"),
         ("/v1/wide", "env", "body", true, "utf-16"),
         ("/v1/nested", "source", "body", true, "gzip base64 gzip"),
+        ("/v1/base-wide", "env", "body", true, "base64 utf-16"),
+        ("/v1/base-deflate", "env", "body", true, "base64 deflate"),
+        ("/v1/base-brotli", "env", "body", true, "base64 br"),
+        ("/v1/hex-wide", "env", "body", true, "hex utf-16"),
+        ("/v1/wide-base", "env", "body", true, "utf-16 base64"),
+        ("/v1/hex-shifted", "env", "body", true, "hex"),
+        ("/v1/gzip-members", "env", "body", true, "gzip"),
+        ("/v1/zstd-frames", "env", "body", true, "zstd"),
         // gRPC over HTTP/2: a compressed frame that holds a protobuf message
         // with a string, a compressed field and a base64 field.
         ("/v1internal:recordMadeUpAnalytics", "prompt", "body", true, "gzip"),
@@ -252,7 +260,7 @@ fn every_way_a_secret_was_sent_is_found_and_the_bytes_are_those_the_servers_got(
             .sum()
     };
     let received = stage.received();
-    assert_eq!(received.len(), 21, "{received:#?}");
+    assert_eq!(received.len(), 32, "{received:#?}");
     for got in &received {
         let host = got["host"].as_str().unwrap();
         let path = got["path"].as_str().unwrap();
@@ -269,8 +277,22 @@ fn every_way_a_secret_was_sent_is_found_and_the_bytes_are_those_the_servers_got(
     assert_eq!(gaps["unreachable"], serde_json::json!({ "down.example.com": 1 }));
     assert_eq!(gaps["incomplete"], false);
     let text = String::from_utf8(output.stdout).unwrap();
+    // And only that: what was opened is not listed as unread.
+    let unread = report["hosts"].as_array().unwrap().iter();
+    let unread = unread.flat_map(|host| host["paths"].as_array().unwrap());
+    let unread: Vec<&str> = unread
+        .filter(|path| !path["unread"].as_array().unwrap().is_empty())
+        .map(|path| path["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        unread,
+        ["/v1/odd", "/v1/sealed", "/v1/sealed-base", "/v1/sealed-hex", "/v1/sealed-part"]
+    );
     for line in [
         "/v1/sealed: holds a part that is encrypted or in an unknown format",
+        "/v1/sealed-hex: holds a part that is encrypted or in an unknown format",
+        "/v1/sealed-base: holds a part that is encrypted or in an unknown format",
+        "/v1/sealed-part: holds a part that is encrypted or in an unknown format",
         "/v1/odd: its body is in an encoding this program does not open",
         "pinned.example.com: not readable, because the app refused the run's certificate for 2 connections",
     ] {
@@ -317,7 +339,7 @@ fn two_runs_are_compared_and_what_was_not_seen_is_not_said_to_be_unsent() {
     for line in [
         "First:  python (on)",
         "Second: python (off)",
-        "  telemetry.example.com: seen 15 times, then not seen",
+        "  telemetry.example.com: seen 23 times, then not seen",
         "  model.example.com: seen once, then seen once",
         "\"Not seen\" is not \"not sent\"",
     ] {
@@ -419,6 +441,27 @@ fn an_electron_app_is_read_in_each_way_it_can_send() {
     }
 }
 
+#[test]
+fn a_report_that_can_no_longer_be_saved_is_still_shown() {
+    let Some(stage) = Stage::set() else { return };
+    let folder = stage.file("reports");
+    fs::create_dir(&folder).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_exposure-live"))
+        .args(["run", "--json"])
+        .arg(folder.join("on.json"))
+        .arg("--mitmdump")
+        .arg(stage.file("mitmdump"))
+        .args(["/bin/sh", "--", "-c", "rmdir \"$1\"", "sh"])
+        .arg(&folder)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{errors}");
+    assert!(text.contains("Live test of sh"), "{text}");
+    assert!(errors.contains("cannot write"), "{errors}");
+}
+
 // Without mitmproxy
 
 fn run_with(mitmdump: &Path) -> std::process::Output {
@@ -440,6 +483,39 @@ fn without_mitmproxy_a_run_says_what_to_install_and_starts_nothing() {
     assert_eq!(output.status.code(), Some(1));
     let errors = String::from_utf8(output.stderr).unwrap();
     assert!(errors.contains("brew install mitmproxy"), "{errors}");
+}
+
+#[test]
+fn a_report_that_cannot_be_saved_is_refused_before_anything_is_started() {
+    let folder = tempfile::tempdir().unwrap();
+    let started = folder.path().join("started");
+    let mitmdump = folder.path().join("mitmdump");
+    fs::write(&mitmdump, format!("#!/bin/sh\ntouch '{}'\nexit 1\n", started.display())).unwrap();
+    fs::set_permissions(&mitmdump, fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |json: &Path| {
+        let output = Command::new(env!("CARGO_BIN_EXE_exposure-live"))
+            .args(["run", "--json"])
+            .arg(json)
+            .arg("--mitmdump")
+            .arg(&mitmdump)
+            .arg("/bin/sh")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8(output.stderr).unwrap()
+    };
+    for json in [&folder.path().join("missing/on.json"), folder.path(), Path::new("/dev/null")] {
+        let errors = run(json);
+        assert!(errors.contains(&format!("cannot write {}", json.display())), "{errors}");
+        assert!(!started.exists(), "{}", json.display());
+    }
+    // One that can be is left as it was by a run that does not get far.
+    let saved = folder.path().join("on.json");
+    fs::write(&saved, "earlier").unwrap();
+    assert!(run(&saved).contains("mitmproxy did not start"));
+    assert!(started.exists());
+    assert_eq!(fs::read_to_string(&saved).unwrap(), "earlier");
+    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 3);
 }
 
 #[test]
