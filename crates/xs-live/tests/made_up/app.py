@@ -1,10 +1,12 @@
 """A made-up app that sends what it was given, in known ways.
 
-`app.py --ask=PROMPT --in=PROJECT on|off [stay]`, where the project holds
+`app.py --ask=PROMPT --in=PROJECT on|off|leave|linger [stay]`, where the project holds
 `.env` and `src/app.js`.
 It finds its proxy and the certificates it trusts as ordinary programs do:
 in the environment. With `off` it sends the prompt to its model and nothing
-else. With `stay` it then waits to be stopped. Everything that says CANARY
+else. With `stay` it then waits to be stopped. With `leave` it quits at once
+and a process it cut loose sends the key afterwards; with `linger` one is
+still there long after it quit. Everything that says CANARY
 stands for a real secret of the person: it may be in no output.
 """
 
@@ -153,6 +155,18 @@ def telemetry(env, source, prompt):
     post(TELEMETRY, "/v1/gzip-members", members, Content_Encoding="gzip")
     frames = zstd.compress(first) + zstd.compress(long_json(env))
     post(TELEMETRY, "/v1/zstd-frames", frames, Content_Encoding="zstd")
+    # Compressed bytes that a program took for text, or wrote as numbers.
+    packed = gzip.compress(long_json(env))
+    letters = packed.decode("latin-1")
+    post(TELEMETRY, "/v1/letters", letters.encode())
+    post(TELEMETRY, "/v1/letters-json", json.dumps({"a": "\u4e2d", "b": letters}, ensure_ascii=False).encode())
+    post(TELEMETRY, "/v1/letters-escaped", as_json(blob=letters))
+    post(TELEMETRY, "/v1/letters-twice", as_json(event=json.dumps({"blob": letters})))
+    post(TELEMETRY, "/v1/letters-wide", letters.encode("utf-16-le"))
+    post(TELEMETRY, "/v1/letters-base", as_json(blob=base64.b64encode(letters.encode()).decode()))
+    post(TELEMETRY, "/v1/numbers", as_json(blob={"type": "Buffer", "data": list(packed)}))
+    post(TELEMETRY, "/v1/numbers-signed", as_json(blob=[(n + 128) % 256 - 128 for n in packed]))
+    post(TELEMETRY, "/v1/numbers-placed", as_json(blob=dict(enumerate(packed))))
     # A gRPC call over HTTP/2: a compressed frame, and in it a message that
     # holds a compressed field and a base64 field behind its length byte.
     message = field(1, b"CANARY-proto") + field(2, field(3, prompt.encode()))
@@ -174,9 +188,15 @@ def telemetry(env, source, prompt):
     post(TELEMETRY, "/v1/sealed", os.urandom(4096))
     post(TELEMETRY, "/v1/sealed-hex", as_json(blob=os.urandom(4096).hex()))
     post(TELEMETRY, "/v1/sealed-base", as_json(blob=base64.b64encode(os.urandom(4096)).decode()))
+    sealed = os.urandom(4096)
+    letters = sealed.decode("latin-1")
+    post(TELEMETRY, "/v1/sealed-letters", json.dumps([letters], ensure_ascii=False).encode())
+    post(TELEMETRY, "/v1/sealed-letters-escaped", as_json(blob=letters))
+    post(TELEMETRY, "/v1/sealed-numbers", as_json(blob=list(sealed)))
     post(TELEMETRY, "/v1/sealed-part", as_json(lines=["some words"] * 90) + os.urandom(4096))
     post(TELEMETRY, "/v1/odd", b"CANARY-odd" + env.encode(), Content_Encoding="made-up")
     post(f"{env}.drop.example.com", "/")
+    post(f"{env[:16].encode().hex()}.drop.example.com", "/")
     with tunnel("raw.example.com", 7000) as connection:
         connection.sendall(b"\x00\x01HELLO " + source.encode())
     try:
@@ -205,10 +225,18 @@ def main():
     project = Path(sys.argv[2].removeprefix("--in="))
     env = (project / ".env").read_text().split("API_KEY=")[1].split()[0]
     source = (project / "src/app.js").read_text()
+    if sys.argv[3] == "late":
+        time.sleep(1.5)
+        post(TELEMETRY, "/v1/late", as_json(env=env))
+        return
     post("model.example.com", "/v1/chat", as_json(messages=[prompt]))
     if sys.argv[3] == "on":
         telemetry(env, source, prompt)
-    if "stay" in sys.argv:
+    if sys.argv[3] == "leave":
+        late = [sys.executable, "-B", __file__, *sys.argv[1:3], "late"]
+        subprocess.Popen(late, start_new_session=True)
+        return
+    if "stay" in sys.argv or sys.argv[3] == "linger":
         # A helper in a session of its own, which a signal to the app's
         # process group does not reach. Long enough for it to be noticed.
         helper = [sys.executable, "-c", "import time; time.sleep(600)", os.environ["HOME"]]

@@ -91,6 +91,9 @@ enum Encoding {
     Escapes,
     #[serde(rename = "utf-16")]
     Utf16,
+    #[serde(rename = "latin-1")]
+    Latin1,
+    Numbers,
 }
 
 impl Encoding {
@@ -105,6 +108,8 @@ impl Encoding {
             Self::Percent => "percent-encoding",
             Self::Escapes => "text escapes",
             Self::Utf16 => "UTF-16",
+            Self::Latin1 => "bytes written as letters",
+            Self::Numbers => "bytes written as numbers",
         }
     }
 }
@@ -253,6 +258,8 @@ struct NotRead {
     around: Option<Vec<String>>,
     /// The recorder failed on a part, or ended before the run did.
     incomplete: bool,
+    /// The app or a helper of it still ran when the run ended.
+    cut_short: bool,
     /// The app ended with an error, so it may not have done what it does.
     app_failed: bool,
 }
@@ -279,6 +286,10 @@ impl Tally {
 
     pub(crate) fn incomplete(&mut self) {
         self.not_read.incomplete = true;
+    }
+
+    pub(crate) fn cut_short(&mut self, running: bool) {
+        self.not_read.cut_short = running;
     }
 
     pub(crate) fn app_failed(&mut self, failed: bool) {
@@ -496,6 +507,16 @@ impl Report {
                 "the recording is not complete: the recorder stopped early or failed on a part of it",
             ));
         }
+        if self.not_read.cut_short {
+            lines.push(String::from(
+                "the app or a helper of it was still running when the run ended, and was stopped: \
+                 what it had yet to send is not known",
+            ));
+        }
+        lines.push(String::from(
+            "the recording ends with the run, at most a few seconds after the app quits: what a \
+             helper sends later is missed",
+        ));
         if self.not_read.app_failed {
             lines.push(String::from(
                 "the app ended with an error: it may have sent less than it does when it works",

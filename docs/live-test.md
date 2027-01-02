@@ -48,8 +48,9 @@ exposure-live run --label "telemetry on" --json on.json "/Applications/Some App.
 2. It starts mitmproxy, then the app, in an empty profile. The app starts as
    if it were new: you sign in again, with a test account where you can.
 3. Open the project it names, paste the text, and use the app as you would.
-4. Quit the app, or press Ctrl-C in the terminal. The report is printed, and
-   everything the run made is removed.
+4. Quit the app, or press Ctrl-C in the terminal. After the app has quit,
+   recording goes on for five seconds, for a helper that sends what is left.
+   Then the report is printed, and everything the run made is removed.
 
 What follows `--` is handed to the app. `{project}` stands for the
 project's folder there and `{prompt}` for the text, for an app that takes
@@ -102,8 +103,8 @@ hosts the app sent to, and what was not read.
   it.
 
 It looks through gzip, deflate, brotli, zstd, base64, hex, percent-encoding,
-text escapes as in JSON, and UTF-16, one inside the other, in HTTP/1.1,
-HTTP/2, gRPC and WebSocket, and in the bytes of other protocols. A part that
+text escapes as in JSON, UTF-16, and bytes written as letters or as a list of
+numbers, one inside the other, in HTTP/1.1, HTTP/2, gRPC and WebSocket, and in the bytes of other protocols. A part that
 looks encrypted or is in a format it does not know is listed under "Not read",
 also when the rest of the request could be read. Parts shorter than 257 bytes
 are not listed: almost every request has an id, a key or a signature that
@@ -127,6 +128,10 @@ looks the same.
 - **Every connection around the proxy.** The app's connections are listed
   once a second, by asking the system. A shorter one is missed. Looking up
   a name is not seen at all.
+- **What is sent after the run.** Recording ends five seconds after the app
+  has quit, or at once with Ctrl-C. The report says so when the app or a
+  helper was still running then. A helper that had cut itself loose unseen may
+  send later, and only the general line under "Not read" stands for it.
 - **What the company does with it**, or what it passes on.
 
 ## Which apps it can read
@@ -162,7 +167,7 @@ would trust it.
 | **The app gets an empty profile** | A home folder and, for Electron and Chromium, a data folder of the run. Variables of your terminal that may hold keys are not handed on. An app can still find your real home folder if it looks for it |
 | **Nothing of what is sent is kept** | Headers and bodies are searched in memory. No file, no message and no report holds a cookie, a token, an account or a piece of a body |
 | **Everything is in one folder**, `/tmp/exposure-live-…`, that only you can open | It is removed at the end, after Ctrl-C, and when `exposure-live` is killed. If its helper is killed as well, the next run removes it |
-| **The app and its helpers are stopped** when the run ends | Helpers are looked for once a second. One that cuts itself loose from the app sooner than that may go on running |
+| **The app and its helpers are stopped** when the run ends | Helpers are looked for once a second. One that cuts itself loose from the app sooner than that may go on running. What it sends within five seconds of the app quitting is recorded, what it sends later is not |
 | **No `sudo`** | Nothing here needs it |
 
 The report names the hosts an app talked to. Treat it as private, like a

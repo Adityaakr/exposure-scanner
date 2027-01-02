@@ -229,6 +229,16 @@ fn every_way_a_secret_was_sent_is_found_and_the_bytes_are_those_the_servers_got(
         ("/v1/hex-shifted", "env", "body", true, "hex"),
         ("/v1/gzip-members", "env", "body", true, "gzip"),
         ("/v1/zstd-frames", "env", "body", true, "zstd"),
+        ("/v1/letters", "env", "body", true, "latin-1 gzip"),
+        ("/v1/letters-json", "env", "body", true, "escapes latin-1 gzip"),
+        ("/v1/letters-escaped", "env", "body", true, "escapes latin-1 gzip"),
+        ("/v1/letters-twice", "env", "body", true, "escapes escapes latin-1 gzip"),
+        ("/v1/letters-wide", "env", "body", true, "utf-16 gzip"),
+        ("/v1/letters-base", "env", "body", true, "base64 latin-1 gzip"),
+        ("/v1/numbers", "env", "body", true, "numbers gzip"),
+        ("/v1/numbers-signed", "env", "body", true, "numbers gzip"),
+        ("/v1/numbers-placed", "env", "body", true, "numbers gzip"),
+        ("<id>.drop.example.com/", "env", "host", false, "hex"),
         // gRPC over HTTP/2: a compressed frame that holds a protobuf message
         // with a string, a compressed field and a base64 field.
         ("/v1internal:recordMadeUpAnalytics", "prompt", "body", true, "gzip"),
@@ -260,7 +270,7 @@ fn every_way_a_secret_was_sent_is_found_and_the_bytes_are_those_the_servers_got(
             .sum()
     };
     let received = stage.received();
-    assert_eq!(received.len(), 32, "{received:#?}");
+    assert_eq!(received.len(), 45, "{received:#?}");
     for got in &received {
         let host = got["host"].as_str().unwrap();
         let path = got["path"].as_str().unwrap();
@@ -276,6 +286,7 @@ fn every_way_a_secret_was_sent_is_found_and_the_bytes_are_those_the_servers_got(
     assert_eq!(gaps["silent"], serde_json::json!({ "quiet.example.com": 1 }));
     assert_eq!(gaps["unreachable"], serde_json::json!({ "down.example.com": 1 }));
     assert_eq!(gaps["incomplete"], false);
+    assert_eq!(gaps["cut_short"], false);
     let text = String::from_utf8(output.stdout).unwrap();
     // And only that: what was opened is not listed as unread.
     let unread = report["hosts"].as_array().unwrap().iter();
@@ -286,7 +297,16 @@ fn every_way_a_secret_was_sent_is_found_and_the_bytes_are_those_the_servers_got(
         .collect();
     assert_eq!(
         unread,
-        ["/v1/odd", "/v1/sealed", "/v1/sealed-base", "/v1/sealed-hex", "/v1/sealed-part"]
+        [
+            "/v1/odd",
+            "/v1/sealed",
+            "/v1/sealed-base",
+            "/v1/sealed-hex",
+            "/v1/sealed-letters",
+            "/v1/sealed-letters-escaped",
+            "/v1/sealed-numbers",
+            "/v1/sealed-part"
+        ]
     );
     for line in [
         "/v1/sealed: holds a part that is encrypted or in an unknown format",
@@ -339,7 +359,7 @@ fn two_runs_are_compared_and_what_was_not_seen_is_not_said_to_be_unsent() {
     for line in [
         "First:  python (on)",
         "Second: python (off)",
-        "  telemetry.example.com: seen 23 times, then not seen",
+        "  telemetry.example.com: seen 32 times, then not seen",
         "  model.example.com: seen once, then seen once",
         "\"Not seen\" is not \"not sent\"",
     ] {
@@ -384,8 +404,36 @@ fn a_run_listens_on_this_machine_only_keeps_no_key_and_leaves_nothing_after_ctrl
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success(), "{}", rest.join().unwrap());
     assert!(!folder.exists());
-    // What was seen until then is reported.
-    assert!(findings(&stage.report("stay.json")).len() > 20);
+    // What was seen until then is reported, and that there may have been more.
+    let report = stage.report("stay.json");
+    assert!(findings(&report).len() > 20);
+    assert_eq!(report["not_read"]["cut_short"], true);
+}
+
+#[test]
+fn what_a_helper_sends_after_the_app_has_quit_is_recorded() {
+    let Some(stage) = Stage::set() else { return };
+    let output = stage.command("leave.json", &["leave"]).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let report = stage.report("leave.json");
+    let late = "telemetry.example.com/v1/late";
+    assert!(findings(&report).iter().any(|(at, secret, ..)| at == late && secret == "env"));
+    assert_eq!(report["not_read"]["cut_short"], false);
+    // No process of the app is left for a while, and no other program's
+    // connections are taken for its own.
+    assert_eq!(report["not_read"]["around"], serde_json::json!([]));
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("what a helper sends later is missed"), "{text}");
+}
+
+#[test]
+fn a_helper_that_outlives_the_run_is_stopped_and_said_to_have_had_more_to_send() {
+    let Some(stage) = Stage::set() else { return };
+    let output = stage.command("linger.json", &["linger"]).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(stage.report("linger.json")["not_read"]["cut_short"], true);
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("was still running when the run ended"), "{text}");
 }
 
 #[test]

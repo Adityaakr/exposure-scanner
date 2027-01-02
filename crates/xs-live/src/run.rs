@@ -143,12 +143,15 @@ pub(crate) fn run(args: &args::Run) -> Result<()> {
             failed = !status.success();
             ended = Some(Instant::now());
         }
-        // Helpers of the app may still be sending.
-        if ended.is_some_and(|at| at.elapsed() >= GRACE || !app.is_alive()) {
+        // Helpers of the app may still be sending, also some that are not
+        // known: one that outlives its parent cannot be told from others.
+        if ended.is_some_and(|at| at.elapsed() >= GRACE) {
             break;
         }
     }
     say("ending the run");
+    around.look();
+    tally.cut_short(app.is_alive() || !around.apart().is_empty());
     app.stop();
     around.stop_apart();
     tally.app_failed(failed);
@@ -705,7 +708,8 @@ impl Around {
     }
 
     fn list_connections(&mut self) {
-        let Some(lsof) = self.lsof else { return };
+        // Given no process, lsof lists the connections of every program.
+        let Some(lsof) = self.lsof.filter(|_| !self.processes.is_empty()) else { return };
         let ids: Vec<String> = self.processes.iter().map(ToString::to_string).collect();
         let output = Command::new(lsof)
             .args(["-nP", "-a", "-i", "-Fn", "-p", &ids.join(",")])

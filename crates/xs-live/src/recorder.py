@@ -33,6 +33,7 @@ import signal
 import sys
 import threading
 import zlib
+from array import array
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -64,14 +65,31 @@ WINDOW = 512
 
 BASE64 = re.compile(rb"(?:[A-Za-z0-9+/_-]{4,}(?:\r?\n)?)+")
 HEX = re.compile(rb"[0-9a-fA-F]{%d,}" % (2 * MIN_ENCODED))
-# Begins only where a run of backslashes does, or a long one costs its square.
-ESCAPE = re.compile(rb"(?<!\\)\\++(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([/nr]))")
+# One level of them: a text inside a text is undone in turn.
+ESCAPE = re.compile(rb"""\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(["'\\/bfnrt]))""")
+ESCAPED = {b"b": b"\b", b"f": b"\f", b"n": b"\n", b"r": b"\r", b"t": b"\t"}
 TEXT = re.compile(rb"[\t\r\n\x20-\x7e]{6,}")
 # As long as half a secret in base64, and too long to be there by chance.
 LONG_TEXT = re.compile(rb"[\t\r\n\x20-\x7e]{22,}")
-# UTF-16 of either byte order: in the other one the last letter has no zero
-# after it.
-WIDE = re.compile(rb"(?:[\t\r\n\x20-\x7e]\0){%d,}[\t\r\n\x20-\x7e]?" % (MIN_ENCODED - 1))
+# Text with letters of any language. In bytes that were taken for text a run
+# as long as this is rare: what they hold below a space ends it.
+MIN_LETTERS = 64
+UTF8 = re.compile(
+    rb"(?:[\t\r\n\x20-\x7f]++|[\xc2-\xdf][\x80-\xbf]"
+    rb"|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3})++"
+)
+# UTF-8 of characters that each stand for a byte, as a program makes of bytes
+# it takes for text. Begins only where a run does, like the one below.
+NARROW = re.compile(rb"(?<![\x00-\x7f])[\x00-\x7f]*+(?:[\xc2\xc3][\x80-\xbf][\x00-\x7f]*+){4,}+")
+# UTF-16 of such characters, in either byte order: in the other one the last
+# has no zero after it.
+WIDE = re.compile(rb"(?:.\0){%d,}.?" % (MIN_ENCODED - 1), re.DOTALL)
+# Bytes as a list of numbers, also signed, or by their place: {"0":31,"1":139}.
+NUMBER = rb"""(?:"\d{1,9}"\s*+:\s*+)?-?\d{1,3}"""
+NUMBERS = re.compile(
+    rb"(?<![\d.\-])(?:%b\s*+,\s*+){%d,}%b(?![\d.])" % (NUMBER, MIN_ENCODED - 1, NUMBER)
+)
+PLACE = re.compile(rb"""\"\d+"\s*:""")
 # How compressed data begins.
 MARK = re.compile(rb"\x1f\x8b\x08|\x28\xb5\x2f\xfd|\x78[\x01\x5e\x9c\xda]")
 MARKED = {b"\x1f": "gzip", b"\x28": "zstd", b"\x78": "deflate"}
@@ -82,9 +100,17 @@ def unescape(data):
         code = match[1] or match[2]
         if code:
             return chr(int(code, 16)).encode("utf-8", "replace")
-        return {b"/": b"/", b"n": b"\n", b"r": b"\r"}[match[3]]
+        return ESCAPED.get(match[3], match[3])
 
     return ESCAPE.sub(one, data)
+
+
+def listed(run):
+    """The bytes a list of numbers stands for, or None."""
+    numbers = array("h", (int(number[0]) for number in re.finditer(rb"-?\d+", PLACE.sub(b"", run))))
+    if min(numbers) < -128 or max(numbers) > 255:
+        return None
+    return bytes(number & 255 for number in numbers)
 
 
 # Each opener gives what it opened, whether it stopped at the limit, and what
@@ -256,19 +282,14 @@ class Search:
 
     def decoded(self, data):
         """What the text in `data` stands for, in every encoding it shows."""
-        wide = b"\n".join(run.replace(b"\0", b"") for run in WIDE.findall(data))
+        halves = (run[::2] for run in WIDE.findall(data))
+        # Mostly zeros are not text but room that was left empty.
+        wide = b"\n".join(half for half in halves if half.count(0) * 2 < len(half))
         if wide:
             yield "utf-16", wide
-        # Undone in text only: in other bytes these are chance.
-        text = b"\n".join(TEXT.findall(data))
-        if b"\\" in text:
-            plain = unescape(text)
-            if plain != text:
-                yield "escapes", plain
-        if b"%" in text:
-            plain = unquote_to_bytes(text)
-            if plain != text:
-                yield "percent", plain
+        narrow = b"\n".join(run.decode().encode("latin-1") for run in NARROW.findall(data))
+        if narrow:
+            yield "latin-1", narrow
         # A letter before a run, such as the length byte of a protobuf field,
         # shifts it: every start is tried.
         for run in HEX.findall(data):
@@ -286,6 +307,24 @@ class Search:
             ]
             for plain in self.worth(plains):
                 yield "base64", plain
+        # Undone in text only: in other bytes these are chance.
+        text = b"\n".join(TEXT.findall(data))
+        for run in NUMBERS.findall(text):
+            plain = listed(run)
+            if plain and self.worth([plain]):
+                yield "numbers", plain
+        if b"%" in text:
+            plain = unquote_to_bytes(text)
+            if plain != text:
+                yield "percent", plain
+        letters = b"\n".join(
+            run if len(run) >= MIN_LETTERS else b"\n".join(TEXT.findall(run))
+            for run in UTF8.findall(data)
+        )
+        if b"\\" in letters:
+            plain = unescape(letters)
+            if plain != letters:
+                yield "escapes", plain
 
     def worth(self, plains):
         """Those of `plains`, one run decoded from each start, that are
@@ -301,6 +340,7 @@ class Search:
         return (
             LONG_TEXT.search(plain) is not None
             or WIDE.search(plain) is not None
+            or NARROW.search(plain) is not None
             or any(half in lower for _, _, halves in self.needles for half in halves)
             or next(self.compressed(plain), None) is not None
             or self.unbrotlied(plain) is not None
@@ -590,7 +630,7 @@ class Recorder:
             # The name the app asked for, when the address is a number.
             if re.fullmatch(r"[0-9.]+|.*:.*", host):
                 host = server.sni or request.pretty_host or host
-        search.look(host.encode("utf-8", "replace"), "host", ())
+        search.search(host.encode("utf-8", "replace"), "host")
         # A connection to the server was up, so what was sent left the Mac.
         up = server.timestamp_tls_setup if server.tls else server.timestamp_tcp_setup
         self.say(
