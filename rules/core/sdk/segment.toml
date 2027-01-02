@@ -19,6 +19,10 @@ sources = [
 # The Swift SDK's module is named Segment. A folder Segment.framework or a
 # class under the module Segment is not a token: the word is common enough for
 # an app to name its own code so. The SDK's default hosts find it instead.
+#
+# The Node.js library says its name in what it sends. RudderStack's and June's
+# forks still say it too, so it is no evidence by itself: in a browser
+# extension it supports a host in the same file.
 [match]
 android_class_prefix = ["com.segment.analytics."]
 dex_string = [
@@ -29,6 +33,7 @@ npm_package = ["@segment/analytics-next", "@segment/analytics-node", "analytics-
 content_literal = [
     { lit = "api.segment.io", at = "host" },
     { lit = "cdn.segment.com", at = "host" },
+    { lit = "analytics-node", at = "word", alone = false },
 ]
 macho_objc_class = ["SEGAnalytics", "SEGAnalyticsConfiguration"]
 macho_token = [

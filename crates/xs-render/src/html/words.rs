@@ -194,6 +194,7 @@ pub(crate) const fn region_words(region: Region) -> &'static str {
         Region::DirEntries => "the names of the entries of the folder",
         Region::AsarHeader => "the file table of the archive",
         Region::Files => "the contents of its files",
+        Region::Scripts => "the contents of the extension's scripts",
         Region::ObjcClassname => "the section of Objective-C class names",
         Region::LoadCommands => "the load commands, which name linked libraries",
         Region::NonCode => "the bytes outside executable code",
@@ -229,7 +230,7 @@ pub(crate) const fn scope_words(scope: Scope) -> &'static str {
 /// files; anywhere else it is of matches.
 pub(crate) fn count_words(region: Region, count: u32) -> String {
     match region {
-        Region::Files => plural(count.into(), "file", "files"),
+        Region::Files | Region::Scripts => plural(count.into(), "file", "files"),
         Region::HttpCache => plural(count.into(), "cached answer", "cached answers"),
         _ => plural(count.into(), "match", "matches"),
     }
@@ -285,10 +286,6 @@ pub(crate) const fn example_label(matcher: MatcherKind) -> &'static str {
 pub(crate) const NO_CACHE_FOUND: &str = "No HTTP cache of this app was found where the scan looks \
      for one, so this report does not show who the app contacted. An app that is not built on \
      Chromium keeps its cache elsewhere.";
-
-/// What is said of a browser extension, whose scripts are never read.
-pub(crate) const SCRIPTS_NOT_READ: &str = "The extension's scripts were not read, so this report \
-     does not show which companies' code it ships.";
 
 /// What is said of something outside the app whose name no record can carry.
 pub(crate) const NO_NAME_TO_TELL: &str = "Its name holds characters a report does not carry, \

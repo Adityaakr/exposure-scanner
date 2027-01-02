@@ -662,7 +662,10 @@ fn lower_token(
             let (Some(lit), Some(at_name), true) = (lit, at, table.len() == keys) else {
                 problems.add(
                     file,
-                    format!("a {kind} token table must be exactly {{ lit = \"…\", at = \"…\" }}"),
+                    format!(
+                        "a {kind} token table must be {{ lit = \"…\", at = \"…\" }}, with \
+                         `alone = false` for one that is no evidence by itself"
+                    ),
                 );
                 return None;
             };

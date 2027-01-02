@@ -11,14 +11,12 @@
 mod common;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use common::report_options;
 use xs_formats::testkit::ZipBuilder;
-use xs_model::record::{
-    CoverageReason, EdgeType, Grade, ObjectKind, Platform, Record, SubjectKind,
-};
+use xs_model::record::{EdgeType, Grade, ObjectKind, Platform, Record, SubjectKind};
 use xs_model::{Headline, Party, Report, permission};
 
 /// Two Chromium extensions, as a profile's `Extensions` folder holds them.
@@ -276,70 +274,132 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// The scripts of an extension are not read, and that is said wherever a reader looks, so that it does not read as clean.
-#[test]
-fn the_scripts_of_an_extension_are_said_to_be_unread() {
-    let dir = tempfile::tempdir().unwrap();
-    let (json, html) = (dir.path().join("report.json"), dir.path().join("report.html"));
-    let output = exposure(&[
-        "scan",
-        ADDON,
-        "--json",
-        json.to_str().unwrap(),
-        "--html",
-        html.to_str().unwrap(),
-    ]);
-    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let sentence = "the scripts of 1 browser extension";
-    assert!(flat(&stdout(&output)).contains(sentence), "{}", stdout(&output));
-    assert!(stderr(&output).contains(sentence), "{}", stderr(&output));
-    let page = flat(&fs::read_to_string(&html).unwrap());
-    assert!(page.contains(sentence));
-    assert!(page.contains("scripts were not read, so this report does not show which companies"));
-    let report: Report = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
-    let notes = report.evidence.iter().filter(|(_, record)| {
-        matches!(record, Record::Coverage(note) if note.reason == CoverageReason::CodeNotRead)
-    });
-    assert_eq!(notes.count(), 1);
+/// An unpacked extension with these scripts, in a folder of its own below
+/// `dir`, as a browser keeps one.
+fn unpacked(dir: &Path, id: char, scripts: &[(&str, &str)]) -> PathBuf {
+    let version = dir.join(String::from(id).repeat(32)).join("1.0_0");
+    fs::create_dir_all(&version).unwrap();
+    let manifest = br#"{"manifest_version": 3, "name": "Example", "version": "1.0"}"#;
+    fs::write(version.join("manifest.json"), manifest).unwrap();
+    for (name, text) in scripts {
+        let path = version.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    version
 }
 
-/// An extension whose manifest could not be used has its scripts named as
-/// unread too, and nothing says that its manifest was read.
+/// What the scripts of an extension were said to hold: `id grade where count`.
+fn shipped(report: &Report) -> Vec<String> {
+    let mut found: Vec<String> = report
+        .evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Edge(edge) if edge.edge == EdgeType::Channel => Some(format!(
+                "{} {} {} {}",
+                edge.object.id, edge.proof.token, edge.proof.location, edge.proof.count
+            )),
+            _ => None,
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// The code of an SDK in an extension's scripts is found, in an unpacked
+/// extension and in an archive, and is told as code it ships.
 #[test]
-fn a_manifest_that_was_not_read_is_never_said_to_be() {
-    let long = format!("{{\"name\": \"{}\"}}", "x".repeat(5 << 20));
-    for (manifest, reason) in
-        [(long.as_str(), CoverageReason::OverBudget), ("not JSON", CoverageReason::ParseError)]
-    {
-        let dir = tempfile::tempdir().unwrap();
-        let version = dir.path().join("abcdefghijklmnopabcdefghijklmnop/1.0_0");
-        fs::create_dir_all(&version).unwrap();
-        fs::write(version.join("manifest.json"), manifest).unwrap();
-        let (json, html) = (dir.path().join("report.json"), dir.path().join("report.html"));
-        let output = exposure(&[
-            "scan",
-            version.to_str().unwrap(),
-            "--json",
-            json.to_str().unwrap(),
-            "--html",
-            html.to_str().unwrap(),
-        ]);
+fn an_sdk_in_the_scripts_of_an_extension_is_found() {
+    const SEGMENT: &str =
+        r#"this.lib={name:"analytics-node"};this.host=o.host||"https://api.segment.io";"#;
+    const SECRET: &str = "canary-5b1f";
+    let dir = tempfile::tempdir().unwrap();
+    let text = format!("const key=\"{SECRET}\";{SEGMENT}");
+    let folder = unpacked(dir.path(), 'a', &[("js/b.js", &text), ("js/a.mjs", SEGMENT)]);
+    let addon = dir.path().join("shipped@example.org.xpi");
+    let manifest = br#"{"manifest_version": 2, "name": "Example", "version": "1.0"}"#;
+    let archive = ZipBuilder::new()
+        .deflated("manifest.json", manifest)
+        .deflated("js/b.js", text.as_bytes())
+        .stored("js/a.mjs", SEGMENT.as_bytes());
+    fs::write(&addon, archive.finish()).unwrap();
+    for path in [&folder, &addon] {
+        let html = dir.path().join("report.html");
+        let (path, page) = (path.to_str().unwrap(), html.to_str().unwrap());
+        let output = exposure(&["scan", path, "--json", "-", "--html", page]);
+        let json = stdout(&output);
+        let report: Report = serde_json::from_str(&json).unwrap();
+        assert_eq!(shipped(&report), ["sdk/segment api.segment.io js/a.mjs 2"]);
+        let claim =
+            report.claims.iter().find(|claim| claim.object.id == "sdk/segment").expect("a claim");
+        assert_eq!((claim.grade, claim.party), (Grade::Contains, Party::Unknown));
+        assert!(claim.headline);
         let page = fs::read_to_string(&html).unwrap();
-        for said in [stdout(&output), stderr(&output), page] {
-            let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
-            assert!(said.contains("the scripts of 1 browser extension"), "{said}");
-            assert!(!said.contains("manifest was read"), "{said}");
+        assert!(page.contains("the contents of the extension's scripts"), "{page}");
+        for said in [json, page, stderr(&output)] {
+            assert!(!said.contains(SECRET), "text of a script got out");
         }
-        let report: Report = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
-        let reasons: Vec<_> = report
-            .evidence
-            .iter()
-            .filter_map(|(_, record)| match record {
-                Record::Coverage(note) => Some(note.reason),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(reasons.len(), 2, "{reasons:?}");
-        assert!(reasons.contains(&reason) && reasons.contains(&CoverageReason::CodeNotRead));
     }
+}
+
+/// What an extension blocks, looks for or compares with is not code it ships.
+#[test]
+fn a_host_an_extension_only_names_is_no_finding() {
+    let names_nobody = [
+        // A short block list: too short to be told by its length.
+        r#"const block=["api.segment.io","bam.nr-data.net","api-js.mixpanel.com"];"#,
+        // Google's script loader, which no extension can load.
+        r#"if (src.startsWith("https://www.googletagmanager.com/gtag/js?id=")) hide(node);"#,
+        r#"if (sender.origin === "https://challenges.cloudflare.com") allow();"#,
+        r#"allow("https://challenges.cloudflare.com/turnstile/v0/api.js");"#,
+        // The name alone, as the library's forks carry it.
+        r#"lib={name:"analytics-node"};host="https://events.example.org";"#,
+        // Two hosts of one company, as a block list has them.
+        r#"const block=["us.i.posthog.com","app.posthog.com"];"#,
+        // A CAPTCHA's script, which the extension lets through.
+        r#"allow("https://www.google.com/recaptcha/api.js","www.recaptcha.net/recaptcha/");"#,
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    for (number, script) in names_nobody.iter().enumerate() {
+        let id = char::from(b'a' + u8::try_from(number).unwrap());
+        let path = unpacked(dir.path(), id, &[("background.js", script)]);
+        let report: Report = serde_json::from_str(&scan(&[path.to_str().unwrap()], 1)).unwrap();
+        assert_eq!(shipped(&report), Vec::<String>::new(), "{script}");
+    }
+}
+
+/// The digest covers every script, a link is not followed, and a script that
+/// was passed over is said.
+#[cfg(unix)]
+#[test]
+fn every_script_is_covered_and_none_outside_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = dir.path().join("outside.js");
+    fs::write(&outside, "https://api.eu.amplitude.com/2/httpapi api2.amplitude.com").unwrap();
+    let path = unpacked(dir.path(), 'a', &[("main.js", "one")]);
+    std::os::unix::fs::symlink(&outside, path.join("linked.js")).unwrap();
+    let read = || -> Report { serde_json::from_str(&scan(&[path.to_str().unwrap()], 1)).unwrap() };
+    let digest = |report: &Report| {
+        report.evidence.iter().find_map(|(_, record)| match record {
+            Record::Artifact(artifact) => Some(artifact.subject.digest),
+            _ => None,
+        })
+    };
+    let before = read();
+    assert_eq!(shipped(&before), Vec::<String>::new());
+    let notes: Vec<String> = before
+        .evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Coverage(note) => Some(format!(
+                "{:?} {:?}",
+                note.reason,
+                note.location.as_ref().map(ToString::to_string)
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes, [r#"Link Some("linked.js")"#]);
+    fs::write(path.join("main.js"), "two").unwrap();
+    assert_ne!(digest(&before), digest(&read()));
 }

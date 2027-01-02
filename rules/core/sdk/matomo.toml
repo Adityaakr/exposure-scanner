@@ -1,0 +1,23 @@
+id = "sdk/matomo"
+name = "Matomo"
+entity = "innocraft"
+category = "analytics"
+sources = [
+    "https://developer.matomo.org/api-reference/tracking-javascript",
+    "https://raw.githubusercontent.com/matomo-org/matomo/5.x-dev/js/piwik.js",
+]
+
+# Matomo, once named Piwik, sends to the server its user names, which may be
+# InnoCraft's cloud or the publisher's own. The rule therefore proves the code
+# and not where the data goes.
+#
+# Each literal alone is a name another program could hold, an ad blocker's list
+# among them, so two must be in one file.
+[match]
+content_literal = [
+    { lit = "matomo.php", at = "word" },
+    { lit = "piwik.php", at = "word" },
+    { lit = "setTrackerUrl", at = "word" },
+    { lit = "trackPageView", at = "word" },
+]
+min_distinct = { content_literal = 2 }

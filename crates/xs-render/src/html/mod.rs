@@ -1469,7 +1469,6 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
     page.open("td", &[]);
     page.raw(match (note.collector, note.reason) {
         (Collector::MacosHttpCache, CoverageReason::Missing) => words::NO_CACHE_FOUND,
-        (Collector::BrowserExtension, CoverageReason::CodeNotRead) => words::SCRIPTS_NOT_READ,
         (
             Collector::MacosHttpCache | Collector::MacosInstalledItems,
             CoverageReason::Unreadable,

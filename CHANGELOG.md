@@ -47,7 +47,7 @@ kinds of data the cached ones carried, in counts and never in values.
 
   `exposure` itself is unchanged: it still starts nothing it scans, has no
   network code, and does not depend on the new program.
-- **What a scan did not read, said where you look.** Four things used to pass
+- **What a scan did not read, said where you look.** Three things used to pass
   without a word, or only as a row deep in the report. "Not read" or "Not
   checked" now names them in the terminal and in the HTML report, and each is
   a coverage note in the JSON report
@@ -55,7 +55,6 @@ kinds of data the cached ones carried, in counts and never in values.
   - a folder the scan was not allowed to look into, inside one it searched.
     It is counted and not named. With `--fail-on`, the scan also says that no
     condition was checked against that part;
-  - the scripts of a browser extension, which are not read;
   - the app behind a bundle that looks like a launcher, such as Discord's:
     the bundle fetches the app later and keeps it in another folder;
   - the HTTP cache of an app for which none was found.
@@ -76,6 +75,14 @@ kinds of data the cached ones carried, in counts and never in values.
   and others), a service that only receives POST requests (Aptabase), one with
   no fixed host (Countly), and three whose host also serves something else
   (Braze, Datadog RUM, Google Clearcut). docs/scanning.md lists them.
+- **The scripts of browser extensions are read**, and the report names the
+  companies whose code they hold. Until now only the manifest was, so an
+  extension could ship an analytics service and the report had nothing on it.
+  Extensions that block such services hold lists of their hosts: a link to a
+  script on the web, a host that stands alone and a list of many hosts name
+  nobody ([how](docs/scanning.md#scripts-of-browser-extensions)).
+- **Matomo** has a rule, and Google Analytics, New Relic and Segment are found
+  by more of what their code holds.
 - **How many other hosts answered.** Hosts no rule names for a cache are counted, in the
   coverage note `unlisted_host`, and never listed.
 - **The publisher's own domains from the app's code signature.** Slack's app

@@ -137,6 +137,11 @@ fn code_of(name: &str) -> Code {
     }
 }
 
+/// Whether `name` is that of a script a browser loads as it is.
+pub(crate) fn is_script(name: &str) -> bool {
+    code_of(name) == Code::Script
+}
+
 /// Whether the content of a file is searched. See the table in the module
 /// documentation.
 const fn searched(code: Code, scope: Scope) -> bool {
@@ -144,12 +149,12 @@ const fn searched(code: Code, scope: Scope) -> bool {
 }
 
 /// Whether one of the folders in `folders`, a path, is `node_modules`.
-fn in_dependency(folders: &str) -> bool {
+pub(crate) fn in_dependency(folders: &str) -> bool {
     folders.split('/').any(|folder| folder == NODE_MODULES)
 }
 
 /// Splits a path into the folders that lead to a file and the file's name.
-fn split_name(path: &str) -> (&str, &str) {
+pub(crate) fn split_name(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
 }
 

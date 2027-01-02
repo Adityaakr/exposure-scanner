@@ -155,7 +155,10 @@ A content token may end with `alone = false`, as in
 makes a finding, and meets no `min_distinct`. Its company still counts when a
 file is checked for being a list of hosts (eight companies, or three fraud and
 bot-detection companies named bare). Use it for a host that lists name as
-often as code does, beside a token that is evidence.
+often as code does, beside a token that is evidence. A name marked so, which
+a library and its forks both carry, has one more use: in a browser extension
+a bare host needs a second marker, and such a name in the same file is one
+(see [docs/scanning.md](../docs/scanning.md#scripts-of-browser-extensions)).
 
 `min_distinct = { macho_token = 2 }` in a `[match]` table says that at least
 two different `macho_token` tokens of the rule must hit in one file before

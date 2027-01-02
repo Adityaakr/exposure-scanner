@@ -64,9 +64,9 @@ The `not read` line names what a scan of macOS apps can be asked to read and
 this one was not, with the option that reads it: the apps' own HTTP cache
 (`--app-cache`), and for a scan of given paths what the apps set up outside
 their bundles (`--installed-items`). In the next release, which the output
-above is older than, it also names what no option reads: the scripts of
-browser extensions, the app behind a bundle that looks like a launcher, and
-the HTTP caches that were looked for and not found
+above is older than, it also names what no option reads: the app behind a
+bundle that looks like a launcher, and the HTTP caches that were looked for
+and not found
 ([What could not be read](#what-could-not-be-read)). A scan with none of
 these to name prints no such line. The HTML report says the same at the end
 of its section on limits, and the table under `Not read`; only those two name
@@ -228,12 +228,13 @@ Limits, each reported in the output where it applies:
 
 An extension sits inside every page you open, and it may only do what its
 `manifest.json` asks the browser for: the browser grants nothing that is not
-listed there. So that file is what is read, and nothing else:
+listed there. What it does with that is in its scripts. In the **next
+release** both are read; 0.3.0 reads the manifest only:
 
 | Browser | Where its extensions are | What is read |
 |---|---|---|
-| Arc, Brave, Google Chrome, Chromium, Dia, Microsoft Edge, Vivaldi | `~/Library/Application Support/<browser>/<profile>/Extensions/<id>/<version>/`, every profile, the highest version of each extension | `manifest.json`, and `_locales/<default_locale>/messages.json` when the name is a reference into it |
-| Firefox | `~/Library/Application Support/Firefox/Profiles/<profile>/extensions/<id>.xpi` | The archive, for its hash, and the same two entries inside it |
+| Arc, Brave, Google Chrome, Chromium, Dia, Microsoft Edge, Vivaldi | `~/Library/Application Support/<browser>/<profile>/Extensions/<id>/<version>/`, every profile, the highest version of each extension | `manifest.json`, and `_locales/<default_locale>/messages.json` when the name is a reference into it. **Next release:** every `.js`, `.cjs` and `.mjs` file below the folder |
+| Firefox | `~/Library/Application Support/Firefox/Profiles/<profile>/extensions/<id>.xpi` | The archive, for its hash, and the same files inside it |
 
 Your history, cookies, bookmarks, saved logins, preferences and pages are
 never opened. Folders are listed to find the extensions; a link is never
@@ -286,20 +287,54 @@ company and counts in no headline number, and its claim's category is
 key, how many of its entries ask for the permission, and the least of them,
 so it can be checked by opening `manifest.json`.
 
+### Scripts of browser extensions
+
+**Next release.** The scripts of an extension are searched for the code of
+other companies with the same matchers as those of an Electron app. None is
+run, and no line of one is kept: a record holds the text of the rule that was
+found, the first script it is in and how many scripts hold it. A finding has
+the grade `contains`: the extension ships the code, which does not show that
+it runs. Who publishes an extension is not proven by its files, so the party
+is `unknown`, and a claim can count in the headline's companies and not in
+its apps.
+
+Many extensions exist to block the hosts a rule names, and they hold lists of
+them. So three more controls apply than in an app:
+
+- **A link to a script on the web proves nothing.** An extension cannot load
+  code from the web
+  ([Chrome](https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code),
+  [Firefox](https://extensionworkshop.com/documentation/publish/add-on-policies/)).
+  The address of Google's script loader or of a CAPTCHA is there to be
+  recognised in a page, blocked or let through.
+- **A bare host needs a second marker.** A host with nothing after it is what
+  an entry of a block list looks like. It is reported only when the extension
+  also holds the host with a path, or a name from the SDK's own code.
+- **A script that lists the hosts of many companies** is set aside, and a
+  coverage note says so, as in an app.
+
+They were tried on 34 well-known extensions from Chrome's store and 17
+blockers and privacy tools from Mozilla's. The code of nine analytics services
+was found in twelve of them, and each finding was read by hand. No blocker was
+said to ship an analytics or advertising service it blocks. What is missed for
+it: an extension that holds nothing but the bare host, and Matomo in a build
+that keeps only one of its names.
+
+### What identifies an extension
+
 An extension is a subject of the kind `extension` on the platform `chromium`
 or `firefox`. Its id is the browser's: the folder name for the Chromium
 family, the file name for Firefox. Its digest covers the files that were
-read (`bd1` for a folder, `sha256` for an add-on), so the same extension is
+read, scripts included (`bd1` for a folder, `sha256` for an add-on), so the same extension is
 the same subject in every browser and on every machine. Its `artifact`
 record holds its name, the publisher and the host of the home page its
 manifest declares, and which browser it was found in.
 
 ```console
 $ exposure scan tests/fixtures/browser/Extensions tests/fixtures/browser/addon@example.org.xpi
-exposure: scanned 0 apps and 3 browser extensions (4 files, 1436 bytes): 9 claims, 3 coverage notes
+exposure: scanned 0 apps and 3 browser extensions (6 files, 1626 bytes): 9 claims, 0 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
-exposure: not read: the scripts of 3 browser extensions
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 0 apps read
 
 Example Proxy 0.9.1 (Firefox extension)
@@ -309,11 +344,6 @@ Example Helper 2.1.0 (Chromium-family browser extension)
   Permissions: 4 (Clipboard, reading; Cookies; Every website; Open tabs)
 
 No finding in 1 other browser extension.
-
-Not read
-  - the scripts of 3 browser extensions: of each, only the manifest was read
-  - 3 coverage notes: what the scan set aside or could not interpret, each in
-    the report with its reason
 
 Your report: ~/Library/Application Support/exposure/report.html
 Open it with: open ~/'Library/Application Support/exposure/report.html'
@@ -668,7 +698,7 @@ as "nothing found":
 | A `manifest.json` that is not JSON, or a message catalogue the name points at that is missing | `unrecognized`, `parse_error`, or `skipped`, `unreadable`, under the extension, with the place inside it |
 | Older version folders of a Chromium extension that an update left behind, next to the highest version, which is the one scanned | `skipped`, `superseded_version`, under the extension, with how many folders |
 | **Next release.** A folder inside one that was searched for apps, when the scan may not look into it | `skipped`, `no_privilege` or `unreadable`, by collector `discovery`, with how many folders and never their names. The subject is of the kind `folders`, with the id `given` for folders you named, and `system` or `home`, at `Applications/*`, for the installed apps. The top of the report, the table and standard error say "Not checked: 1 folder in a folder that was given", and a scan with `--fail-on` says that no condition was checked against that part |
-| **Next release.** The scripts of a browser extension, which are not read | `skipped`, `code_not_read`, under the extension, by collector `browser.extension`. "Not read" says for how many extensions |
+| **Next release.** A script of a browser extension over 256 MiB, or past 1 GiB of scripts in one extension (64 MiB and 512 MiB in an add-on archive); the scripts of one with more than 100,000 files and folders; a script that cannot be read; a script that is a link | `skipped`, `over_budget`, `unreadable` or `link`, under the extension, with how many, and its place when there is one |
 | **Next release.** The app behind a bundle that looks like a launcher: it has settings named `launcher` in `Contents/Resources`, a program named after updating, installing or bootstrapping in `Contents/Helpers` or `Contents/MacOS`, and neither a browser engine nor Electron scripts | `skipped`, `code_not_read`, at the settings file, by collector `macos.bundle`. "Not read" counts such apps ([who names them](#choosing-what-to-scan)). Discord's download is such a bundle: the app itself is fetched later and kept in another folder |
 | An encrypted Mach-O binary | `skipped`, `encrypted_binary`; the ciphertext is not searched |
 | A zip64 archive or a DEX container file | `skipped`, `unsupported_format` |
@@ -774,12 +804,12 @@ be valid for a scanner version; they are valid for one build.
 
 ## The built-in rule pack
 
-The signed pack in `rules/dist/` holds 102 rules. A scan looks for these and
+The signed pack in `rules/dist/` holds 103 rules. A scan looks for these and
 for nothing else, so a clean report does not mean an app is clean.
 
 | Category | SDKs |
 |---|---|
-| Analytics | Google Analytics (Firebase), Mixpanel, Amplitude, Twilio Segment, PostHog, Heap, Datadog RUM, New Relic, Microsoft App Center Analytics, Countly, TelemetryDeck, Aptabase, Statsig, Facebook SDK (app events; the Meta Pixel in a cache), Google tag and Tag Manager (read from an app's HTTP cache only) |
+| Analytics | Google Analytics (Firebase), Mixpanel, Amplitude, Twilio Segment, PostHog, Heap, Datadog RUM, New Relic, Microsoft App Center Analytics, Countly, TelemetryDeck, Aptabase, Statsig, Matomo, Facebook SDK (app events; the Meta Pixel in a cache), Google tag and Tag Manager (read from an app's HTTP cache only) |
 | Advertising | Google Mobile Ads (AdMob), Meta Audience Network, AppLovin MAX, Unity Ads, Unity LevelPlay (ironSource); read from an app's HTTP cache only: Google Ads and Floodlight, Microsoft Advertising, LinkedIn Insight Tag |
 | Attribution | AppsFlyer, Adjust, Branch, Kochava, Singular |
 | Profiling | Braze, Customer.io |

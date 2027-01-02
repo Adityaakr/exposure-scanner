@@ -330,3 +330,14 @@ fn the_turnstile_host_in_a_list_is_no_finding_and_its_script_is() {
         assert_eq!(found(&verdict(&matchers, matcher, &[script])), ["sdk/cloudflare-turnstile"]);
     }
 }
+
+/// The report tells a person to block the hosts of a rule's `host` tokens, so
+/// none may be an address with a path.
+#[test]
+fn a_host_token_is_a_host() {
+    let pack = pack();
+    for token in pack.rules().flat_map(|rule| rule.matchers.values().flatten()) {
+        let is_host = token.at != xs_model::matcher::Boundary::Host || !token.lit.contains('/');
+        assert!(is_host, "`{}` has a path: give it another boundary", token.lit);
+    }
+}

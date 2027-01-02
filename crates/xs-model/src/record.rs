@@ -856,6 +856,9 @@ pub enum Region {
     /// the number of files the token was found in, and the example is the
     /// path of one of them inside that folder or archive.
     Files,
+    /// The scripts of a browser extension. The count is the number of files
+    /// the token was found in, and the place is the first of them by path.
+    Scripts,
     /// The `__objc_classname` section of a Mach-O file: the names of the
     /// Objective-C classes, categories and protocols it defines.
     ObjcClassname,
@@ -1105,10 +1108,9 @@ pub enum CoverageReason {
     /// different ids share, so what it holds could not be said to be one
     /// app's, and it was not read for any of them.
     SharedName,
-    /// Code that belongs to the subject was not read at all. From the
-    /// collector of browser extensions: its scripts. From the collector of
-    /// macOS bundles: the app itself, since the bundle looks like a launcher
-    /// that fetches the app and starts it from outside the bundle.
+    /// Code that belongs to the subject was not read at all: the app itself,
+    /// since the bundle looks like a launcher that fetches the app and starts
+    /// it from outside the bundle.
     CodeNotRead,
     /// A script that lists the hosts of many parties, such as the catalogue
     /// of a page auditor or a filter list. A list is no sign that the app

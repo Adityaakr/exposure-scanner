@@ -103,7 +103,6 @@ pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<NotRead> 
     let mut has_app = false;
     let mut names: BTreeMap<&Subject, &str> = BTreeMap::new();
     let mut no_cache: BTreeSet<&Subject> = BTreeSet::new();
-    let mut extensions: BTreeSet<&Subject> = BTreeSet::new();
     let mut launchers: BTreeSet<&Subject> = BTreeSet::new();
     for (_, record) in evidence.iter() {
         match record {
@@ -116,7 +115,6 @@ pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<NotRead> 
             Record::Coverage(note) => {
                 let set = match (note.collector, note.reason) {
                     (Collector::MacosHttpCache, CoverageReason::Missing) => &mut no_cache,
-                    (Collector::BrowserExtension, CoverageReason::CodeNotRead) => &mut extensions,
                     (Collector::MacosBundle, CoverageReason::CodeNotRead) => &mut launchers,
                     _ => continue,
                 };
@@ -135,18 +133,12 @@ pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<NotRead> 
             },
         ));
     }
-    let mut add = |what: String| out.push(NotRead { what, apps: Vec::new(), flag: None });
     if !no_cache.is_empty() {
-        add(format!(
+        let what = format!(
             "the HTTP cache of {}: none was found where the scan looks for one",
             plural(no_cache.len() as u64, "app", "apps"),
-        ));
-    }
-    if !extensions.is_empty() {
-        add(format!(
-            "the scripts of {}",
-            plural(extensions.len() as u64, "browser extension", "browser extensions"),
-        ));
+        );
+        out.push(NotRead { what, apps: Vec::new(), flag: None });
     }
     if !launchers.is_empty() {
         let apps: Vec<String> = launchers

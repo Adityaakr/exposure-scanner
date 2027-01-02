@@ -26,9 +26,8 @@ here is a scan of a real person's apps.
 ## What it is, and what it is not
 
 `exposure` is a command-line tool that reads the files of apps on disk: macOS
-`.app` bundles, Android `.apk` and `.aab` files, and the manifests of browser
-extensions. For each app it reports, with the evidence behind every
-statement:
+`.app` bundles, Android `.apk` and `.aab` files, and browser extensions.
+For each app it reports, with the evidence behind every statement:
 
 - which companies' code the app ships (SDKs), and hosts the app's own files
   name;
@@ -121,7 +120,7 @@ exposure 0.3.0
 $ exposure --help | grep -c -e '--app-cache'
 3
 $ exposure rules show | sed -n '2p'
-102 rules
+103 rules
 ```
 
 An older build lacks some of what this file describes. `main` prints the
@@ -161,7 +160,7 @@ write the JSON report to a file you name.
 | Who did this app contact, and who is behind its own hosts? | `exposure scan PATH.app --app-cache --no-open --json app.json` | Also the app's own HTTP cache in the home folder: of each cached answer the host, the shape of the path, the names of query parameters and whether each was filled, the day of the request, DNS aliases, the name on the certificate | A page, a cookie, a header. No value of a parameter is kept: one is looked at only to see whether it is empty. A browser's cache. A host no rule names for a cache and not under a domain of the app's own is counted, never listed | Under 1 s for the made-up app; a large cache takes longer |
 | What did this app set up outside itself? | `exposure scan PATH.app --installed-items --no-open --json app.json` | Also job files in `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons`, helper tools, Native Messaging manifests: only the keys that name a program, an app or an extension | Arguments, environment variables, descriptions. A file that names no scanned app | Under 1 s |
 | What is in this Android app? | `exposure scan FILE.apk --no-open --json apk.json` | The package: manifest, DEX classes and strings, file names. `.aab` too. Any system, no phone | Nothing is installed or unpacked to disk | Under 1 s |
-| What can my browser extensions do? | `exposure scan --no-open --json mac.json`, or by path: a `.xpi` file, a Chromium `<id>/<version>` folder, or the `Extensions` folder that holds them | `manifest.json`, and the message catalogue its name refers to | History, cookies, bookmarks, saved logins, pages, the extension's scripts | Under 1 s |
+| What can my browser extensions do? | `exposure scan --no-open --json mac.json`, or by path: a `.xpi` file, a Chromium `<id>/<version>` folder, or the `Extensions` folder that holds them | `manifest.json`, and the message catalogue its name refers to; **next release:** also its scripts, for the code of other companies | History, cookies, bookmarks, saved logins, pages | Under 1 s |
 | What changed between two builds or two days? | `exposure diff old.json new.json` | The two JSON reports | No app | Instant |
 | Fail the build when it ships a tracker | `exposure scan PATH --no-table --json new.json --fail-on headline` | As a scan | As a scan | As a scan |
 | Fail the build only on a new one | `exposure diff old.json new.json --fail-on headline` | The two JSON reports | No app | Instant |
@@ -171,7 +170,8 @@ write the JSON report to a file you name.
 Times were measured on an Apple M5 laptop with a build of `main`: Logseq
 2.0.2 (438 MB) in 0.2 s; Bitwarden 2026.9.1 for Android (138 MB) in 0.1 s;
 20 installed apps (7.8 GB) in 2.2 s when every app is read and in 0.1 s when
-none has changed, because an unchanged app is not read again. The project's
+none has changed, because an unchanged app is not read again. Extensions are
+read every time: 34 of them (449 MB) in 0.2 s. The project's
 gates are 60 s and 5 s ([docs/testing.md](docs/testing.md)). A two-minute
 timeout is safe.
 
@@ -404,7 +404,7 @@ What the scan covered, and its headline:
 
 ```console
 $ jq -c '{schema, version: .scanner.version, rules: .packs[0].version, scope, also_read: (.also_read // []), headline}' fixtures.json
-{"schema":"exposure-report/1","version":"0.3.0","rules":12,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
+{"schema":"exposure-report/1","version":"0.3.0","rules":13,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
 $ jq -c '{scope, also_read: (.also_read // []), headline}' notes.json
 {"scope":"given","also_read":["installed_items","app_cache"],"headline":{"apps_third_party":0,"companies_contacts":0,"companies_contains":0}}
 ```

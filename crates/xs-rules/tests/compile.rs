@@ -377,7 +377,20 @@ fn malformed_tokens_and_tables_are_rejected() {
         &problems_for(&with_match(
             r#"content_literal = [{ lit = "sentry.javascript.", at = "word", extra = 1 }]"#,
         )),
-        "must be exactly { lit",
+        "must be { lit",
+    );
+    // `alone` is a boolean, and one token of a rule at least stands alone.
+    assert_one(
+        &problems_for(&with_match(
+            r#"content_literal = [{ lit = "acme-library", at = "word", alone = "no" }]"#,
+        )),
+        "only a content token can have `alone`",
+    );
+    assert_one(
+        &problems_for(&with_match(
+            r#"content_literal = [{ lit = "acme-library", at = "word", alone = false }]"#,
+        )),
+        "no tokens that are evidence",
     );
     assert_one(&problems_for(&with_match(r#"regex = ["sentry.*"]"#)), "unknown matcher `regex`");
     assert_one(&problems_for(&with_match("")), "has no tokens");

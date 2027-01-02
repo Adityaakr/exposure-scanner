@@ -3,6 +3,7 @@ name = "Google Analytics"
 entity = "google"
 category = "analytics"
 sources = [
+    "https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference",
     "https://developers.google.com/tag-platform/security/guides/csp",
     "https://dl.google.com/android/maven2/com/google/android/gms/play-services-measurement-api/24.0.0/play-services-measurement-api-24.0.0.aar",
     "https://dl.google.com/android/maven2/com/google/android/gms/play-services-measurement-impl/24.0.0/play-services-measurement-impl-24.0.0.aar",
@@ -14,7 +15,8 @@ sources = [
 ]
 
 # Google Analytics 4. On Android and Apple platforms it ships as the SDK Google
-# calls Google Analytics for Firebase; on the web it is the gtag.js loader.
+# calls Google Analytics for Firebase; on the web it is the gtag.js loader,
+# and a program of any kind can send to the Measurement Protocol's address.
 #
 # The Android class prefix is the AppMeasurement entry classes and not the whole
 # package com.google.android.gms.measurement: the Mobile Ads SDK pulls in the
@@ -38,7 +40,10 @@ apk_file = [
     "play-services-measurement.properties",
 ]
 npm_package = ["@firebase/analytics"]
-content_literal = [{ lit = "www.googletagmanager.com/gtag/js", at = "word" }]
+content_literal = [
+    { lit = "www.googletagmanager.com/gtag/js", at = "word" },
+    { lit = "google-analytics.com/mp/collect", at = "word" },
+]
 apple_framework = ["FirebaseAnalytics.framework", "GoogleAppMeasurement.framework"]
 macho_objc_class = ["APMAnalytics", "APMMeasurement", "FIRAnalytics"]
 cache_host = ["google-analytics.com"]

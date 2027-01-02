@@ -62,6 +62,7 @@ pub mod browser;
 pub mod cache;
 pub mod discover;
 mod electron;
+mod extension;
 pub mod installed;
 pub mod macos;
 pub mod outside;
@@ -464,7 +465,7 @@ fn collect<'c>(
     for (name, count) in unread {
         evidence.insert(android::unread(name, count))?;
     }
-    extensions(found, &mut evidence, &mut stats)?;
+    extensions(found, pool, matchers, &mut evidence, &mut stats)?;
     for (&(searched, reason), &count) in &found.locked {
         evidence.insert(discover::locked(searched, reason, count))?;
     }
@@ -510,7 +511,7 @@ fn collect<'c>(
     Ok((evidence, stats, also_read, titles))
 }
 
-/// Reads the browser extensions of `found`, one after the other, and adds
+/// Reads the browser extensions of `found`, one per worker, and adds
 /// their records and totals.
 ///
 /// A manifest is a few kilobytes, so there is nothing to gain from the
@@ -523,14 +524,16 @@ fn collect<'c>(
 /// Fails if the collector made a record that breaks the evidence format.
 fn extensions(
     found: &Artifacts,
+    pool: &Pool,
+    matchers: &Matchers<'_>,
     evidence: &mut EvidenceSet,
     stats: &mut ScanStats,
 ) -> Result<(), EvidenceError> {
     // Extensions that were not read and cannot be told apart are counted
     // in one record.
     let mut unread: BTreeMap<browser::Unread, u32> = BTreeMap::new();
-    for extension in &found.extensions {
-        match browser::read(extension) {
+    for read in pool.map(&found.extensions, |extension| browser::read(extension, matchers)) {
+        match read {
             browser::Outcome::Scanned { records: read, files, bytes } => {
                 stats.extensions += 1;
                 stats.files += files;

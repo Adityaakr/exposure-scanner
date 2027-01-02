@@ -79,6 +79,9 @@ pub struct Finding<'p> {
     /// For a table, the smallest entry that matched, cleaned and cut to what
     /// a record may carry. Free-form bytes are never copied.
     pub example: Option<String>,
+    /// For a literal in script text: whether every occurrence stands bare, with
+    /// nothing after it, as an entry of a list does. See [`crate::surroundings`].
+    pub bare: bool,
 }
 
 /// Why a hit is not evidence.
@@ -148,6 +151,7 @@ pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
                 token: token.token,
                 count,
                 example,
+                bare: token.matcher == MatcherKind::ContentLiteral && hits.only_bare(pattern),
             };
             Some((token, finding))
         })

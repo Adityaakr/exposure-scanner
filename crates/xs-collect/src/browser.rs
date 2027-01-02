@@ -30,9 +30,9 @@
 //! becomes one `coverage` record that says the extensions of that browser
 //! were skipped, and why.
 //!
-//! An extension's scripts are not read either. What the extension does is in
-//! them, so every extension also has a `coverage` record, with the reason
-//! `code_not_read`, that says so.
+//! An extension's scripts are searched for the code of other companies, like
+//! those of an Electron app, with two controls of their own: see
+//! [`crate::extension`]. None is run.
 //!
 //! # Subjects
 //!
@@ -92,6 +92,7 @@ use std::path::{Path, PathBuf};
 
 use xs_formats::extension_manifest::{self, Host, Manifest, Scheme, SitePattern};
 use xs_formats::{Budget, FormatError, ReadError, host, zip};
+use xs_match::Matchers;
 use xs_model::digest::BundleManifest;
 use xs_model::domain::is_public_suffix;
 use xs_model::permission::{self, ManifestKey, Permission};
@@ -102,9 +103,16 @@ use xs_model::record::{
 };
 use xs_model::{MatcherKind, RelPath, Sha256Digest, SubjectDigest, text};
 
+use crate::electron::{is_script, split_name};
+use crate::extension::{self, Scripts};
+
 /// Largest add-on archive read: 64 MiB. Add-ons are a few megabytes; the
 /// largest in wide use stay under forty.
 pub const MAX_ARCHIVE_BYTES: u64 = 64 << 20;
+/// Most bytes the scripts of one add-on archive may come to: 512 MiB.
+const MAX_INFLATED_BYTES: usize = 512 << 20;
+/// Largest script of an add-on archive: 64 MiB. It is held in memory whole.
+const MAX_INFLATED_SCRIPT_BYTES: usize = 64 << 20;
 
 const MANIFEST: &str = "manifest.json";
 const LOCALES: &str = "_locales";
@@ -552,6 +560,8 @@ struct Reading {
     manifest: Option<Manifest>,
     /// The name, once a reference into the message catalogue is resolved.
     name: Option<String>,
+    /// What its scripts hold.
+    scripts: Scripts,
     gaps: Vec<Gap>,
     files: u64,
     bytes: u64,
@@ -560,17 +570,17 @@ struct Reading {
 /// Reads one extension. Nothing here fails the scan: what cannot be read
 /// comes back as [`Outcome::Unread`] or as a `coverage` record among the
 /// records.
-pub(crate) fn read(extension: &Extension) -> Outcome {
+pub(crate) fn read(extension: &Extension, matchers: &Matchers<'_>) -> Outcome {
     let reading = match extension.form {
-        Form::Folder => read_folder(&extension.path),
-        Form::Archive => read_archive(&extension.path),
+        Form::Folder => read_folder(&extension.path, matchers),
+        Form::Archive => read_archive(&extension.path, matchers),
     };
     match reading {
         Ok(mut reading) => {
             reading.browser = extension.browser;
             reading.superseded = extension.superseded;
             let (files, bytes) = (reading.files, reading.bytes);
-            Outcome::Scanned { records: records(reading), files, bytes }
+            Outcome::Scanned { records: records(reading, matchers), files, bytes }
         }
         Err(unread) => Outcome::Unread(unread),
     }
@@ -615,7 +625,7 @@ fn read_inside(root: &Path, components: &[&str], limit: usize) -> FileRead {
 }
 
 /// Reads a Chromium extension from its version folder.
-fn read_folder(root: &Path) -> Result<Reading, Unread> {
+fn read_folder(root: &Path, matchers: &Matchers<'_>) -> Result<Reading, Unread> {
     let id = root
         .parent()
         .and_then(Path::file_name)
@@ -630,6 +640,7 @@ fn read_folder(root: &Path) -> Result<Reading, Unread> {
         superseded: 0,
         manifest: None,
         name: None,
+        scripts: Scripts::default(),
         gaps: Vec::new(),
         files: 0,
         bytes: 0,
@@ -695,6 +706,29 @@ fn read_folder(root: &Path) -> Result<Reading, Unread> {
     } else {
         reading.name = stated_name(reading.manifest.as_ref());
     }
+    let mut buf = Vec::new();
+    let mut left = extension::MAX_SCRIPTS_BYTES;
+    for script in extension::list(root, &mut reading.scripts) {
+        if script.bytes > left.min(extension::MAX_SCRIPT_BYTES) {
+            let (status, reason) = (CoverageStatus::Skipped, CoverageReason::OverBudget);
+            bundle.over_budget(script.location.clone(), script.bytes);
+            reading.scripts.gap(status, reason, Some(script.location));
+            continue;
+        }
+        left = left.saturating_sub(script.bytes);
+        match extension::search(&script, &mut buf, matchers) {
+            Ok((sha256, bytes, hits)) => {
+                reading.files += 1;
+                reading.bytes += bytes;
+                reading.scripts.file(&script.location, &hits, matchers);
+                bundle.file(script.location, sha256);
+            }
+            Err(_) => {
+                let (status, reason) = (CoverageStatus::Skipped, CoverageReason::Unreadable);
+                reading.scripts.gap(status, reason, Some(script.location));
+            }
+        }
+    }
     reading.digest = bundle.digest();
     Ok(reading)
 }
@@ -716,7 +750,7 @@ fn stated_name(manifest: Option<&Manifest>) -> Option<String> {
 }
 
 /// Reads a Firefox add-on from its archive.
-fn read_archive(path: &Path) -> Result<Reading, Unread> {
+fn read_archive(path: &Path, matchers: &Matchers<'_>) -> Result<Reading, Unread> {
     let stem = path.file_stem().map(|stem| stem.to_string_lossy()).unwrap_or_default();
     let id = clean(Some(&stem), text::MAX_ID_BYTES).unwrap_or_else(|| String::from(UNIDENTIFIED));
     let unread =
@@ -747,6 +781,7 @@ fn read_archive(path: &Path) -> Result<Reading, Unread> {
         superseded: 0,
         manifest: None,
         name: None,
+        scripts: Scripts::default(),
         gaps: Vec::new(),
         files: 1,
         bytes: archive.len() as u64,
@@ -782,6 +817,7 @@ fn read_archive(path: &Path) -> Result<Reading, Unread> {
     } else {
         reading.name = stated_name(reading.manifest.as_ref());
     }
+    directory.scripts(&mut reading.scripts, matchers);
     Ok(reading)
 }
 
@@ -809,15 +845,50 @@ impl<'a> Directory<'a> {
     /// or `None` if the archive has no such entry.
     fn content(&self, name: &str, budget: usize) -> Option<Result<Vec<u8>, ReadError>> {
         let entry = self.entries.iter().find(|entry| entry.name == name.as_bytes())?;
-        let read = || {
-            let malformed = ReadError::Format(FormatError::Malformed);
-            let offset = usize::try_from(entry.offset).map_err(|_| malformed)?;
-            let local = self.archive.get(offset..).ok_or(malformed)?;
-            let data = zip::data(entry, local)?;
-            let mut inflated = Vec::new();
-            Ok(zip::content(entry, data, budget, &mut inflated)?.to_vec())
-        };
-        Some(read())
+        let mut inflated = Vec::new();
+        Some(self.read(entry, budget, &mut inflated).map(<[u8]>::to_vec))
+    }
+
+    /// The content of `entry`, at most `budget` bytes of it.
+    fn read<'b>(
+        &'b self,
+        entry: &zip::Entry<'_>,
+        budget: usize,
+        inflated: &'b mut Vec<u8>,
+    ) -> Result<&'b [u8], ReadError> {
+        let malformed = ReadError::Format(FormatError::Malformed);
+        let offset = usize::try_from(entry.offset).map_err(|_| malformed)?;
+        let local = self.archive.get(offset..).ok_or(malformed)?;
+        let data = zip::data(entry, local)?;
+        zip::content(entry, data, budget, inflated)
+    }
+
+    /// Searches every script of the archive.
+    fn scripts(&self, scripts: &mut Scripts, matchers: &Matchers<'_>) {
+        let mut left = MAX_INFLATED_BYTES;
+        let mut inflated = Vec::new();
+        for entry in &self.entries {
+            let Ok(name) = std::str::from_utf8(entry.name) else { continue };
+            if !is_script(split_name(name).1) {
+                continue;
+            }
+            let location = rel(name);
+            let read = self.read(entry, left.min(MAX_INFLATED_SCRIPT_BYTES), &mut inflated);
+            match (read, &location) {
+                (Ok(script), Some(place)) => {
+                    left = left.saturating_sub(script.len());
+                    scripts.file(place, &extension::search_bytes(script, matchers), matchers);
+                }
+                (Ok(_), None) => {
+                    let (status, reason) = (CoverageStatus::Skipped, CoverageReason::Unreadable);
+                    scripts.gap(status, reason, None);
+                }
+                (Err(error), _) => {
+                    let gap = Gap::refused(error, location.as_ref().map(RelPath::as_str));
+                    scripts.gap(gap.status, gap.reason, gap.location);
+                }
+            }
+        }
     }
 }
 
@@ -942,7 +1013,7 @@ fn asked(manifest: &Manifest) -> Asked<'_> {
 /// Turns what was read of one extension into its records: one `artifact`
 /// record, an `access` edge per permission and manifest key, and a
 /// `coverage` record per gap.
-fn records(reading: Reading) -> Vec<Record> {
+fn records(reading: Reading, matchers: &Matchers<'_>) -> Vec<Record> {
     let manifest = reading.manifest.as_ref();
     let subject = Subject {
         kind: SubjectKind::Extension,
@@ -996,18 +1067,42 @@ fn records(reading: Reading) -> Vec<Record> {
             },
         }));
     }
-    // What an extension does is in its scripts, which this collector does
-    // not open: what it asks for must not pass for all there is to say.
-    records.push(Record::Coverage(CoverageRecord {
-        v: V1,
-        collector: Collector::BrowserExtension,
-        subject: subject.clone(),
-        status: CoverageStatus::Skipped,
-        reason: CoverageReason::CodeNotRead,
-        location: None,
-        bytes: None,
-        count: 1,
-    }));
+    // Whose code its scripts hold.
+    for marker in reading.scripts.markers(matchers) {
+        records.push(Record::Edge(EdgeRecord {
+            v: V1,
+            collector: Collector::BrowserExtension,
+            subject: subject.clone(),
+            edge: EdgeType::Channel,
+            grade: marker.matcher.grade(),
+            object: ObjectRef { kind: ObjectKind::Sdk, id: marker.rule.clone() },
+            rule: marker.rule,
+            proof: Proof {
+                matcher: marker.matcher,
+                token: marker.token,
+                count: marker.files,
+                example: None,
+                location: marker.location,
+                region: Region::Scripts,
+                scope: marker.scope,
+                max_sdk: None,
+                state: None,
+                carried: None,
+            },
+        }));
+    }
+    for (status, reason, count, location) in reading.scripts.gaps() {
+        records.push(Record::Coverage(CoverageRecord {
+            v: V1,
+            collector: Collector::BrowserExtension,
+            subject: subject.clone(),
+            status,
+            reason,
+            location,
+            bytes: None,
+            count,
+        }));
+    }
     if reading.superseded > 0 {
         records.push(Record::Coverage(CoverageRecord {
             v: V1,
@@ -1043,6 +1138,28 @@ mod tests {
 
     use super::*;
 
+    fn no_rules_pack() -> xs_model::Pack {
+        let layer = xs_model::pack::Layer {
+            format: V1,
+            layer: "test".into(),
+            version: 1,
+            license: "none".into(),
+            categories: Vec::new(),
+            entities: Vec::new(),
+            rules: Vec::new(),
+            fixes: xs_model::fix::Fixes::default(),
+        };
+        let sha256 = Sha256Digest::of(b"");
+        xs_model::Pack::new(vec![xs_model::pack::LoadedLayer { layer, sha256 }]).unwrap()
+    }
+
+    /// The matchers of a pack without a rule: what is tested here is the
+    /// manifest.
+    fn no_rules() -> Matchers<'static> {
+        static PACK: std::sync::OnceLock<xs_model::Pack> = std::sync::OnceLock::new();
+        Matchers::build(PACK.get_or_init(no_rules_pack)).unwrap()
+    }
+
     const ID: &str = "abcdefghijklmnopabcdefghijklmnop";
     const OTHER_ID: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
 
@@ -1077,7 +1194,7 @@ mod tests {
     }
 
     fn scanned(extension: &Extension) -> Vec<Record> {
-        match read(extension) {
+        match read(extension, &no_rules()) {
             Outcome::Scanned { records, .. } => records,
             Outcome::Unread(unread) => panic!("not read: {unread:?}"),
         }
@@ -1107,17 +1224,11 @@ mod tests {
             .collect()
     }
 
-    /// The gaps of one extension but for the one every extension has: that
-    /// its scripts were not read.
     fn gaps(records: &[Record]) -> Vec<String> {
-        let scripts = |gap: &CoverageRecord| gap.reason == CoverageReason::CodeNotRead;
-        let said =
-            records.iter().filter(|record| matches!(record, Record::Coverage(gap) if scripts(gap)));
-        assert_eq!(said.count(), 1);
         records
             .iter()
             .filter_map(|record| match record {
-                Record::Coverage(gap) if !scripts(gap) => Some(format!(
+                Record::Coverage(gap) => Some(format!(
                     "{:?} {:?} {}",
                     gap.status,
                     gap.reason,
@@ -1267,8 +1378,10 @@ mod tests {
         assert_eq!(&elsewhere[1..], &records[1..]);
 
         // A file that is read is part of the identity; one that is not is not.
-        write(&root.join("background.js"), "changed, and never read");
+        write(&root.join("style.css"), "changed, and never read");
         assert_eq!(artifact(&scanned(&folder(root.clone()))).subject.digest, found.subject.digest);
+        write(&root.join("background.js"), "changed");
+        assert_ne!(artifact(&scanned(&folder(root.clone()))).subject.digest, found.subject.digest);
         write(&root.join("_locales/en/messages.json"), r#"{"extName": {"message": "Renamed"}}"#);
         let renamed = scanned(&folder(root));
         assert_ne!(artifact(&renamed).subject.digest, found.subject.digest);
@@ -1322,7 +1435,7 @@ mod tests {
         let root = profile.join("a").join(CHROMIUM_EXTENSIONS).join(ID).join("1_0");
         fs::create_dir_all(&root).unwrap();
         symlink(profile.join("secret.json"), root.join(MANIFEST)).unwrap();
-        match read(&folder(root)) {
+        match read(&folder(root), &no_rules()) {
             Outcome::Unread(unread) => {
                 let record = super::unread(unread, 1);
                 record.validate().unwrap();
@@ -1371,7 +1484,7 @@ mod tests {
         // An archive over the budget is not read, and says how large it is.
         let file = File::create(&path).unwrap();
         file.set_len(MAX_ARCHIVE_BYTES + 1).unwrap();
-        match read(&extension) {
+        match read(&extension, &no_rules()) {
             Outcome::Unread(unread) => {
                 let record = super::unread(unread, 1);
                 record.validate().unwrap();

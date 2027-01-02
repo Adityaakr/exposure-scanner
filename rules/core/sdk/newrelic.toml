@@ -25,6 +25,7 @@ npm_package = ["@newrelic/browser-agent", "newrelic"]
 content_literal = [
     { lit = "bam.nr-data.net", at = "host" },
     { lit = "collector.newrelic.com", at = "host" },
+    { lit = "setNREUMInitializedAgent", at = "word" },
 ]
 apple_framework = ["NewRelic.framework"]
 macho_objc_class = ["NRMAActivityTrace", "NRMAAgentConfiguration", "NRMAAnalytics"]

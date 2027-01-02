@@ -24,9 +24,9 @@ flowchart LR
         M["macOS: Mach-O, Info.plist,<br/>code signature, privacy manifests"]
         EL["Electron: asar archive,<br/>npm packages, scripts"]
         AN["Android: zip, DEX, manifest,<br/>resource table (APK and bundle)"]
-        BX["Browser extensions:<br/>manifest.json"]
+        BX["Browser extensions:<br/>manifest.json, scripts"]
     end
-    RP[("Signed rule pack<br/>102 rules, company map")] --> MT
+    RP[("Signed rule pack<br/>103 rules, company map")] --> MT
     COL --> MT["Matchers<br/>literal tokens with boundaries"]
     MT --> EV[("Evidence set<br/>records keyed by SHA-256")]
     COL -- "permissions, declared hosts" --> EV

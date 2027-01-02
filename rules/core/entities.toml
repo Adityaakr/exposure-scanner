@@ -50,6 +50,16 @@ sources = [
 ]
 
 [[entity]]
+id = "innocraft"
+name = "InnoCraft Limited (Matomo)"
+website = "https://matomo.org/"
+domains = ["innocraft.com", "matomo.cloud", "matomo.org"]
+sources = [
+    "https://matomo.org/matomo-cloud-privacy-policy/",
+    "https://developer.matomo.org/api-reference/tracking-javascript",
+]
+
+[[entity]]
 id = "microsoft"
 name = "Microsoft Corporation"
 website = "https://www.microsoft.com/"
