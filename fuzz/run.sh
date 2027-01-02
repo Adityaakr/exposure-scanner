@@ -86,17 +86,21 @@ rm -rf "$logs"
 mkdir -p "$logs"
 for target in $targets; do mkdir -p "corpus/$target"; done
 
-# Each target writes to a log of its own, printed whole when it ends, so that
-# targets running side by side do not mix their lines. xargs runs all of
-# them even when one fails, and then fails itself.
+# Each target writes to a log of its own, and the logs are printed one after
+# the other at the end, so that targets running side by side do not mix their
+# lines. xargs runs all of them even when one fails, and then fails itself.
 export host seconds seeds logs
+status=0
 echo "$targets" | xargs -n 1 -P "$jobs" sh -c '
-    target="$1"
-    status=0
-    cargo fuzz run --target "$host" "$target" "corpus/$target" "$seeds/$target" -- \
-        -max_total_time="$seconds" -print_final_stats=1 > "$logs/$target" 2>&1 || status=1
-    { echo "== $target: $seconds s"; cat "$logs/$target"; [ "$status" = 0 ] || echo "== $target FAILED"; } > "$logs/$target.out"
-    cat "$logs/$target.out"
-    exit "$status"
-' sh
+    if cargo fuzz run --target "$host" "$1" "corpus/$1" "$seeds/$1" -- \
+        -max_total_time="$seconds" -print_final_stats=1 > "$logs/$1" 2>&1
+    then echo "ran clean: $1"
+    else echo "FAILED: $1"; exit 1
+    fi
+' sh || status=1
+for target in $targets; do
+    echo "== $target: $seconds s"
+    cat "$logs/$target"
+done
+[ "$status" = 0 ] || { echo "a fuzz target failed: see FAILED above" >&2; exit 1; }
 echo "ok: every target ran for $seconds s, $jobs at a time, and none failed"

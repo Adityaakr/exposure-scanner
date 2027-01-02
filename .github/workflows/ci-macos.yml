@@ -43,16 +43,6 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install || rustup show
 
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: cache
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: macos-tests-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: macos-tests-
-
       - name: Tests (determinism, honesty, hostile inputs, pack lints)
         run: cargo test --locked --workspace --all-features
 
@@ -76,21 +66,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: |
-          trap 'rm -rf target/difftest' EXIT
           expect=""
           if ! git diff --quiet "$BASE" HEAD -- rules ':(glob)tests/fixtures/**/*.report.*'; then
             expect="--expect-changes"
           fi
           cargo xtask difftest --base "$BASE" $expect
-
-      # Only main writes the cache. One that a pull request writes can be
-      # read by that pull request alone, and pushes main's out of the 10 GB
-      # a repository has.
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}

@@ -43,16 +43,6 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install || rustup show
 
-      # The target folder `checks` in ci.yml keeps: read here, never written.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: checks-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: checks-
-
       # Apps are pinned by hash and never stored in the repository. The
       # cache spares their publishers a download on every run.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

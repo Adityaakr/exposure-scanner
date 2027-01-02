@@ -29,12 +29,14 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  # Backtraces keep their line numbers; the rest of the debug information is
-  # most of what a cached target folder weighs.
+  # Backtraces keep their line numbers; the rest of the debug information
+  # only takes time to write.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
   CARGO_DENY_VERSION: "0.21.0"
   CARGO_DENY_SHA256: a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903
 
+# No job but `fuzz` keeps its target folder in a cache: the dependencies are
+# few, and compiling them takes less time than restoring that folder did.
 jobs:
   checks:
     runs-on: ubuntu-24.04
@@ -46,16 +48,6 @@ jobs:
 
       - name: Install the pinned toolchain
         run: rustup toolchain install || rustup show
-
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: cache
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: checks-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: checks-
 
       - name: Install cargo-deny (pinned by hash)
         run: |
@@ -121,18 +113,6 @@ jobs:
       - name: Guardrails bite
         run: cargo xtask guardrails
 
-      # Only main writes the cache. One that a pull request writes can be
-      # read by that pull request alone, and pushes main's out of the 10 GB
-      # a repository has.
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}
-
   # What is checked on the release binary.
   reports:
     runs-on: ubuntu-24.04
@@ -146,16 +126,6 @@ jobs:
 
       - name: Install the pinned toolchain
         run: rustup toolchain install || rustup show
-
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: cache
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: reports-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: reports-
 
       - name: Install strace and time
         run: |
@@ -207,13 +177,11 @@ jobs:
       # without the cache, on one thread and with the cache empty and full:
       # every report must be the same, byte for byte. A change meant to
       # change what is reported updates the rules or the committed fixture
-      # reports, and then the differences are only listed. The base build is
-      # not kept in the cached target folder.
+      # reports, and then the differences are only listed.
       - name: Every report is the base commit's
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: |
-          trap 'rm -rf target/difftest' EXIT
           expect=""
           if ! git diff --quiet "$BASE" HEAD -- rules ':(glob)tests/fixtures/**/*.report.*'; then
             expect="--expect-changes"
@@ -224,18 +192,6 @@ jobs:
           unpacked=("$RUNNER_TEMP"/negative-apps/*.d)
           cargo xtask difftest --base "$BASE" $expect \
             "$RUNNER_TEMP/real-apps" "$RUNNER_TEMP/negative-apps" "${unpacked[@]}"
-
-      # Only main writes the cache. One that a pull request writes can be
-      # read by that pull request alone, and pushes main's out of the 10 GB
-      # a repository has.
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # The parsers of hostile files, under libFuzzer with the address
   # sanitizer: one target per parser and one for the Android collector as a
