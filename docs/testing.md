@@ -1,7 +1,8 @@
 # Testing and the six properties
 
 "It works" is defined by six properties from the project's specification.
-Each has an automated test. All run in CI except the absolute speed gates
+Each has an automated test. All run in CI ([what runs
+where](#what-runs-where)) except the absolute speed gates
 (cold scan under 60 s, warm scan under 5 s, scaling), which are verified on
 the reference laptop with `cargo xtask bench --strict`; CI runs the
 benchmark on the fixtures for its memory and determinism gates.
@@ -19,7 +20,8 @@ Parsers also run under property tests with arbitrary and damaged input. The
 zip, DEX, Android manifest, Android resource table, app bundle and extension
 manifest parsers, the readers of an HTTP cache entry, its certificate, a
 launchd job file and a Native Messaging manifest, and the Android collector
-run under libFuzzer for 60 s per target in CI.
+run under libFuzzer in CI: 30 s per target on every pull request, 300 s per
+target every night.
 
 ```console
 $ cargo test --workspace --all-features
@@ -31,7 +33,7 @@ $ cargo xtask no-network         # a scan opens no socket
 $ cargo xtask bench --strict     # speed, memory and determinism gates on the installed apps
 $ cargo xtask repro              # two clean builds of HEAD give the same binary
 $ cargo xtask weight             # the release binary is within its size budget
-$ fuzz/run.sh 60                 # every fuzz target for 60 s (nightly, cargo-fuzz)
+$ fuzz/run.sh 60 4               # every fuzz target for 60 s, 4 at a time (nightly toolchain, cargo-fuzz)
 ```
 
 Tests that scan real apps need them in a local cache folder and pass with a
@@ -41,11 +43,34 @@ notice without it; see [`tests/fixtures/README.md`](../tests/fixtures/README.md)
 How a build is checked to be the one its source gives is in the README, under
 [Releases and verifying a build](../README.md#releases-and-verifying-a-build).
 
+## What runs where
+
+A pull request waits for what is quick and finds most mistakes. What is slow,
+or needs a macOS runner, which can take ten minutes to start, runs after the
+merge or at night. No check is left out: all of `ci`, `ci-macos`, `nightly`
+and `release` runs every night on `main`. The website and the Homebrew
+formula are checked when they change.
+
+| Check | Pull request | Merge to `main` | Every night | Workflow |
+|---|---|---|---|---|
+| Format, lints, tests, real Android apps, 8 negative-control apps, pure crates, dependency bans, rule pack, guardrails | Yes | Yes | Yes | `ci`, job `checks` |
+| No socket, size budget, benchmark on the fixtures, every report the same as the commit before | Yes | Yes | Yes | `ci`, job `reports` |
+| Fuzzing, every target | 30 s each | No | 300 s each | `ci`, job `fuzz` |
+| macOS: tests, rule pack, no socket, size budget, every report the same | When its workflow or the toolchain changes | Yes | Yes | `ci-macos` |
+| All 30 negative-control apps; two clean builds give one binary, on macOS and Linux | When the workflow, the corpus or the build changes | No | Yes | `nightly` |
+| Dry run of a release: every binary built twice, run, installed and poured | When the release tooling changes ([Releasing](releasing.md)) | No | Yes, and for a tag before anything is attached | `release` |
+| The website builds, its sample report is current, its links resolve | When the site or the scanner changes | The same, and it is published | No | `pages` |
+| Homebrew installs the formula | When the formula changes | No | No | `brew` |
+
+When a nightly run, or a run on `main` after a merge, of `ci`, `ci-macos`,
+`nightly` or `release` fails, the `nightly-report` workflow opens an issue
+that links to the run.
+
 ## Light to get and to run
 
 A size budget keeps the scanner small, and CI fails a change that breaks
 it (`cargo xtask weight`, on Linux on every change and on macOS on
-merges and nightly). It is a constant in `xtask/src/weight.rs`, and
+every merge and nightly). It is a constant in `xtask/src/weight.rs`, and
 raising it is a change a reviewer sees.
 
 | Budget | Limit | Today |

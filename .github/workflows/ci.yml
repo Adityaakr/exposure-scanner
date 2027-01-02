@@ -1,50 +1,63 @@
 name: ci
 
-# Linux runs every check on every change. The macOS job lives in
-# ci-macos.yml and runs on merges and nightly: macOS runner minutes cost ten
-# times as much in a private repository (design report, section 10.2).
+# The checks a pull request waits for, on Linux, in three jobs that run side
+# by side: `checks` (format, lints, tests, bans, the rule pack), `reports`
+# (the release binary: no socket, its size, its memory, and the same reports
+# as the commit before) and `fuzz`. A pull request fuzzes every target
+# briefly; the nightly run fuzzes each one ten times as long. A push to main
+# runs the first two again, because main may have moved under the pull
+# request, and leaves the fuzzing to the night. docs/testing.md has the table
+# of what runs where; nightly-report.yml opens an issue when a nightly run,
+# or a run on main, fails.
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "11 2 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push takes the place of a run on the same branch. The nightly run
+# is in a group of its own, so that a merge does not cut it short.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  # Backtraces keep their line numbers; the rest of the debug information is
+  # most of what a cached target folder weighs.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
   CARGO_DENY_VERSION: "0.21.0"
   CARGO_DENY_SHA256: a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903
 
 jobs:
-  linux:
+  checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The differential test builds the commit this change goes onto.
-          fetch-depth: 0
 
       - name: Install the pinned toolchain
         run: rustup toolchain install || rustup show
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: linux-
+          key: checks-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: checks-
 
-      - name: Install cargo-deny (pinned by hash), strace and time
+      - name: Install cargo-deny (pinned by hash)
         run: |
           archive="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
           curl --fail --silent --show-error --location --output "$RUNNER_TEMP/cargo-deny.tgz" \
@@ -52,7 +65,6 @@ jobs:
           echo "${CARGO_DENY_SHA256}  $RUNNER_TEMP/cargo-deny.tgz" | sha256sum --check --strict
           tar --extract --gzip --file "$RUNNER_TEMP/cargo-deny.tgz" --directory "$RUNNER_TEMP" "${archive}/cargo-deny"
           install -m 0755 "$RUNNER_TEMP/${archive}/cargo-deny" "$HOME/.cargo/bin/cargo-deny"
-          { command -v strace >/dev/null && test -x /usr/bin/time; } || { sudo apt-get update --quiet && sudo apt-get install --yes --quiet strace time; }
 
       # Real apps are pinned by hash in tests/fixtures/real-apps.txt and
       # never stored in the repository. The cache spares their publishers a
@@ -109,6 +121,67 @@ jobs:
       - name: Guardrails bite
         run: cargo xtask guardrails
 
+      # Only main writes the cache. One that a pull request writes can be
+      # read by that pull request alone, and pushes main's out of the 10 GB
+      # a repository has.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # What is checked on the release binary.
+  reports:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The differential test builds the commit this change goes onto.
+          fetch-depth: 0
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install || rustup show
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: reports-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: reports-
+
+      - name: Install strace and time
+        run: |
+          { command -v strace >/dev/null && test -x /usr/bin/time; } || { sudo apt-get update --quiet && sudo apt-get install --yes --quiet strace time; }
+
+      # Real apps are pinned by hash in tests/fixtures/real-apps.txt and
+      # never stored in the repository. The cache spares their publishers a
+      # download on every run.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/real-apps
+          key: real-apps-${{ hashFiles('tests/fixtures/real-apps.txt') }}
+
+      - name: Fetch the pinned real apps
+        run: cargo xtask fixtures fetch --dir "$RUNNER_TEMP/real-apps"
+
+      # The negative-control corpus: the subset scanned on every change.
+      # The nightly workflow scans all of it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/negative-apps
+          key: negative-apps-every-change-${{ hashFiles('tests/fixtures/negative-apps.txt') }}
+
+      - name: Fetch the negative-control apps scanned on every change
+        run: cargo xtask fixtures negatives --dir "$RUNNER_TEMP/negative-apps"
+
       - name: A scan opens no socket
         run: cargo xtask no-network --strict
 
@@ -138,7 +211,7 @@ jobs:
       # not kept in the cached target folder.
       - name: Every report is the base commit's
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: |
           trap 'rm -rf target/difftest' EXIT
           expect=""
@@ -152,13 +225,29 @@ jobs:
           cargo xtask difftest --base "$BASE" $expect \
             "$RUNNER_TEMP/real-apps" "$RUNNER_TEMP/negative-apps" "${unpacked[@]}"
 
+      # Only main writes the cache. One that a pull request writes can be
+      # read by that pull request alone, and pushes main's out of the 10 GB
+      # a repository has.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
   # The parsers of hostile files, under libFuzzer with the address
   # sanitizer: one target per parser and one for the Android collector as a
-  # whole, 60 s each, seeded from the committed fixture.
+  # whole, seeded from the committed fixtures. The targets run four at a
+  # time, one for each processor of the runner: 30 s each on a pull request,
+  # 300 s each at night.
   fuzz:
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
+      FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && '30' || '300' }}
       CARGO_FUZZ_VERSION: "0.13.2"
       CARGO_FUZZ_SHA256: b5b704018b63e0f151c17a057ac53b5111e1db545d1b9f72fee79f08a545931c
     steps:
@@ -170,7 +259,8 @@ jobs:
         working-directory: fuzz
         run: rustup toolchain install || rustup show
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
         with:
           path: |
             ~/.cargo/registry/index
@@ -188,5 +278,26 @@ jobs:
           tar --extract --gzip --file "$RUNNER_TEMP/$archive" --directory "$RUNNER_TEMP" cargo-fuzz
           install -m 0755 "$RUNNER_TEMP/cargo-fuzz" "$HOME/.cargo/bin/cargo-fuzz"
 
-      - name: Every fuzz target runs clean for 60 s
-        run: fuzz/run.sh 60
+      - name: Every fuzz target runs clean
+        run: fuzz/run.sh "$FUZZ_SECONDS" 4
+
+      - name: Keep the input that made a target fail
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # Only main writes the cache. One that a pull request writes can be
+      # read by that pull request alone, and pushes main's out of the 10 GB
+      # a repository has.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            fuzz/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}

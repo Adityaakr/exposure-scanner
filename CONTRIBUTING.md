@@ -77,8 +77,10 @@ and how to get it.
 
 ## Checks before a pull request
 
-CI runs these on Linux for every pull request. Running them locally first
-saves a round trip.
+CI runs these on Linux for every pull request, with a short run of the fuzz
+targets, and takes about five minutes. Running them locally first saves a
+round trip. What runs after the merge and at night is in
+[docs/testing.md](docs/testing.md#what-runs-where).
 
 ```console
 $ cargo fmt --all --check

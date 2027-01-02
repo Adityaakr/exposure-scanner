@@ -94,7 +94,8 @@ own report, cache and files, and nothing here tries to stop them.
   asar), the readers of what an app keeps and sets up outside its bundle (an
   HTTP cache entry and its certificate, a launchd job file, a Native
   Messaging manifest), and the Android collector as a whole run under libFuzzer with the
-  address sanitizer in CI, and every parser runs under property tests with
+  address sanitizer in CI, briefly on every pull request and for longer every
+  night, and every parser runs under property tests with
   arbitrary and damaged input. The macOS collector as a whole has no fuzz
   target yet: it reads files from disk, and has no entry point for bytes in
   memory.

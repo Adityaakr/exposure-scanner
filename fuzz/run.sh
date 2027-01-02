@@ -1,5 +1,7 @@
 #!/bin/sh
-# Runs every fuzz target for a number of seconds (60 unless given), starting
+# Runs every fuzz target for a number of seconds (60 unless given), one at a
+# time or, given JOBS, that many side by side (one for each processor is as
+# many as gives each target a processor of its own), starting
 # from the committed fixture package and app bundle and their parts, from the
 # manifests of the committed fixture extensions, from the binaries,
 # property lists and asar archive of the committed fixture app bundles, and
@@ -7,13 +9,14 @@
 # The resource table of an APK has no committed seed: its target starts
 # from nothing.
 #
-#   fuzz/run.sh [SECONDS]
+#   fuzz/run.sh [SECONDS [JOBS]]
 #
 # Needs cargo-fuzz and the nightly toolchain pinned in rust-toolchain.toml
 # next to this script; see README.md.
 set -eu
 
 seconds="${1:-60}"
+jobs="${2:-1}"
 cd "$(dirname "$0")"
 
 fixture=../tests/fixtures/android/Skeleton.apk
@@ -71,10 +74,29 @@ cp "$outside"/*.plist "$outside"/*.json "$seeds/installed_items/"
 # installed and cannot carry the address sanitizer.
 host="$(rustc -vV | sed -n 's/^host: //p')"
 
-for target in zip dex android_manifest android_resources android_proto apk extension_manifest \
-    macho codesign plist asar http_cache installed_items; do
-    mkdir -p "corpus/$target"
-    echo "== $target: $seconds s"
+targets="zip dex android_manifest android_resources android_proto apk extension_manifest
+    macho codesign plist asar http_cache installed_items"
+
+# Everything is built before anything runs, so that no target's time goes on
+# compiling and the runs do not wait for each other's build.
+cargo fuzz build --target "$host"
+
+logs=target/logs
+rm -rf "$logs"
+mkdir -p "$logs"
+for target in $targets; do mkdir -p "corpus/$target"; done
+
+# Each target writes to a log of its own, printed whole when it ends, so that
+# targets running side by side do not mix their lines. xargs runs all of
+# them even when one fails, and then fails itself.
+export host seconds seeds logs
+echo "$targets" | xargs -n 1 -P "$jobs" sh -c '
+    target="$1"
+    status=0
     cargo fuzz run --target "$host" "$target" "corpus/$target" "$seeds/$target" -- \
-        -max_total_time="$seconds" -print_final_stats=1
-done
+        -max_total_time="$seconds" -print_final_stats=1 > "$logs/$target" 2>&1 || status=1
+    { echo "== $target: $seconds s"; cat "$logs/$target"; [ "$status" = 0 ] || echo "== $target FAILED"; } > "$logs/$target.out"
+    cat "$logs/$target.out"
+    exit "$status"
+' sh
+echo "ok: every target ran for $seconds s, $jobs at a time, and none failed"

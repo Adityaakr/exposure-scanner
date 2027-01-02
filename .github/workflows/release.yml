@@ -10,9 +10,12 @@ name: release
 # files attached to the release of the tag. If that release does not exist
 # yet, it is made as a draft, for a person to read and publish.
 #
-# On a pull request that changes what a release is made from, and on demand,
-# everything but the last job runs, on that commit: a dry run. It publishes
-# nothing; what it built is kept for a week as the run's `release` artifact.
+# On a pull request that changes how a release is made, every night on main,
+# and on demand, everything but the last job runs, on that commit: a dry run.
+# It publishes nothing; what it built is kept for a week as the run's
+# `release` artifact. Other pull requests do not wait for it, because its
+# macOS job alone builds four times: a change that breaks a release build in
+# another way is found the same night, and nightly-report.yml opens an issue.
 #
 # docs/releasing.md says what a person does before and after.
 on:
@@ -22,12 +25,13 @@ on:
   pull_request:
     paths:
       - ".github/workflows/release.yml"
-      - "xtask/**"
+      - "xtask/src/dist.rs"
+      - "xtask/src/formula.rs"
       - "install.sh"
-      - "Formula/**"
       - "Cargo.toml"
-      - "Cargo.lock"
       - "rust-toolchain.toml"
+  schedule:
+    - cron: "47 3 * * *"
   workflow_dispatch:
 
 # No job but the last can write to the repository.
