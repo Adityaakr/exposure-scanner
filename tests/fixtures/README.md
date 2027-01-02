@@ -207,7 +207,7 @@ which names no company:
 | App | Must report | Why |
 |---|---|---|
 | Logseq | Network interface listing, at low confidence, from `node_modules/fastify/lib/server.js` | A web server among its packages calls `os.networkInterfaces()` to say which addresses it listens on |
-| Bitwarden desktop | Process listing, from its native module `desktop_napi` and its autofill extension | The module imports `proc_listallpids`; the extension asks which apps are running |
+| Bitwarden desktop | Running program listing, from its native module `desktop_napi` and its autofill extension | The module imports `proc_listallpids`; the extension asks which apps are running |
 | Obsidian | Nothing | Negative control |
 
 Three markers were taken out of those rules because these apps showed them

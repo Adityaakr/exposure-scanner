@@ -245,9 +245,10 @@ out, and the report counts it as not explained.
 
 A rule with `component = true` names no company. Besides libraries such as
 updaters (category `component`), this is how code that can inspect the
-device is described (category `device_inspection`): one rule per kind of
-capability, with the npm packages, the names in scripts and the names of
-system functions that give it away. Write the name of an imported function
+device is described (category `device_inspection`): one rule per
+ability, with the npm packages, the names in scripts and the names of
+system functions that give it away. Its name says no more than any one of
+those markers shows by itself. Write the name of an imported function
 as the binary stores it, with its leading underscore
 (`_CGEventTapCreate`), and with the `word` boundary. Leave out a name that
 nearly every app has: a finding that is in every app says nothing.

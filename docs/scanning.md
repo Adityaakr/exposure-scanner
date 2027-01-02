@@ -685,8 +685,7 @@ as that and not as a hidden third party.
 
 **Code that can inspect the device** has one name for each ability, so that a
 name never says more than the marker under it. It is found by what the code
-calls: an npm
-package such as `node-machine-id`; a call in a script such as
+calls: an npm package such as `node-machine-id`; a call in a script such as
 `desktopCapturer.getSources(`; the name of a system function a binary or a
 native module imports, such as `_CGEventTapCreate`. A marker that real apps
 show to be in nearly every app for an unrelated reason is left out, and the
