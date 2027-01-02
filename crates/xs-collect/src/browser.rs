@@ -4,14 +4,15 @@
 //! inside every page they open. What it may reach is not hidden in code: it
 //! is listed in the extension's own `manifest.json`, because the browser
 //! grants nothing that is not asked for there. This collector reads that
-//! file and reports what it asks for.
+//! file and reports what it asks for. It also searches the extension's
+//! scripts for the code of other companies.
 //!
 //! # What is read, and what never is
 //!
 //! | Browser | Where its extensions are | What is read of each |
 //! |---|---|---|
-//! | Chromium family: Arc, Brave, Chrome, Chromium, Dia, Edge, Vivaldi | `<profile>/Extensions/<id>/<version>/`, one folder per installed version, of which the highest is read | `manifest.json`, and the one message catalogue `_locales/<default_locale>/messages.json` when the name is a reference into it |
-//! | Firefox | `<profile>/extensions/<id>.xpi`, one zip archive per add-on | the archive, for its hash, and the same two entries inside it |
+//! | Chromium family: Arc, Brave, Chrome, Chromium, Dia, Edge, Vivaldi | `<profile>/Extensions/<id>/<version>/`, one folder per installed version, of which the highest is read | `manifest.json`, and the one message catalogue `_locales/<default_locale>/messages.json` when the name is a reference into it, and every `.js`, `.cjs` and `.mjs` file below the folder |
+//! | Firefox | `<profile>/extensions/<id>.xpi`, one zip archive per add-on | the archive, for its hash, and the same files inside it |
 //!
 //! Nothing else in a profile is opened: not the history, the cookies, the
 //! bookmarks, the saved logins or the preferences. Folders are listed to
@@ -80,8 +81,12 @@
 //! # Budgets
 //!
 //! [`MAX_ARCHIVE_BYTES`] for an add-on archive, which is held in memory
-//! while it is read, one at a time; the manifest reader's own budgets for
-//! the two files; and the zip reader's for the directory of an archive.
+//! while it is read, one per worker; the manifest reader's own budgets for
+//! the manifest and the catalogue; and the zip reader's for the directory of
+//! an archive. For scripts, [`MAX_INFLATED_SCRIPT_BYTES`] for each one of an
+//! archive and [`MAX_INFLATED_BYTES`] for all of them;
+//! [`extension::MAX_SCRIPT_BYTES`] and [`extension::MAX_SCRIPTS_BYTES`] for
+//! those of a folder.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1192,7 +1197,7 @@ mod tests {
 
     fn xpi(manifest: &str) -> Vec<u8> {
         ZipBuilder::new()
-            .deflated("background.js", b"// not read")
+            .deflated("background.js", b"// no code")
             .deflated(MANIFEST, manifest.as_bytes())
             .deflated("_locales/en/messages.json", MESSAGES_EN.as_bytes())
             .finish()

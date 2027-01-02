@@ -749,6 +749,9 @@ can show.
   count of 0 is about the cache and not about the app.
 - **Only what has a rule is recognised.** Heavily obfuscated code, an
   encrypted binary or a script compiled to bytecode can hide an SDK.
+- **An extension's scripts are not searched for code that can inspect the
+  device**: those rules name what Electron, Node and native code can do, which
+  an extension cannot, and tools against fingerprinting hold the same names.
 - **No traffic is observed.** What is sent, what servers pass on to each
   other, and a proxy on the publisher's own server are out of reach.
 - **`--app-cache` reads one kind of cache**: the one Electron and other

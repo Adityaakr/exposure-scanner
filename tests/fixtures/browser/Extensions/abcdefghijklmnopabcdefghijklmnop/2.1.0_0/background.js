@@ -1,2 +1,2 @@
-// Never read: only the manifest and the catalogue are.
+// Searched for the code of other companies, never run.
 fetch("https://collect.example.com/");

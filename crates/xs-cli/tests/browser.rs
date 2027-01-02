@@ -76,7 +76,7 @@ fn addon() -> Vec<u8> {
 "#;
     ZipBuilder::new()
         .deflated("manifest.json", manifest)
-        .deflated("background.js", b"// Never read.\n")
+        .deflated("background.js", b"// Never runs.\n")
         .finish()
 }
 
@@ -376,6 +376,24 @@ fn a_host_an_extension_only_names_is_no_finding() {
         let path = unpacked(dir.path(), id, &[("background.js", script)]);
         let report: Report = serde_json::from_str(&scan(&[path.to_str().unwrap()], 1)).unwrap();
         assert_eq!(shipped(&report), Vec::<String>::new(), "{script}");
+    }
+}
+
+/// A polyfill of a Node module has the names of what an extension cannot do,
+/// and a tool against fingerprinting has the names of what it overrides.
+/// Neither shows that the extension is able to inspect the device.
+#[test]
+fn an_extension_is_not_said_to_inspect_the_device() {
+    let scripts = [
+        "exports.networkInterfaces = exports.getNetworkInterfaces = function () { return {} };",
+        "override(window.OfflineAudioContext);override(gl.UNMASKED_RENDERER_WEBGL);\
+         override(navigator.hardwareConcurrency);",
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    for script in scripts {
+        let path = unpacked(dir.path(), 'a', &[("main.js", script)]);
+        let report: Report = serde_json::from_str(&scan(&[path.to_str().unwrap()], 1)).unwrap();
+        assert!(report.claims.is_empty(), "{script}");
     }
 }
 

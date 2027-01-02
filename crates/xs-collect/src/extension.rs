@@ -17,6 +17,10 @@
 //!   from the SDK's code. A second bare host is not enough: a block list has
 //!   all the hosts of a company.
 //!
+//! Code that can inspect the device is not looked for. The rules for it name
+//! what Electron, Node and native code can do, which an extension cannot, and
+//! the readout of a page's details is also named by tools that override it.
+//!
 //! Only files named `.js`, `.cjs` and `.mjs` are searched. A page is not: the
 //! code it runs is in files of its own, since the platform allows none in the
 //! page. Links are not followed, so an extension cannot point the scan at a
@@ -29,6 +33,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use xs_match::{Held, HitAcc, Matchers};
+use xs_model::claim::CATEGORY_DEVICE_INSPECTION;
 use xs_model::matcher::Boundary;
 use xs_model::record::{CoverageReason, CoverageStatus, Scope};
 use xs_model::{MatcherKind, RelPath, Sha256Digest};
@@ -159,6 +164,9 @@ impl Scripts {
         let scope = if in_dependency(folders) { Scope::Dependency } else { Scope::AppCode };
         let verdict = matchers.judge(hits);
         for finding in &verdict.edges {
+            if finding.rule.category == CATEGORY_DEVICE_INSPECTION {
+                continue;
+            }
             let listed = match finding.token.at {
                 Boundary::Host => finding.bare,
                 _ => finding.patterned && finding.token.lit.contains('/'),

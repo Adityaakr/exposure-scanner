@@ -319,6 +319,12 @@ them. So two more controls apply than in an app:
 As in an app, a script that lists the hosts of many companies is set aside, and
 a coverage note says so.
 
+Unlike an app's, these scripts are not searched for
+[code that can inspect the device](#the-built-in-rule-pack). Those rules name
+what Electron, Node and native code can do, which an extension cannot: a
+bundled stand-in for a Node module has the same names. And a tool against
+fingerprinting names the details of a page it overrides.
+
 They were tried on 34 well-known extensions from Chrome's store and 17
 blockers and privacy tools from Mozilla's. The code of nine analytics services
 was found in twelve of them, and each finding was read by hand. No blocker was
