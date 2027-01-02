@@ -14,6 +14,9 @@
 // finding-*.webp is the HTML report of the made-up app of the tests, scanned
 // by `exposure` built from this checkout in a temporary home folder.
 //
+// site/assets/og.png, the picture a shared link shows, has the same finding
+// from claude.txt, in the look of the website.
+//
 // Needs Node 22 or later, a Rust toolchain, and Chrome or Chromium: set
 // CHROME to its program when it is not found. Uses no package.
 import { execFileSync, spawn } from "node:child_process";
@@ -84,6 +87,37 @@ pre + pre { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--soft
 pre.command + pre { margin-top: 12px; padding-top: 0; border: 0; }
 .c1 { font-weight: 700; } .c2 { color: var(--soft); } .c33 { color: var(--c33); }
 </style><div id="picture"><pre class="command"><span class="c2">$</span> <span class="c1">${command.replace(/^\$ /, "")}</span></pre>${shown.join("")}</div>`;
+}
+
+/** The picture of a shared link: 1200 by 630, with the site's own styles. */
+function linkPage() {
+  const lines = readFileSync(join(here, "claude.txt"), "utf8").split("\n");
+  const line = (start) => lines.find((text) => text.startsWith(start));
+  const address = line("    s-cdn.anthropic.com").trim().split(/ {2,}/);
+  const answer = lines.indexOf(line("      Answered by")); // and the line after it
+  const sentence = `${lines[answer]} ${lines[answer + 1]}`.trim().replace(/ +/g, " ");
+  const [, app, version, day] = lines[0].match(/^# (\w+) (\S+) for macOS, scanned on ([^,]+?) on one Mac/);
+  const site = pathToFileURL(join(root, "site/assets")).href;
+  return `<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8">
+<link rel="stylesheet" href="${site}/site.css"><style>
+html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+main { position: absolute; inset: 0; z-index: 1; box-sizing: border-box; padding: 54px 72px; }
+.name { display: flex; align-items: center; gap: 16px; font: 36px/1 var(--pixel); color: var(--ink); }
+.name img { width: 40px; }
+h1 { margin: 44px 0 0; font: 62px/1.14 var(--pixel); color: var(--ink); max-width: none; }
+.card { margin-top: 40px; border: 1px solid var(--green); border-radius: 4px; background: #000; }
+.card p { margin: 0; max-width: none; }
+.card .top { display: flex; justify-content: space-between; padding: 14px 24px; border-bottom: 1px solid var(--line);
+  font: 19px/1.3 var(--mono); color: var(--muted); }
+.card .host { padding: 20px 24px 0; font: 600 32px/1.3 var(--mono); color: var(--ink); }
+.card .host span { color: var(--green); font-size: 22px; margin-left: 14px; }
+.card .says { padding: 10px 24px 22px; font: 23px/1.5 var(--mono); color: var(--prose); }
+</style><body><div class="backdrop"><canvas id="terrain"></canvas></div><main>
+<div class="name"><img src="${site}/icon.svg" alt="">exposure</div>
+<h1>See which companies are<br>inside your apps.</h1>
+<div class="card"><p class="top"><span>Behind a first-party name</span><span>${app} ${version}, ${day}</span></p>
+<p class="host">${address[0]}<span>${address[1]}</span></p><p class="says">${sentence}</p></div>
+</main><script src="${site}/terrain.js"></script></body></html>`;
 }
 
 /** A browser without a window, driven over its debugging port. */
@@ -179,6 +213,8 @@ try {
     writeFileSync(join(work, `${name}.html`), terminalPage("claude.txt", parts));
   }
 
+  writeFileSync(join(work, "link.html"), linkPage());
+
   const notes = join(work, "notes.html");
   run(exposure, ["scan", "--no-open", "--no-cache", "--no-table", "--app-cache", "--html", notes,
     "Applications/Notes.app"], { cwd: machine, env: home, stdio: "ignore" });
@@ -207,6 +243,14 @@ try {
       const end = first.getBoundingClientRect().bottom + scrollY + 4;
       return { x: card.left + 2, y: top, width: card.width - 4, height: end - top };
     }, WIDTH);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 630, deviceScaleFactor: 1, mobile: false });
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await send("Page.navigate", { url: pathToFileURL(join(work, "link.html")).href });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await send("Runtime.evaluate", { expression: "document.fonts.ready.then(() => 1)", awaitPromise: true });
+    const { data } = await send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(join(root, "site/assets/og.png"), Buffer.from(data, "base64"));
+    console.log("site/assets/og.png");
   } finally {
     await close();
   }
