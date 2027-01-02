@@ -209,9 +209,23 @@ pub fn is_archive_name(path: &Path) -> bool {
 /// named with an extension id.
 #[must_use]
 pub fn is_version_folder(path: &Path) -> bool {
+    is_below_id(path)
+        && fs::symlink_metadata(path.join(MANIFEST)).is_ok_and(|manifest| manifest.is_file())
+}
+
+/// Whether `path` is a folder below one named with an extension id that the
+/// system does not let the scan look into, so that [`is_version_folder`]
+/// cannot tell.
+pub(crate) fn is_locked_version_folder(path: &Path) -> bool {
+    is_below_id(path)
+        && fs::symlink_metadata(path.join(MANIFEST))
+            .is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied)
+}
+
+/// Whether the folder above `path` is named with an extension id.
+fn is_below_id(path: &Path) -> bool {
     let id = path.parent().and_then(Path::file_name).and_then(|name| name.to_str());
     id.is_some_and(is_chromium_id)
-        && fs::symlink_metadata(path.join(MANIFEST)).is_ok_and(|manifest| manifest.is_file())
 }
 
 /// The folder applications keep their data in, for the user whose home

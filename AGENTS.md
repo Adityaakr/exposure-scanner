@@ -543,9 +543,10 @@ An app is followed from one report to the other by its platform and app id,
 and a finding by its `key`. When `same_rules` is false the two reports were
 made with different rule packs, and a difference may come from the rules.
 When `same_reads` is false (**next release**) the two scans did not read the
-same things, such as only one with `--app-cache`: a finding can then be new
-only because it was not looked for before. Standard error says which scan
-read what.
+same things, such as only one with `--app-cache`, or only one that could not
+look into a folder or read a browser's extensions: a finding can then be new
+only because it was not looked for before, or gone only because it could not
+be read. Standard error says which scan read what.
 
 ## Reading a report for a person
 

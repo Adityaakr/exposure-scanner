@@ -16,8 +16,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use common::report_options;
-use xs_model::record::{Grade, Record};
-use xs_model::{Confidence, Headline, Party, Report};
+use xs_model::record::{
+    Browser, Collector, CoverageReason, CoverageRecord, CoverageStatus, Grade, Record, Subject,
+    SubjectKind, V1,
+};
+use xs_model::{Confidence, Headline, Party, Report, SubjectDigest};
 
 const FIXTURE: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/macos/Skeleton.app");
@@ -1213,4 +1216,114 @@ fn diff_says_when_the_two_scans_read_different_things() {
         ),
         "{printed}"
     );
+}
+
+/// The comparison of two reports: whether the scans read the same things,
+/// how many findings were added and removed, the exit status with
+/// `--fail-on headline`, and the lines about what only one scan read.
+fn compared(old: &Report, new: &Report) -> (bool, [u64; 2], Option<i32>, Vec<String>) {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = ["old.json", "new.json"].map(|name| dir.path().join(name));
+    for (path, report) in paths.iter().zip([old, new]) {
+        fs::write(path, serde_json::to_vec(report).unwrap()).unwrap();
+    }
+    let output = exposure(&[
+        "diff",
+        text(&paths[0]),
+        text(&paths[1]),
+        "--json",
+        "-",
+        "--fail-on",
+        "headline",
+    ]);
+    let document: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let printed = stderr(&output);
+    let same = document["same_reads"].as_bool().unwrap();
+    assert_eq!(printed.contains("the two scans did not read the same things"), !same, "{printed}");
+    let lines = printed.lines().filter_map(|line| line.strip_prefix("exposure:   "));
+    let totals = ["added", "removed"].map(|name| document["totals"][name].as_u64().unwrap());
+    (same, totals, output.status.code(), lines.map(String::from).collect())
+}
+
+/// A folder only one of the two scans could look into makes its apps look
+/// added or removed: the comparison says so, and changes nothing else.
+#[test]
+fn diff_says_when_only_one_scan_could_look_into_a_folder() {
+    let (dir, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_tree(Path::new(FIXTURE), &dir.path().join("Skeleton.app"));
+    let locked = dir.path().join("Canarylocked");
+    let electron = Path::new(FIXTURE).with_file_name("ElectronSkeleton.app");
+    copy_tree(&electron, &locked.join("Other.app"));
+    let mode = |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o000);
+    if fs::read_dir(&locked).is_ok() {
+        // Run with privileges that ignore the folder's mode.
+        mode(0o700);
+        return;
+    }
+    let (_, shut, _) = scan_all(dir.path(), out.path(), &[]);
+    mode(0o700);
+    let (_, open, _) = scan_all(dir.path(), out.path(), &[]);
+
+    let line = |which| {
+        vec![format!("only the {which} one could not read folders in a folder that was given")]
+    };
+    assert_eq!(compared(&shut, &open), (false, [2, 0], Some(3), line("old")));
+    assert_eq!(compared(&open, &shut), (false, [0, 2], Some(0), line("new")));
+    assert_eq!(compared(&shut, &shut), (true, [0, 0], Some(0), vec![]));
+
+    // The same gap with another number of folders is the same gap.
+    let second = dir.path().join("Second");
+    fs::create_dir(&second).unwrap();
+    mode(0o000);
+    fs::set_permissions(&second, fs::Permissions::from_mode(0o000)).unwrap();
+    let (_, two, _) = scan_all(dir.path(), out.path(), &[]);
+    mode(0o700);
+    fs::set_permissions(&second, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(compared(&shut, &two).0);
+
+    // A build that had no such note is not called different for having none:
+    // 0.2.0 by its version, and 0.3.0 by its rules, which were version 9.
+    let mut older = open.clone();
+    older.scanner.version = String::from("0.2.0");
+    assert!(compared(&older, &shut).0);
+    assert!(compared(&shut, &older).0);
+    let mut older = open;
+    older.scanner.version = String::from("0.3.0");
+    older.packs[0].version = 9;
+    assert!(compared(&older, &shut).0);
+}
+
+/// A browser only one of the two scans could read is named, and one that
+/// neither could read is not.
+#[test]
+fn diff_says_when_only_one_scan_could_read_a_browser() {
+    let open: Report = serde_json::from_str(&scan(&[Path::new(FIXTURE)], 1)).unwrap();
+    let unread = |reason, count| {
+        let mut report = open.clone();
+        let note = CoverageRecord {
+            v: V1,
+            collector: Collector::BrowserExtension,
+            subject: Subject {
+                kind: SubjectKind::Browser,
+                platform: Browser::Chrome.platform(),
+                id: String::from(Browser::Chrome.as_str()),
+                version: None,
+                digest: SubjectDigest::Unread,
+            },
+            status: CoverageStatus::Skipped,
+            reason,
+            location: None,
+            bytes: None,
+            count,
+        };
+        report.evidence.insert(Record::Coverage(note)).unwrap();
+        report
+    };
+    let shut = unread(CoverageReason::NoPrivilege, 1);
+    let line =
+        |which| vec![format!("only the {which} one could not read Google Chrome's extensions")];
+    assert_eq!(compared(&shut, &open), (false, [0, 0], Some(0), line("old")));
+    assert_eq!(compared(&open, &shut), (false, [0, 0], Some(0), line("new")));
+    assert!(compared(&shut, &unread(CoverageReason::Unreadable, 2)).0);
 }

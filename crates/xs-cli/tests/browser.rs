@@ -276,8 +276,7 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// Only the manifest of an extension is read. That its scripts were not is
-/// said wherever a reader looks, so that it does not read as clean.
+/// The scripts of an extension are not read, and that is said wherever a reader looks, so that it does not read as clean.
 #[test]
 fn the_scripts_of_an_extension_are_said_to_be_unread() {
     let dir = tempfile::tempdir().unwrap();
@@ -291,18 +290,56 @@ fn the_scripts_of_an_extension_are_said_to_be_unread() {
         html.to_str().unwrap(),
     ]);
     let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let sentence = "the scripts of 1 browser extension: of each, only the manifest was read";
+    let sentence = "the scripts of 1 browser extension";
     assert!(flat(&stdout(&output)).contains(sentence), "{}", stdout(&output));
     assert!(stderr(&output).contains(sentence), "{}", stderr(&output));
     let page = flat(&fs::read_to_string(&html).unwrap());
     assert!(page.contains(sentence));
-    assert!(
-        page.contains("not which companies&#39; code it ships")
-            || page.contains("not which companies' code it ships")
-    );
+    assert!(page.contains("scripts were not read, so this report does not show which companies"));
     let report: Report = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
     let notes = report.evidence.iter().filter(|(_, record)| {
         matches!(record, Record::Coverage(note) if note.reason == CoverageReason::CodeNotRead)
     });
     assert_eq!(notes.count(), 1);
+}
+
+/// An extension whose manifest could not be used has its scripts named as
+/// unread too, and nothing says that its manifest was read.
+#[test]
+fn a_manifest_that_was_not_read_is_never_said_to_be() {
+    let long = format!("{{\"name\": \"{}\"}}", "x".repeat(5 << 20));
+    for (manifest, reason) in
+        [(long.as_str(), CoverageReason::OverBudget), ("not JSON", CoverageReason::ParseError)]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let version = dir.path().join("abcdefghijklmnopabcdefghijklmnop/1.0_0");
+        fs::create_dir_all(&version).unwrap();
+        fs::write(version.join("manifest.json"), manifest).unwrap();
+        let (json, html) = (dir.path().join("report.json"), dir.path().join("report.html"));
+        let output = exposure(&[
+            "scan",
+            version.to_str().unwrap(),
+            "--json",
+            json.to_str().unwrap(),
+            "--html",
+            html.to_str().unwrap(),
+        ]);
+        let page = fs::read_to_string(&html).unwrap();
+        for said in [stdout(&output), stderr(&output), page] {
+            let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(said.contains("the scripts of 1 browser extension"), "{said}");
+            assert!(!said.contains("manifest was read"), "{said}");
+        }
+        let report: Report = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
+        let reasons: Vec<_> = report
+            .evidence
+            .iter()
+            .filter_map(|(_, record)| match record {
+                Record::Coverage(note) => Some(note.reason),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(reasons.len(), 2, "{reasons:?}");
+        assert!(reasons.contains(&reason) && reasons.contains(&CoverageReason::CodeNotRead));
+    }
 }

@@ -37,6 +37,9 @@ pub struct NotChecked {
     /// What was not checked, such as `Google Chrome's extensions`, or the
     /// name of a package that could not be read.
     pub what: String,
+    /// The same without how many, so that two scans with the same gap have
+    /// the same words for it.
+    pub part: String,
     /// Why, in one sentence.
     pub why: &'static str,
     /// What a person can do to have it checked, in one sentence, when there
@@ -141,7 +144,7 @@ pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<NotRead> 
     }
     if !extensions.is_empty() {
         add(format!(
-            "the scripts of {}: of each, only the manifest was read",
+            "the scripts of {}",
             plural(extensions.len() as u64, "browser extension", "browser extensions"),
         ));
     }
@@ -227,49 +230,51 @@ pub fn not_checked(evidence: &EvidenceSet) -> Vec<NotChecked> {
         .map(|((kind, _, id), (reason, count))| {
             let privilege = reason == CoverageReason::NoPrivilege;
             match (kind, Browser::from_id(id)) {
-                (SubjectKind::Browser, Some(browser)) => NotChecked {
-                    kind,
-                    browser: Some(browser),
-                    what: if read.contains(&browser) {
-                        format!("some of {}'s extensions", browser.name())
-                    } else {
-                        format!("{}'s extensions", browser.name())
-                    },
-                    why: if privilege {
-                        "macOS did not let the scan read its profile folder."
-                    } else {
-                        "Its profile folder could not be read."
-                    },
-                    step: privilege.then(|| format!("To include them, {FULL_DISK_ACCESS}.")),
-                },
-                (SubjectKind::Folders, _) => NotChecked {
-                    kind,
-                    browser: None,
-                    what: format!(
-                        "{} in {}",
-                        plural(count.into(), "folder", "folders"),
-                        match id {
-                            FOLDERS_SYSTEM => "/Applications",
-                            FOLDERS_HOME => "~/Applications",
-                            _ => "a folder that was given",
-                        }
-                    ),
-                    why: if privilege {
-                        "The scan was not allowed to look inside, so no app in there is in this \
-                         report."
-                    } else {
-                        "The system refused the read, so no app in there is in this report."
-                    },
-                    step: privilege.then(|| {
-                        String::from(
-                            "To include them, let your account read the folder and scan again.",
-                        )
-                    }),
-                },
+                (SubjectKind::Browser, Some(browser)) => {
+                    let some = if read.contains(&browser) { "some of " } else { "" };
+                    let what = format!("{some}{}'s extensions", browser.name());
+                    NotChecked {
+                        kind,
+                        browser: Some(browser),
+                        part: what.clone(),
+                        what,
+                        why: if privilege {
+                            "macOS did not let the scan read its profile folder."
+                        } else {
+                            "Its profile folder could not be read."
+                        },
+                        step: privilege.then(|| format!("To include them, {FULL_DISK_ACCESS}.")),
+                    }
+                }
+                (SubjectKind::Folders, _) => {
+                    let place = match id {
+                        FOLDERS_SYSTEM => "/Applications",
+                        FOLDERS_HOME => "~/Applications",
+                        _ => "a folder that was given",
+                    };
+                    NotChecked {
+                        kind,
+                        browser: None,
+                        what: format!("{} in {place}", plural(count.into(), "folder", "folders")),
+                        part: format!("folders in {place}"),
+                        why: if privilege {
+                            "The scan was not allowed to look inside, so no app in there is in \
+                             this report."
+                        } else {
+                            "The system refused the read, so no app in there is in this report."
+                        },
+                        step: privilege.then(|| {
+                            String::from(
+                                "To include them, let your account read the folder and scan again.",
+                            )
+                        }),
+                    }
+                }
                 (SubjectKind::Extension, _) => NotChecked {
                     kind,
                     browser: None,
                     what: format!("the extension {id}"),
+                    part: format!("the extension {id}"),
                     why: if privilege {
                         "macOS did not let the scan read it."
                     } else {
@@ -281,6 +286,7 @@ pub fn not_checked(evidence: &EvidenceSet) -> Vec<NotChecked> {
                     kind,
                     browser: None,
                     what: String::from(id),
+                    part: String::from(id),
                     why: if privilege {
                         "macOS did not let the scan read it."
                     } else {

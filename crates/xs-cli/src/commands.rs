@@ -810,12 +810,15 @@ pub(crate) fn diff(args: &args::Diff) -> Result<Gate> {
              may come from the rules rather than from the apps"
         );
     }
-    if let Some(differ) = diff.reads_differ() {
+    if !diff.same_reads {
         let _ = writeln!(
             std::io::stderr(),
             "exposure: the two scans did not read the same things, so a difference may come from \
-             that rather than from the apps: {differ}"
+             that rather than from the apps:"
         );
+        for differ in diff.reads_differ() {
+            let _ = writeln!(std::io::stderr(), "exposure:   {differ}");
+        }
     }
     let describe =
         |claim: &xs_model::Claim, was: Option<&xs_model::Claim>| diff.describe(&pack, claim, was);
@@ -989,6 +992,7 @@ mod tests {
             kind,
             browser: None,
             what: String::from("x"),
+            part: String::from("x"),
             why: "y",
             step: None,
         };

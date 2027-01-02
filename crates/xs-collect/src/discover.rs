@@ -287,9 +287,11 @@ fn search_folder(
             Ok(metadata) => metadata,
             Err(error) => {
                 // A folder can be listed and still not say what its entries
-                // are. An entry that is gone, or a link to nothing, is not
-                // something that was kept from the scan.
-                if error.kind() == io::ErrorKind::PermissionDenied {
+                // are. An entry that is gone, or a link to nothing or to
+                // something out of reach, says nothing of this folder.
+                let denied = |error: &io::Error| error.kind() == io::ErrorKind::PermissionDenied;
+                if denied(&error) && fs::symlink_metadata(&path).is_err_and(|error| denied(&error))
+                {
                     found.locked.insert((searched, refusal(&error), folder.to_path_buf()));
                 }
                 continue;
@@ -332,6 +334,8 @@ fn search_folder(
             {
                 found.locked.insert((searched, refusal(&error), path));
             }
+        } else if browser::is_locked_version_folder(&path) && !linked() {
+            found.locked.insert((searched, CoverageReason::NoPrivilege, path));
         }
     }
     Ok(())
@@ -438,6 +442,68 @@ mod tests {
             assert_eq!(note.location.as_ref().map(RelPath::as_str), place);
             assert_eq!(note.count, 2);
         }
+    }
+
+    /// A link into a folder that is out of reach says nothing of the folder
+    /// the link is in, which was read.
+    #[test]
+    fn a_link_to_something_out_of_reach_does_not_lock_the_folder_it_is_in() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tree();
+        let private = dir.path().join("Elsewhere");
+        let apps = dir.path().join("Apps");
+        symlink(private.join("Five.app"), apps.join("Tool.app")).unwrap();
+        symlink(private.join("notes.txt"), apps.join("Utilities/notes.txt")).unwrap();
+        let mode = |mode| fs::set_permissions(&private, fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o000);
+        let found = artifacts(&[apps]).unwrap();
+        mode(0o700);
+        if found.bundles.len() == 4 {
+            // Run with privileges that ignore the folder's mode.
+            return;
+        }
+        assert_eq!(found.locked, BTreeMap::new());
+        assert_eq!(
+            names(dir.path(), &found.bundles),
+            ["Apps/One.app", "Apps/Two.APP", "Apps/Utilities/Three.app"]
+        );
+    }
+
+    /// The version folder of an extension that cannot be looked into is
+    /// counted from wherever the search starts, and a link to one is not.
+    #[test]
+    fn a_locked_version_folder_is_counted() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let extensions = dir.path().join("Extensions");
+        let id = extensions.join("abcdefghijklmnopabcdefghijklmnop");
+        let other = extensions.join("ponmlkjihgfedcbaponmlkjihgfedcba");
+        for version in [id.join("1.0_0"), other.join("2.0_0")] {
+            fs::create_dir_all(&version).unwrap();
+            fs::write(version.join("manifest.json"), b"{}").unwrap();
+        }
+        let locked = id.join("1.0_0");
+        symlink(&locked, other.join("3.0_0")).unwrap();
+        let mode = |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
+        for bits in [0o000, 0o400] {
+            mode(bits);
+            let found = [&extensions, &id].map(|path| artifacts(std::slice::from_ref(path)));
+            let ignored = fs::symlink_metadata(locked.join("manifest.json")).is_ok();
+            mode(0o700);
+            if ignored {
+                // Run with privileges that ignore the folder's mode.
+                return;
+            }
+            let [all, one] = found.map(Result::unwrap);
+            let expected = BTreeMap::from([((Searched::Given, CoverageReason::NoPrivilege), 1)]);
+            assert_eq!(all.locked, expected);
+            assert_eq!(one.locked, expected);
+            assert_eq!(all.extensions.len(), 1);
+            assert!(one.extensions.is_empty());
+        }
+        let open = artifacts(&[extensions]).unwrap();
+        assert!(open.locked.is_empty());
+        assert_eq!(open.extensions.len(), 2);
     }
 
     #[test]

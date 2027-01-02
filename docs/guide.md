@@ -66,7 +66,7 @@ $ exposure scan tests/fixtures/macos tests/fixtures/browser
 exposure: scanned 2 apps and 1 browser extension (9 files, 6116 bytes): 8 claims, 1 coverage note
 exposure: headline: 0 companies at contacts or above, 1 company at contains, 1 app with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
-exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it); the HTTP cache each scanned app keeps in your home folder (--app-cache reads it); the scripts of 1 browser extension: of each, only the manifest was read
+exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it); the HTTP cache each scanned app keeps in your home folder (--app-cache reads it); the scripts of 1 browser extension
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 2 apps read
 
 App
@@ -94,7 +94,7 @@ Not read
     being opened (--installed-items reads it)
   - the HTTP cache each scanned app keeps in your home folder (--app-cache reads
     it)
-  - the scripts of 1 browser extension: of each, only the manifest was read
+  - the scripts of 1 browser extension
   - 1 coverage note: what the scan set aside or could not interpret, each in the
     report with its reason
 
@@ -417,7 +417,7 @@ $ exposure scan tests/fixtures/browser/Extensions tests/fixtures/browser/addon@e
 exposure: scanned 0 apps and 3 browser extensions (4 files, 1436 bytes): 9 claims, 3 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
-exposure: not read: the scripts of 3 browser extensions: of each, only the manifest was read
+exposure: not read: the scripts of 3 browser extensions
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 0 apps read
 
 Example Proxy 0.9.1 (Firefox extension)
@@ -429,7 +429,7 @@ Example Helper 2.1.0 (Chromium-family browser extension)
 No finding in 1 other browser extension.
 
 Not read
-  - the scripts of 3 browser extensions: of each, only the manifest was read
+  - the scripts of 3 browser extensions
   - 3 coverage notes: what the scan set aside or could not interpret, each in
     the report with its reason
 
@@ -604,7 +604,11 @@ checked: those `NEW` adds, and those that meet it in `NEW` but did not in
 When the two reports were made with different rule packs, the summary says
 that a difference may come from the rules rather than from the apps. In the
 next release it also says when the two scans did not read the same things,
-such as when only one of them had `--app-cache`.
+such as when only one of them had `--app-cache`, or when only one of them
+could not look into a folder or read a browser's extensions, and which one.
+It is a warning: the findings listed and the exit status stay the same. The
+document has it as `same_reads`. A report from 0.3.0 or older does not say
+which folders its scan could not look into, so those are not compared with it.
 
 ## What it finds
 

@@ -1088,10 +1088,9 @@ pub enum CoverageReason {
     /// app's, and it was not read for any of them.
     SharedName,
     /// Code that belongs to the subject was not read at all. From the
-    /// collector of browser extensions: its scripts, since only its manifest
-    /// was. From the collector of macOS bundles: the app itself, since the
-    /// bundle looks like a launcher that fetches the app and starts it from
-    /// outside the bundle.
+    /// collector of browser extensions: its scripts. From the collector of
+    /// macOS bundles: the app itself, since the bundle looks like a launcher
+    /// that fetches the app and starts it from outside the bundle.
     CodeNotRead,
 }
 

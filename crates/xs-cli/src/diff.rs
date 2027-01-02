@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use xs_model::claim::{self, ClaimKey, ClaimObject, Party};
 use xs_model::pack::PackRef;
-use xs_model::record::{EdgeType, Grade, Platform, Record};
+use xs_model::record::{EdgeType, Grade, Platform, Record, SubjectKind};
 use xs_model::report::{AlsoRead, ScanScope, Scanner};
 use xs_model::{Claim, Pack, Report, access, permission};
 
@@ -176,9 +176,10 @@ pub(crate) struct Diff<'a> {
     pub(crate) new: Made<'a>,
     /// Whether the two reports were derived with the same rule packs.
     pub(crate) same_rules: bool,
-    /// Whether the two scans covered the same kind of place and read the
-    /// same things besides the apps. If not, a finding can be in one report
-    /// alone because only one scan looked for it.
+    /// Whether the two scans covered the same kind of place, read the same
+    /// things besides the apps, and could not read the same parts. If not, a
+    /// finding can be in one report alone because only one scan looked for
+    /// it, or could.
     pub(crate) same_reads: bool,
     pub(crate) totals: Totals,
     /// The apps with a change, ordered by name as a reader sees it.
@@ -190,6 +191,9 @@ pub(crate) struct Diff<'a> {
     /// The name of each app that declares one, for `--fail-on`.
     #[serde(skip)]
     names: BTreeMap<AppKey<'a>, &'a str>,
+    /// What one scan read and the other did not, for the summary.
+    #[serde(skip)]
+    reads_differ: Vec<String>,
 }
 
 /// Compares `old` with `new`.
@@ -257,17 +261,97 @@ pub(crate) fn compare<'a>(old: &'a Report, new: &'a Report) -> Diff<'a> {
             |app: &AppDiff<'a>| (app.name.unwrap_or(app.id).to_lowercase(), app.platform, app.id);
         order(a).cmp(&order(b))
     });
+    let reads_differ = reads_differ(old, new);
     Diff {
         schema: SCHEMA,
         old: made(old),
         new: made(new),
         same_rules: old.packs == new.packs,
-        same_reads: old.scope == new.scope && old.also_read == new.also_read,
+        same_reads: reads_differ.is_empty(),
         totals,
         apps,
         pairs,
         names,
+        reads_differ,
     }
+}
+
+/// What one of the two scans read and the other did not: what each was asked
+/// to read, where it looked, and the parts only one of them could not read.
+fn reads_differ(old: &Report, new: &Report) -> Vec<String> {
+    let mut lines = Vec::new();
+    for kind in AlsoRead::ALL {
+        let which = match (old.also_read.contains(&kind), new.also_read.contains(&kind)) {
+            (true, false) => "old",
+            (false, true) => "new",
+            _ => continue,
+        };
+        lines.push(format!("only the {which} one {} {}", kind.verb(), kind.unread_words()));
+    }
+    if old.scope != new.scope {
+        let covered = |scope| match scope {
+            Some(ScanScope::Installed) => "covered the installed apps",
+            Some(ScanScope::Given) => "covered the paths it was given",
+            None => "does not say where it looked",
+        };
+        lines.push(format!(
+            "the old one {}, and the new one {}",
+            covered(old.scope),
+            covered(new.scope)
+        ));
+    }
+    let (mut before, mut after) = (unread_parts(old), unread_parts(new));
+    if !(notes_locked_folders(old) && notes_locked_folders(new)) {
+        for parts in [&mut before, &mut after] {
+            parts.retain(|(kind, _)| *kind != SubjectKind::Folders);
+        }
+    }
+    for (which, own, other) in [("old", &before, &after), ("new", &after, &before)] {
+        let mut named = Vec::new();
+        let (mut extensions, mut unread_apps) = (0, 0);
+        for (kind, part) in own.difference(other) {
+            match kind {
+                SubjectKind::Browser | SubjectKind::Folders => named.push(part.clone()),
+                SubjectKind::Extension => extensions += 1,
+                SubjectKind::App => unread_apps += 1,
+            }
+        }
+        match extensions {
+            0 => {}
+            1 => named.push(String::from("1 extension")),
+            _ => named.push(format!("{extensions} extensions")),
+        }
+        if unread_apps > 0 {
+            named.push(apps(unread_apps));
+        }
+        if !named.is_empty() {
+            lines.push(format!("only the {which} one could not read {}", named.join(", ")));
+        }
+    }
+    lines
+}
+
+/// What the scan of `report` could not look at at all, without how many or
+/// why.
+fn unread_parts(report: &Report) -> BTreeSet<(SubjectKind, String)> {
+    xs_render::not_checked(&report.evidence)
+        .into_iter()
+        .map(|item| (item.kind, item.part))
+        .collect()
+}
+
+/// The scanner version and the version of the core rules of the first build
+/// whose reports have a note for a folder the scan could not look into.
+const FIRST_TO_NOTE_LOCKED_FOLDERS: ([u32; 3], u32) = ([0, 3, 0], 10);
+
+/// Whether the build that made `report` notes a folder it could not look
+/// into. In the report of an older one, no such note means nothing.
+fn notes_locked_folders(report: &Report) -> bool {
+    let (scanner, rules) = FIRST_TO_NOTE_LOCKED_FOLDERS;
+    let version: Vec<u32> =
+        report.scanner.version.split('.').map_while(|part| part.parse().ok()).collect();
+    let core = report.packs.iter().find(|pack| pack.layer == "core").map_or(0, |pack| pack.version);
+    (version.as_slice(), core) >= (scanner.as_slice(), rules)
 }
 
 fn made(report: &Report) -> Made<'_> {
@@ -280,35 +364,10 @@ fn made(report: &Report) -> Made<'_> {
 }
 
 impl<'a> Diff<'a> {
-    /// What one of the two scans read and the other did not, in plain
-    /// words; `None` when they read the same things.
-    pub(crate) fn reads_differ(&self) -> Option<String> {
-        if self.same_reads {
-            return None;
-        }
-        let mut parts = Vec::new();
-        for kind in AlsoRead::ALL {
-            let which =
-                match (self.old.also_read.contains(&kind), self.new.also_read.contains(&kind)) {
-                    (true, false) => "old",
-                    (false, true) => "new",
-                    _ => continue,
-                };
-            parts.push(format!("only the {which} one {} {}", kind.verb(), kind.unread_words()));
-        }
-        if self.old.scope != self.new.scope {
-            let covered = |scope| match scope {
-                Some(ScanScope::Installed) => "covered the installed apps",
-                Some(ScanScope::Given) => "covered the paths it was given",
-                None => "does not say where it looked",
-            };
-            parts.push(format!(
-                "the old one {}, and the new one {}",
-                covered(self.old.scope),
-                covered(self.new.scope)
-            ));
-        }
-        Some(parts.join("; "))
+    /// What one of the two scans read and the other did not, a short line
+    /// each in plain words; nothing when they read the same things.
+    pub(crate) fn reads_differ(&self) -> &[String] {
+        &self.reads_differ
     }
 
     /// Each finding of the new report with the same finding in the old

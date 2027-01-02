@@ -280,10 +280,9 @@ pub(crate) const NO_CACHE_FOUND: &str = "No HTTP cache of this app was found whe
      for one, so this report does not show who the app contacted. An app that is not built on \
      Chromium keeps its cache elsewhere.";
 
-/// What is said of a browser extension, of which only the manifest was read.
-pub(crate) const SCRIPTS_NOT_READ: &str = "Only the extension's manifest was read, not its \
-     scripts. So this report shows what the extension may access, and not which companies' code \
-     it ships.";
+/// What is said of a browser extension, whose scripts are never read.
+pub(crate) const SCRIPTS_NOT_READ: &str = "The extension's scripts were not read, so this report \
+     does not show which companies' code it ships.";
 
 /// Why something was not covered, in plain words.
 pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {

@@ -55,13 +55,14 @@ kinds of data the cached ones carried, in counts and never in values.
   - a folder the scan was not allowed to look into, inside one it searched.
     It is counted and not named. With `--fail-on`, the scan also says that no
     condition was checked against that part;
-  - the scripts of a browser extension, of which only the manifest is read;
+  - the scripts of a browser extension, which are not read;
   - the app behind a bundle that looks like a launcher, such as Discord's:
     the bundle fetches the app later and keeps it in another folder;
   - the HTTP cache of an app for which none was found.
 - **`exposure diff` says when the two scans read different things**, such as
-  only one with `--app-cache`, and which read what. A finding could look new
-  only because it was not looked for before. The JSON comparison has
+  only one with `--app-cache`, or only one that could not look into a folder
+  or read a browser's extensions, and which one it was. A finding could look
+  new only because it was not looked for before. The JSON comparison has
   `same_reads`, and for each side `scope` and `also_read`.
 
 ### Changed

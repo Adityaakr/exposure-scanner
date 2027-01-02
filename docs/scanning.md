@@ -267,7 +267,7 @@ $ exposure scan tests/fixtures/browser/Extensions tests/fixtures/browser/addon@e
 exposure: scanned 0 apps and 3 browser extensions (4 files, 1436 bytes): 9 claims, 3 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
-exposure: not read: the scripts of 3 browser extensions: of each, only the manifest was read
+exposure: not read: the scripts of 3 browser extensions
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 0 apps read
 ```
 
@@ -558,7 +558,7 @@ as "nothing found":
 | A `manifest.json` that is not JSON, or a message catalogue the name points at that is missing | `unrecognized`, `parse_error`, or `skipped`, `unreadable`, under the extension, with the place inside it |
 | Older version folders of a Chromium extension that an update left behind, next to the highest version, which is the one scanned | `skipped`, `superseded_version`, under the extension, with how many folders |
 | **Next release.** A folder inside one that was searched for apps, when the scan may not look into it | `skipped`, `no_privilege` or `unreadable`, by collector `discovery`, with how many folders and never their names. The subject is of the kind `folders`, with the id `given` for folders you named, and `system` or `home`, at `Applications/*`, for the installed apps. The top of the report, the table and standard error say "Not checked: 1 folder in a folder that was given", and a scan with `--fail-on` says that no condition was checked against that part |
-| **Next release.** The scripts of a browser extension, of which only the manifest is read | `skipped`, `code_not_read`, under the extension, by collector `browser.extension`. "Not read" says for how many extensions |
+| **Next release.** The scripts of a browser extension, which are not read | `skipped`, `code_not_read`, under the extension, by collector `browser.extension`. "Not read" says for how many extensions |
 | **Next release.** The app behind a bundle that looks like a launcher: it has settings named `launcher` in `Contents/Resources`, a program named after updating, installing or bootstrapping in `Contents/Helpers` or `Contents/MacOS`, and neither a browser engine nor Electron scripts | `skipped`, `code_not_read`, at the settings file, by collector `macos.bundle`. "Not read" names the app. Discord's download is such a bundle: the app itself is fetched later and kept in another folder |
 | An encrypted Mach-O binary | `skipped`, `encrypted_binary`; the ciphertext is not searched |
 | A zip64 archive or a DEX container file | `skipped`, `unsupported_format` |
