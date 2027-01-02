@@ -126,7 +126,7 @@ kinds of data the cached ones carried, in counts and never in values.
 - Findings at low confidence no longer count in the headline.
 - `Your report:` and the line about the results cache print `~` for the home
   folder.
-- The core rule pack is version 12.
+- The core rule pack is version 13.
 
 ### Fixed
 
