@@ -653,7 +653,7 @@ be valid for a scanner version; they are valid for one build.
 
 ## The built-in rule pack
 
-The signed pack in `rules/dist/` holds 89 rules. A scan looks for these and
+The signed pack in `rules/dist/` holds 95 rules. A scan looks for these and
 for nothing else, so a clean report does not mean an app is clean.
 
 | Category | SDKs |
@@ -669,7 +669,7 @@ for nothing else, so a clean report does not mean an app is clean.
 | Other, not counted | Firebase Cloud Messaging, Firebase Installations, Google DataTransport, Google Play Billing, App Center |
 | Content delivery (read from an app's HTTP cache only) | Amazon Web Services, Fastly, Cloudflare, Akamai, Microsoft Azure, Google Cloud, Vercel, Netlify, GitHub Pages, Heroku, Railway, Fly.io, Render, bunny.net, KeyCDN, Gcore, DigitalOcean Spaces, Imperva |
 | Components (no company) | Sparkle, Squirrel, electron-updater, PLCrashReporter |
-| Code that can inspect the device (no company) | Hardware identifier lookup; System information library; Installed app and running process listing; Virtual machine check; Keyboard and mouse monitoring outside the app; Screen capture; Network interface and nearby device listing; Graphics, audio and hardware readout in a page |
+| Code that can inspect the device (no company) | Hardware identifier lookup; System information library; Running program listing; Open window listing; Installed app lookup; Virtual machine check; Input monitoring outside the app; Key state lookup; Screen capture; Network interface listing; Wi-Fi network lookup; Bluetooth device lookup; Local network discovery; Device detail readout in a page |
 
 **Fraud and bot detection** is a category of its own and is not counted in
 the headline: such a service is often there to protect an account, and it
@@ -683,7 +683,9 @@ under the app's own domain, its DNS aliases and the name its certificate
 was issued to, so that an app's own server behind such a network is reported
 as that and not as a hidden third party.
 
-**Code that can inspect the device** is found by what the code calls: an npm
+**Code that can inspect the device** has one name for each ability, so that a
+name never says more than the marker under it. It is found by what the code
+calls: an npm
 package such as `node-machine-id`; a call in a script such as
 `desktopCapturer.getSources(`; the name of a system function a binary or a
 native module imports, such as `_CGEventTapCreate`. A marker that real apps

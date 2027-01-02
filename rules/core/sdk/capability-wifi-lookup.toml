@@ -1,0 +1,17 @@
+id = "sdk/capability-wifi-lookup"
+name = "Wi-Fi network lookup"
+# The Wi-Fi network the device is on, or those around it.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/documentation/corewlan/cwinterface/scanfornetworks(withname:)",
+    "https://developer.apple.com/documentation/corewlan/cwwificlient",
+    "https://registry.npmjs.org/node-wifi",
+]
+
+[match]
+npm_package = ["node-wifi"]
+macho_token = [
+    { lit = "CWWiFiClient", at = "word" },
+    { lit = "scanForNetworksWithName:error:", at = "word" },
+]

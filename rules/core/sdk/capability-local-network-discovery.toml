@@ -1,0 +1,16 @@
+id = "sdk/capability-local-network-discovery"
+name = "Local network discovery"
+# What else is on the local network: the services other devices announce,
+# or the devices themselves.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/documentation/foundation/netservicebrowser",
+    "https://registry.npmjs.org/arp-a",
+    "https://registry.npmjs.org/bonjour-service",
+    "https://registry.npmjs.org/local-devices",
+]
+
+[match]
+npm_package = ["arp-a", "bonjour-service", "local-devices"]
+macho_token = [{ lit = "NSNetServiceBrowser", at = "word" }]

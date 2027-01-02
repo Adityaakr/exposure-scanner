@@ -1,0 +1,17 @@
+id = "sdk/capability-bluetooth-lookup"
+name = "Bluetooth device lookup"
+# The Bluetooth devices the computer is paired with, or those around it.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/documentation/corebluetooth/cbcentralmanager/scanforperipherals(withservices:options:)",
+    "https://developer.apple.com/documentation/iobluetooth/iobluetoothdevice",
+    "https://registry.npmjs.org/@abandonware/noble",
+]
+
+[match]
+npm_package = ["@abandonware/noble"]
+macho_token = [
+    { lit = "IOBluetoothDevice", at = "word" },
+    { lit = "scanForPeripheralsWithServices:options:", at = "word" },
+]

@@ -26,7 +26,7 @@ flowchart LR
         AN["Android: zip, DEX, manifest,<br/>resource table (APK and bundle)"]
         BX["Browser extensions:<br/>manifest.json"]
     end
-    RP[("Signed rule pack<br/>89 rules, company map")] --> MT
+    RP[("Signed rule pack<br/>95 rules, company map")] --> MT
     COL --> MT["Matchers<br/>literal tokens with boundaries"]
     MT --> EV[("Evidence set<br/>records keyed by SHA-256")]
     COL -- "permissions, declared hosts" --> EV

@@ -1,0 +1,13 @@
+id = "sdk/capability-network-interfaces"
+name = "Network interface listing"
+# The network cards of the device with their addresses. Web servers read
+# them too, to print the address they answer on: it is not a look at what
+# else is on the network.
+component = true
+category = "device_inspection"
+sources = [
+    "https://nodejs.org/api/os.html",
+]
+
+[match]
+content_literal = [{ lit = "networkInterfaces", at = "word" }]

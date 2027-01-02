@@ -27,7 +27,7 @@ Milestone 1 in detail:
 |---|---|
 | Workspace, guardrails, CI on Linux and macOS | Done |
 | Evidence format v1: canonical JSON, record ids, evidence set | Done |
-| Rule pack: source format, compiler and lints, signature check, signed built-in pack of 89 rules | Done |
+| Rule pack: source format, compiler and lints, signature check, signed built-in pack of 95 rules | Done |
 | Match engine: literal search with boundaries, exact and prefix tables, false-positive controls | Done |
 | Collectors: macOS bundles, Electron apps, Android packages | Done |
 | Browser extension collector (ahead of milestone 2) | Done |

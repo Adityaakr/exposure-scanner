@@ -1,0 +1,12 @@
+id = "sdk/capability-key-state"
+name = "Key state lookup"
+# Whether one key is held down at the moment of asking. It gives no stream
+# of key presses, so it is not called monitoring.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/documentation/coregraphics/cgeventsource/keystate(_:key:)",
+]
+
+[match]
+macho_token = [{ lit = "_CGEventSourceKeyState", at = "word" }]

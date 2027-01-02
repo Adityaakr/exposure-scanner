@@ -39,6 +39,13 @@ kinds of data the cached ones carried, in counts and never in values.
   whether it is empty, and reads the day of the request. No value, and no
   length of one, is printed, logged, cached or written. Every place that
   described this says so now, the line a scan prints included.
+- **Names of code that can inspect the device say one thing each.** "Network
+  interface and nearby device listing" was also said of an app that only lists
+  its own network addresses, "Installed app and running process listing" of one
+  that only lists windows, and "Keyboard and mouse monitoring" of one that only
+  asks whether a key is down. There are now fourteen names in place of eight,
+  one for each ability, and each rests on its own markers. In a comparison with
+  a report of 0.3.0 the old names show as removed and the new ones as added.
 - The core rule pack is version 10.
 
 ## 0.3.0 (2027-01-02)

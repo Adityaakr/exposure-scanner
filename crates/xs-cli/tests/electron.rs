@@ -314,8 +314,8 @@ fn logseq_reports_sentry_and_posthog_from_app_code() {
     // Among its packages is a web server, fastify, which lists the network
     // interfaces to say which addresses it listens on. One name in a
     // library's script: said, as what it is and where, at low confidence.
-    assert_eq!(capabilities(&report), ["sdk/capability-network-scan"]);
-    let listing = claim(&report, "sdk/capability-network-scan");
+    assert_eq!(capabilities(&report), ["sdk/capability-network-interfaces"]);
+    let listing = claim(&report, "sdk/capability-network-interfaces");
     assert_eq!(listing.confidence, Confidence::Low);
     assert_eq!(
         proofs(&report, listing),

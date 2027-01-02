@@ -1,5 +1,5 @@
 id = "sdk/capability-browser-fingerprint"
-name = "Graphics, audio and hardware readout in a page"
+name = "Device detail readout in a page"
 # Values a page can read that differ from one device to the next: the
 # graphics card's name, how audio is rendered, the number of processor cores
 # and the amount of memory. One of them alone is ordinary; a script that

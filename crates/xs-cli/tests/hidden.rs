@@ -521,7 +521,7 @@ fn the_table_names_each_host_of_the_app_s_own_and_who_answers_for_it() {
     let app = "
 Notes 3.1.0 (macOS app)
   Sift Science, Inc.
-    Sift                 Fraud and bot detection   contacts, high
+    Sift                 Fraud and bot detection  contacts, high
       The 2 requests of this kind in the cache carried:
         Account ID                  2 of 2
         Partner's user ID           0 of 2
@@ -541,22 +541,22 @@ Notes 3.1.0 (macOS app)
       A cache keeps only some of the requests an app made, so none found here
       does not prove that none was sent.
   FingerprintJS, Inc.
-    Fingerprint          Fraud and bot detection   contains, medium
+    Fingerprint          Fraud and bot detection  contains, medium
   Amazon Web Services, Inc.
-    Amazon Web Services  Content delivery          contacts, high
+    Amazon Web Services  Content delivery         contacts, high
   Behind a first-party name
-    s-cdn.example.com                              contacts, high
+    s-cdn.example.com                             contacts, high
       Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a
       certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).
-    status.example.com                             contacts, high
+    status.example.com                            contacts, high
       Answered under the name hosted.example.org. Who runs example.org is not
       known to this report: it may be the publisher's own.
   Code that can inspect the device
-    Hardware identifier lookup                     contains, high
-    Installed app and running process listing      contains, medium
-    Keyboard and mouse monitoring outside the app  contains, medium
-    Network interface and nearby device listing    contains, medium
-    Screen capture                                 contains, medium
+    Hardware identifier lookup                    contains, high
+    Input monitoring outside the app              contains, medium
+    Network interface listing                     contains, medium
+    Open window listing                           contains, medium
+    Screen capture                                contains, medium
   Permissions: 2 (Background program at login, Link to browser extensions)
 
 contains: the app ships the code; that does not show that it runs.
@@ -1265,7 +1265,7 @@ fn code_that_can_inspect_the_device_is_a_graded_capability_and_not_a_company() {
         [(MatcherKind::MachoToken, "_CGEventTapCreate", 1, None)]
     );
     assert_eq!(
-        found("sdk/capability-process-list"),
+        found("sdk/capability-window-list"),
         [(MatcherKind::MachoToken, "_CGWindowListCopyWindowInfo", 1, None)]
     );
     assert_eq!(
@@ -1273,7 +1273,7 @@ fn code_that_can_inspect_the_device_is_a_graded_capability_and_not_a_company() {
         [(MatcherKind::ContentLiteral, "desktopCapturer.getSources(", 1, Some("main.js"))]
     );
     assert_eq!(
-        found("sdk/capability-network-scan"),
+        found("sdk/capability-network-interfaces"),
         [(MatcherKind::ContentLiteral, "networkInterfaces", 1, Some("main.js"))]
     );
     assert_eq!(
@@ -1305,7 +1305,7 @@ fn code_that_can_inspect_the_device_is_a_graded_capability_and_not_a_company() {
     let text = words(&page);
     for sentence in [
         "Code that can inspect the device",
-        "Keyboard and mouse monitoring outside the app",
+        "Input monitoring outside the app",
         "It does not show that the code runs, what it is used for, or that anything it reads \
          leaves the device",
     ] {

@@ -294,21 +294,26 @@ fn alttab_reports_app_center() {
     // AltTab switches windows: it lists the windows of other apps, watches
     // for its shortcut while another app has the keyboard, and captures
     // windows for their thumbnails. Its main binary imports the calls for
-    // each, and the scan says so without a company to name.
+    // each and for whether a key is down, and the scan says so without a
+    // company to name.
     assert_eq!(
         components(&report),
         [
             "sdk/capability-input-monitoring",
+            "sdk/capability-key-state",
             "sdk/capability-process-list",
             "sdk/capability-screen-capture",
+            "sdk/capability-window-list",
             "sdk/plcrashreporter",
             "sdk/sparkle"
         ]
     );
     for capability in [
         "sdk/capability-input-monitoring",
+        "sdk/capability-key-state",
         "sdk/capability-process-list",
         "sdk/capability-screen-capture",
+        "sdk/capability-window-list",
     ] {
         let claim = claim(&report, capability);
         assert_eq!(claim.category, "device_inspection");
@@ -380,7 +385,7 @@ fn maccy_reports_no_sdk_and_a_graded_update_feed() {
     assert_eq!(company_claims(&report), []);
     // A clipboard manager that shows its window over the one in front: its
     // binary imports the call that lists the windows on screen.
-    assert_eq!(components(&report), ["sdk/capability-process-list", "sdk/sparkle"]);
+    assert_eq!(components(&report), ["sdk/capability-window-list", "sdk/sparkle"]);
     assert_feed(&report, "raw.githubusercontent.com", Some("microsoft"), Party::Third);
     assert_eq!(claim(&report, "raw.githubusercontent.com").vendor, unlisted("p0deje.org"));
     // Sandboxed, with no entitlement to open a connection.

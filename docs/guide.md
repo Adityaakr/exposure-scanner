@@ -172,18 +172,18 @@ the app is Logseq 2.0.2, in the current folder:
 $ exposure scan --table-only Logseq.app
 App
   Company
-    What was found     Category                  Grade, confidence
+    What was found    Category         Grade, confidence
 
 Logseq 2.0.2 (macOS app)
   PostHog Inc.
-    PostHog            Analytics                 contains, medium
+    PostHog           Analytics        contains, medium
   Functional Software, Inc. (Sentry)
-    Sentry             Crash reporting           contains, medium
+    Sentry            Crash reporting  contains, medium
   Code that can inspect the device
-    Network interface and nearby device listing  contains, low
+    Network interface listing          contains, low
   No company named
-    electron-updater   Component                 contains, high
-    Squirrel           Component                 contains, high
+    electron-updater  Component        contains, high
+    Squirrel          Component        contains, high
   Permissions: 4 (Bluetooth, Camera, Microphone, System audio)
 
 contains: the app ships the code; that does not show that it runs.
@@ -225,11 +225,11 @@ exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 ap
 
 App
   Company
-    What was found       Category                  Grade, confidence
+    What was found       Category                 Grade, confidence
 
 Notes 3.1.0 (macOS app)
   Sift Science, Inc.
-    Sift                 Fraud and bot detection   contacts, high
+    Sift                 Fraud and bot detection  contacts, high
       The 2 requests of this kind in the cache carried:
         Account ID                  2 of 2
         Partner's user ID           0 of 2
@@ -249,22 +249,22 @@ Notes 3.1.0 (macOS app)
       A cache keeps only some of the requests an app made, so none found here
       does not prove that none was sent.
   FingerprintJS, Inc.
-    Fingerprint          Fraud and bot detection   contains, medium
+    Fingerprint          Fraud and bot detection  contains, medium
   Amazon Web Services, Inc.
-    Amazon Web Services  Content delivery          contacts, high
+    Amazon Web Services  Content delivery         contacts, high
   Behind a first-party name
-    s-cdn.example.com                              contacts, high
+    s-cdn.example.com                             contacts, high
       Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a
       certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).
-    status.example.com                             contacts, high
+    status.example.com                            contacts, high
       Answered under the name hosted.example.org. Who runs example.org is not
       known to this report: it may be the publisher's own.
   Code that can inspect the device
-    Hardware identifier lookup                     contains, high
-    Installed app and running process listing      contains, medium
-    Keyboard and mouse monitoring outside the app  contains, medium
-    Network interface and nearby device listing    contains, medium
-    Screen capture                                 contains, medium
+    Hardware identifier lookup                    contains, high
+    Input monitoring outside the app              contains, medium
+    Network interface listing                     contains, medium
+    Open window listing                           contains, medium
+    Screen capture                                contains, medium
 
 contains: the app ships the code; that does not show that it runs.
 contacts: the app's cache has an answer from there; by itself not what was sent.
@@ -357,17 +357,17 @@ exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 ap
 
 App
   Company
-    What was found       Category                  Grade, confidence
+    What was found  Category                 Grade, confidence
 
 Notes 3.1.0 (macOS app)
   FingerprintJS, Inc.
-    Fingerprint          Fraud and bot detection   contains, medium
+    Fingerprint     Fraud and bot detection  contains, medium
   Code that can inspect the device
-    Hardware identifier lookup                     contains, high
-    Installed app and running process listing      contains, medium
-    Keyboard and mouse monitoring outside the app  contains, medium
-    Network interface and nearby device listing    contains, medium
-    Screen capture                                 contains, medium
+    Hardware identifier lookup               contains, high
+    Input monitoring outside the app         contains, medium
+    Network interface listing                contains, medium
+    Open window listing                      contains, medium
+    Screen capture                           contains, medium
   Permissions: 2 (Background program at login, Link to browser extensions)
 
 contains: the app ships the code; that does not show that it runs.
@@ -533,7 +533,7 @@ than once. The findings are plain JSON:
 
 ```console
 $ jq -r '.claims[] | select(.type == "channel") | [.grade, .confidence, .object.name, .company // "-", .category] | @tsv' logseq.json
-contains	low	Network interface and nearby device listing	-	device_inspection
+contains	low	Network interface listing	-	device_inspection
 contains	high	electron-updater	-	component
 contains	medium	PostHog	posthog	analytics
 contains	medium	Sentry	sentry	crash_reporting
@@ -605,13 +605,13 @@ that a difference may come from the rules rather than from the apps.
 | **Browser extensions with powerful permissions** | May read and change data on every website you visit; may read your browsing history | `manifest.json` of every extension in your Chrome, Edge, Brave, Arc, Dia, Vivaldi, Chromium and Firefox profiles |
 | **Fraud, bot-detection and device-fingerprinting services** | Sift, Fingerprint, DataDome, hCaptcha: services that collect what tells one device from another | The same markers as any SDK; with `--app-cache`, the hosts the app's own HTTP cache holds an answer from, and the DNS aliases stored with those answers |
 | **A third party behind a first-party name** | `s-cdn.example.com`, a host under the app publisher's own domain, answered by a server of Sift Science, Inc. | With `--app-cache`: the DNS alias the app's own HTTP cache stored for that host, and the certificate when it agrees |
-| **Code that can inspect the device** | Keyboard and mouse monitoring outside the app, screen capture, hardware identifiers, listing other apps and windows | The names of the system functions a binary or native module imports, npm packages, and names in Electron scripts. Reported as what the app is able to do, with no company |
+| **Code that can inspect the device** | Input monitoring outside the app, screen capture, hardware identifiers, listing running programs and open windows | The names of the system functions a binary or native module imports, npm packages, and names in Electron scripts. Reported as what the app is able to do, with no company |
 | **What an app set up outside its bundle** | A job that starts one of its programs at login; a file in a browser's folder that lets two extensions start one | Job files in the `LaunchAgents` and `LaunchDaemons` folders, helper tools, login items, and Native Messaging manifests in the folders of browsers |
 
-The built-in rule pack has 89 rules: 63 SDKs and services across analytics,
+The built-in rule pack has 95 rules: 63 SDKs and services across analytics,
 advertising, attribution, profiling, session replay, crash reporting, customer
 messaging and fraud and bot detection; 18 delivery networks and hosting
-platforms, so that an app's own server behind one is named as that; and 8
+platforms, so that an app's own server behind one is named as that; and 14
 kinds of code that can inspect the device ([full
 list](scanning.md#the-built-in-rule-pack)). How the last four rows came
 about, and what they cannot show: [Hidden modules](hidden-modules.md).

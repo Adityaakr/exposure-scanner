@@ -1,25 +1,18 @@
 id = "sdk/capability-process-list"
-name = "Installed app and running process listing"
-# What else is installed or running on the device: other apps, their
-# processes and their windows.
+name = "Running program listing"
+# Which apps or processes are running on the device.
 component = true
 category = "device_inspection"
 sources = [
     "https://developer.apple.com/documentation/appkit/nsworkspace/runningapplications",
-    "https://developer.apple.com/documentation/coregraphics/cgwindowlistcopywindowinfo(_:_:)",
-    "https://developer.apple.com/documentation/coreservices/1449290-lscopyapplicationurlsforbundleid",
     "https://github.com/apple-oss-distributions/xnu/blob/main/libsyscall/wrappers/libproc/libproc.h",
-    "https://registry.npmjs.org/active-win",
     "https://registry.npmjs.org/find-process",
-    "https://registry.npmjs.org/get-windows",
     "https://registry.npmjs.org/ps-list",
 ]
 
 [match]
-npm_package = ["active-win", "find-process", "get-windows", "ps-list"]
+npm_package = ["find-process", "ps-list"]
 macho_token = [
-    { lit = "_CGWindowListCopyWindowInfo", at = "word" },
-    { lit = "_LSCopyApplicationURLsForBundleIdentifier", at = "word" },
     { lit = "_proc_listallpids", at = "word" },
     { lit = "_proc_listpids", at = "word" },
     { lit = "runningApplications", at = "word" },

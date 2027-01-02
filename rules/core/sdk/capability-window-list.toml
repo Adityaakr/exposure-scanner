@@ -1,0 +1,14 @@
+id = "sdk/capability-window-list"
+name = "Open window listing"
+# The windows that are open on the screen, those of other apps included.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/documentation/coregraphics/cgwindowlistcopywindowinfo(_:_:)",
+    "https://registry.npmjs.org/active-win",
+    "https://registry.npmjs.org/get-windows",
+]
+
+[match]
+npm_package = ["active-win", "get-windows"]
+macho_token = [{ lit = "_CGWindowListCopyWindowInfo", at = "word" }]

@@ -1,0 +1,11 @@
+id = "sdk/capability-installed-app-lookup"
+name = "Installed app lookup"
+# Whether an app with a given identifier is installed, and where.
+component = true
+category = "device_inspection"
+sources = [
+    "https://developer.apple.com/documentation/coreservices/1449290-lscopyapplicationurlsforbundleid",
+]
+
+[match]
+macho_token = [{ lit = "_LSCopyApplicationURLsForBundleIdentifier", at = "word" }]

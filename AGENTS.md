@@ -120,7 +120,7 @@ exposure 0.3.0
 $ exposure --help | grep -c -e '--app-cache'
 3
 $ exposure rules show | sed -n '2p'
-89 rules
+95 rules
 ```
 
 An older build lacks some of what this file describes. `main` prints the
@@ -130,8 +130,8 @@ not tell those two apart. The other two lines show what a build has:
 | Build | `--app-cache` in `--help` | Rules | Has |
 |---|---|---|---|
 | `exposure 0.2.0` | 0 | 48 | `scan`, `report`, `diff`, `rules`, `--json`, `--html`, `--no-open`, `--no-cache`, `--threads`, `--fail-on` |
-| `exposure 0.3.0` | 2 | 89 or more | The same, and the findings table with `--no-table` and `--table-only`, `--app-cache`, `--installed-items`, and the rules for fraud and bot detection, delivery networks and code that can inspect the device |
-| `main`, **next release** | 3 | 89 or more | The same, and `--show-titles`, and `carried` in the report |
+| `exposure 0.3.0` | 2 | 89 | The same, and the findings table with `--no-table` and `--table-only`, `--app-cache`, `--installed-items`, and the rules for fraud and bot detection, delivery networks and code that can inspect the device |
+| `main`, **next release** | 3 | 95 or more | The same, and `--show-titles`, and `carried` in the report |
 | `exposure 0.1.0` | 0 | 48 | No `diff` and no `--fail-on`: upgrade |
 
 When the installed build lacks an option, the command exits with status 2
@@ -474,10 +474,10 @@ Code that can inspect the device:
 ```console
 $ jq -r '.claims[] | select(.category == "device_inspection") | [.object.name, .grade, .confidence, .witnesses] | @tsv' notes.json
 Hardware identifier lookup	contains	high	3
-Keyboard and mouse monitoring outside the app	contains	medium	1
-Network interface and nearby device listing	contains	medium	1
-Installed app and running process listing	contains	medium	1
+Input monitoring outside the app	contains	medium	1
+Network interface listing	contains	medium	1
 Screen capture	contains	medium	1
+Open window listing	contains	medium	1
 ```
 
 What apps and extensions may access:
@@ -584,11 +584,11 @@ exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 ap
 
 App
   Company
-    What was found       Category                  Grade, confidence
+    What was found       Category                 Grade, confidence
 
 Notes 3.1.0 (macOS app)
   Sift Science, Inc.
-    Sift                 Fraud and bot detection   contacts, high
+    Sift                 Fraud and bot detection  contacts, high
       The 2 requests of this kind in the cache carried:
         Account ID                  2 of 2
         Partner's user ID           0 of 2
@@ -608,22 +608,22 @@ Notes 3.1.0 (macOS app)
       A cache keeps only some of the requests an app made, so none found here
       does not prove that none was sent.
   FingerprintJS, Inc.
-    Fingerprint          Fraud and bot detection   contains, medium
+    Fingerprint          Fraud and bot detection  contains, medium
   Amazon Web Services, Inc.
-    Amazon Web Services  Content delivery          contacts, high
+    Amazon Web Services  Content delivery         contacts, high
   Behind a first-party name
-    s-cdn.example.com                              contacts, high
+    s-cdn.example.com                             contacts, high
       Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a
       certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).
-    status.example.com                             contacts, high
+    status.example.com                            contacts, high
       Answered under the name hosted.example.org. Who runs example.org is not
       known to this report: it may be the publisher's own.
   Code that can inspect the device
-    Hardware identifier lookup                     contains, high
-    Installed app and running process listing      contains, medium
-    Keyboard and mouse monitoring outside the app  contains, medium
-    Network interface and nearby device listing    contains, medium
-    Screen capture                                 contains, medium
+    Hardware identifier lookup                    contains, high
+    Input monitoring outside the app              contains, medium
+    Network interface listing                     contains, medium
+    Open window listing                           contains, medium
+    Screen capture                                contains, medium
   Permissions: 2 (Background program at login, Link to browser extensions)
 
 contains: the app ships the code; that does not show that it runs.
@@ -666,9 +666,9 @@ A summary that keeps to the evidence:
 >   medium). That it is there does not show that it runs.
 > - **Able to.** The app's code can look up a hardware identifier (high:
 >   the package `node-machine-id` and `IOPlatformSerialNumber` in the
->   binary), list installed apps and running processes, monitor keyboard
->   and mouse outside the app, list network interfaces and nearby devices,
->   and capture the screen (medium each). This is what the code is able to
+>   binary), list the open windows, those of other apps included, monitor
+>   input meant for other apps, list the network interfaces, and capture the
+>   screen (medium each). This is what the code is able to
 >   do, not what the app does.
 > - **May access.** A job file in `~/Library/LaunchAgents` is in place to
 >   start one of its programs at login, and a file in Chrome's folder lets
