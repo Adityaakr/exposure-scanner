@@ -8,7 +8,7 @@ The short version is in the [README](../README.md). Every option is in
 | [Check every app on your Mac](#check-every-app-on-your-mac) | `exposure scan` |
 | [Check one app, before or after installing it](#check-one-app-before-or-after-installing-it) | `exposure scan` and the app's path |
 | [See which companies an app contacted, and who answers under its own domain](#see-which-companies-an-app-contacted-and-who-answers-under-its-own-domain) | `--app-cache` |
-| [See which kinds of data those requests carried](#see-which-kinds-of-data-the-requests-carried) | `--app-cache`; `--show-titles` for the page titles. **Next release** |
+| [See which kinds of data those requests carried](#see-which-kinds-of-data-the-requests-carried) | `--app-cache`; `--show-titles` for the page titles |
 | [See what an app set up outside itself](#see-what-an-app-set-up-outside-itself) | `--installed-items` |
 | [Check browser extensions](#check-browser-extensions) | `exposure scan`, or an extension's path |
 | [Scan an Android app](#scan-an-android-app) | `exposure scan` and the `.apk` or `.aab` file |
@@ -207,10 +207,8 @@ the next two ways ask for them.
 
 Electron apps, and other apps built on Chromium, keep an
 HTTP cache in your home folder. With `--app-cache` a scan also reads who
-answered each request that is stored there. This output is what `main`
-prints. The lines under `Sift`, from `The 2 requests` to `none was sent`, are
-in the **next release**: 0.3.0 does not print them, and words two other lines
-a little differently.
+answered each request that is stored there. The lines under `Sift`,
+from `The 2 requests` to `none was sent`, are new in 0.4.0.
 
 ```console
 $ exposure scan Applications/Notes.app --app-cache --html notes.html
@@ -309,8 +307,7 @@ Of each cached answer the scan reads the host, the shape of the path, the
 names of the query parameters and whether each was filled, the day of the
 request, the DNS aliases, and the name and organization on the certificate.
 It never reads a page, a cookie or a header. It looks at the value of a
-parameter only to see whether it is empty, and keeps none (0.3.0 does not
-look at it, nor at the day). A host that no rule names for a cache and that is
+parameter only to see whether it is empty, and keeps none. A host that no rule names for a cache and that is
 not under a domain of the app's own, which its app id spells or its code
 signature names, is counted and never listed. The option is off
 unless you give it, because a cache says what you did with an app, which an
@@ -318,7 +315,7 @@ app's files do not. Details: [An app's own HTTP cache](scanning.md#an-apps-own-h
 
 ## See which kinds of data the requests carried
 
-**Next release.** For a service whose rule explains the fields of its
+For a service whose rule explains the fields of its
 requests, `--app-cache` also says what the cached requests carried, as in the
 lines under `Sift` above: in how many of them each kind of data was filled,
 in how many its field was sent empty, and the days of the first and the last
@@ -464,8 +461,8 @@ The report has every step and the evidence behind each finding. It lists apps
 you use, so keep it private.
 ```
 
-Each extension's `manifest.json` is read, and the message catalogue its name
-refers to. **Next release:** also its scripts, searched for the code of other
+Each extension's `manifest.json` is read, the message catalogue its name
+refers to, and its scripts, which are searched for the code of other
 companies; no line of one is kept. Never read: your history, cookies,
 bookmarks, saved logins or pages. The report says what the browser allows an
 extension to do and whose code it ships, not what the extension does.
@@ -599,8 +596,8 @@ checked: those `NEW` adds, and those that meet it in `NEW` but did not in
 `OLD`. `--json FILE` writes the comparison as a document as well
 (`exposure-diff/1`); with `--json -` it is all that goes to standard output.
 When the two reports were made with different rule packs, the summary says
-that a difference may come from the rules rather than from the apps. In the
-next release it also says when the two scans did not read the same things,
+that a difference may come from the rules rather than from the apps. It
+also says when the two scans did not read the same things,
 such as when only one of them had `--app-cache`, or when only one of them
 could not look into a folder or read a browser's extensions, and which one.
 It is a warning: the findings listed and the exit status stay the same. The
@@ -611,7 +608,7 @@ which folders its scan could not look into, so those are not compared with it.
 
 | Finding | Example | Where it comes from |
 |---|---|---|
-| **SDKs and the companies behind them**, per app | PostHog (analytics), in Logseq, owned by PostHog | Framework folders, linked libraries, Objective-C class names and binary literals on macOS; npm packages and bundled script literals in Electron apps; manifest entries, DEX classes and strings in Android packages; **next release:** script literals in browser extensions |
+| **SDKs and the companies behind them**, per app | PostHog (analytics), in Logseq, owned by PostHog | Framework folders, linked libraries, Objective-C class names and binary literals on macOS; npm packages and bundled script literals in Electron apps; manifest entries, DEX classes and strings in Android packages; script literals in browser extensions |
 | **Hosts an app declares** | An update feed on `ranchero.com`, first party to NetNewsWire | `SUFeedURL` in `Info.plist`; tracking domains in privacy manifests |
 | **What each app may access** | Camera, microphone, location, contacts, files, other apps | Usage descriptions and entitlements on macOS; `uses-permission` on Android |
 | **Browser extensions with powerful permissions** | May read and change data on every website you visit; may read your browsing history | `manifest.json` of every extension in your Chrome, Edge, Brave, Arc, Dia, Vivaldi, Chromium and Firefox profiles |

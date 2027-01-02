@@ -15,17 +15,16 @@ and the proof for each finding.
 ## How it was done
 
 Claude, Cursor, Dia and Slack were scanned where they are installed on one Mac.
-The others were downloaded from their publishers, scanned and deleted, and never
-opened. Only the files were read, except for Claude, where the app's cache was read
+The others were downloaded from their publishers, scanned, and never opened. Only the files were read, except for Claude, where the app's cache was read
 too.
 
 [findings.json](images/findings.json) has the version of every app, and the
 text and the file behind every finding here. Each downloaded app has its address and
 the SHA-256 of the download; the four installed ones have the digest of the scanned
-copy. The scans were made with a build of the next release. Version 0.3.0 finds the
-same companies, and groups some of the abilities under other names. The whole output
+copy. The files were scanned with exposure 0.4.0. The whole output
 for four of the apps: [Claude](images/claude.txt), [Cursor](images/cursor.txt),
-[Dia](images/dia.txt), [Slack](images/slack.txt).
+[Dia](images/dia.txt), [Slack](images/slack.txt). Those four texts, and what was read
+from the cache of Claude, are from a build made shortly before it.
 
 Everything here is `contains`, unless it says otherwise: the code is in the app's
 files. That does not show that it runs, and "none found" does not mean that there
@@ -58,7 +57,7 @@ is none.
 | VS Code 1.151.1 | None found |
 | Zoom 7.3.0 (93366) | None found |
 
-This build has rules for 77 SDKs and services of a company, and names only those.
+It has rules for 85 SDKs and services of a company, and names only those.
 An app's own publisher is not listed. In Claude's cache there were also answers
 from [Sift](#claude-what-28-requests-carried) and hCaptcha (`contacts`).
 
@@ -119,15 +118,19 @@ them:
 ## What we left out, and why
 
 A scan finds text. Each finding of `medium` confidence was then looked up in the
-app's own file, and these do not hold up:
+app's own file, and these two do not hold up:
 
 | The scan says | In | What the file shows |
 |---|---|---|
-| Cloudflare Turnstile, `medium` | Arc, Canva, Claude, Dia | The address is one entry in a list: of hosts the app allows, or of captcha services that Chromium counts. Turnstile's own code is not there. Since these scans the rule was narrowed to the address of Turnstile's script, and the bare address is no longer a finding |
 | Input monitoring and local network discovery, `medium` | Dropbox | Both are in PyObjC, a library that offers Python nearly every call of macOS |
-| Hotjar, Intercom, Mixpanel, New Relic, OneSignal, Rollbar, Segment, `low` | Antigravity | Names in the lists of Lighthouse, a page tester inside the bundled `chrome-devtools-mcp` |
 
-So every other `low` finding is left out here as well. If you think that one of
+Version 0.3.0 also named companies that only stood in a list, and 0.4.0 no longer
+does: Cloudflare Turnstile in Arc, Canva, Claude and Dia, a list of hosts the app
+allows or of captcha services that Chromium counts; and Hotjar, Intercom, Mixpanel,
+New Relic, OneSignal, Rollbar and Segment in Antigravity, the lists of Lighthouse, a
+page tester inside the bundled `chrome-devtools-mcp`.
+
+Every `low` finding is left out here as well. If you think that one of
 the rest is wrong, use the
 [dispute form](https://github.com/Adityaakr/exposure-scanner/issues/new?template=dispute.yml).
 
@@ -135,7 +138,7 @@ the rest is wrong, use the
 
 `exposure scan /Applications/Claude.app --app-cache` found 28 requests to Sift, a
 fraud-check company, in the app's cache on one Mac. They are from 9 September to
-28 November 2026. **Next release**: it counts how many had each field filled in.
+28 November 2026. It counts how many had each field filled in.
 
 | Kind of data | Filled in |
 |---|---|
@@ -204,9 +207,10 @@ read in it shows that this record goes there. What others say:
   172 telemetry events. It was in the requests to the model, which is how the model
   gets to read a file.
 
-We found no such test with telemetry on. To find out what leaves your own Mac, the
-next release has [the live test](live-test.md): it plants fake secrets and looks
-for them in what an app sends. We have not run it on Antigravity.
+We found no such test with telemetry on. To find out what leaves your own Mac,
+there is [the live test](live-test.md): it plants fake secrets and looks for them in
+what an app sends. It is an early version, tried on made-up apps only, and we have
+not run it on Antigravity.
 
 ## Telegram for Android
 

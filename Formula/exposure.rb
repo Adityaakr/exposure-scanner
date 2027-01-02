@@ -18,19 +18,10 @@ class Exposure < Formula
   desc "Show which companies' SDKs your apps ship, with the evidence for each"
   homepage "https://github.com/Adityaakr/exposure-scanner"
   url "https://github.com/Adityaakr/exposure-scanner.git",
-      tag:      "v0.3.0",
-      revision: "11f4698303f2dc8450d9c3658db3e87b4153b430"
+      tag: "v0.4.0"
   # The code, and the rule pack compiled into the binary.
   license all_of: ["Apache-2.0", "CC-BY-4.0"]
   head "https://github.com/Adityaakr/exposure-scanner.git", branch: "main"
-
-  bottle do
-    root_url "https://github.com/Adityaakr/exposure-scanner/releases/download/v0.3.0"
-    sha256 cellar: :any_skip_relocation, arm64_big_sur: "c9708cae9e0ebf317d732bd2d1bbc51768e5f7bc05ba7fdf2f64cd5222a76dfe"
-    sha256 cellar: :any_skip_relocation, big_sur:       "aea1ae3344dc2d460368c95f11c8c5df43151a061fedda7e321a387c5f688b06"
-    sha256 cellar: :any_skip_relocation, arm64_linux:   "4b3c2976ce87fdc721ad4ad1fc8aed8f91df7b2c0095e7a5052f7ccf7b8c2912"
-    sha256 cellar: :any_skip_relocation, x86_64_linux:  "784ae580875c4ec81283b2c991a0a5e956549db9080f2ac98b34c5faf187710a"
-  end
 
   depends_on "rust" => :build
 

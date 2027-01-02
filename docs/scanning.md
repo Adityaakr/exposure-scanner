@@ -63,7 +63,7 @@ exposure: cache: 16 apps unchanged since an earlier scan and not read again, 0 a
 The `not read` line names what a scan of macOS apps can be asked to read and
 this one was not, with the option that reads it: the apps' own HTTP cache
 (`--app-cache`), and for a scan of given paths what the apps set up outside
-their bundles (`--installed-items`). In the next release, which the output
+their bundles (`--installed-items`). Since 0.4.0, which the output
 above is older than, it also names what no option reads: the app behind a
 bundle that looks like a launcher, and the HTTP caches that were looked for
 and not found
@@ -88,7 +88,7 @@ one app does can cost the scan the others (see
 | Embedded-script sections such as `__BUN,__bun` | `content_literal` | SDK literals in the script of an app compiled into its runtime |
 | `NSPrivacyTrackingDomains` of every `PrivacyInfo.xcprivacy` | `privacy_manifest` | Tracking domains the app or a library declares, each shown as a host |
 | `SUFeedURL` of `Contents/Info.plist` | `update_feed` | The host the app fetches its updates from |
-| Code signature of the main executable | (a fact, not a witness) | The Apple Team ID the signature names, and whether the app asks for the App Sandbox. **Next release:** also [the websites it names](#an-apps-own-http-cache). All are read, not verified |
+| Code signature of the main executable | (a fact, not a witness) | The Apple Team ID the signature names, and whether the app asks for the App Sandbox. Also [the websites it names](#an-apps-own-http-cache). All are read, not verified |
 | `*UsageDescription` keys of `Contents/Info.plist` | `usage_description` | A permission the app asks for, with the purpose it states ([access](#what-an-app-may-access)) |
 | Entitlements in the code signature of the main executable | `entitlement` | A permission the app asks for ([access](#what-an-app-may-access)) |
 | `Contents/Library/LoginItems`, `LaunchAgents`, `LaunchDaemons` and `LaunchServices`, and `SMPrivilegedExecutables` of `Contents/Info.plist` | `installed_item` | What the app ships to be started without being opened ([outside the bundle](#what-an-app-set-up-outside-its-bundle)) |
@@ -229,12 +229,12 @@ Limits, each reported in the output where it applies:
 
 An extension sits inside every page you open, and it may only do what its
 `manifest.json` asks the browser for: the browser grants nothing that is not
-listed there. What it does with that is in its scripts. In the **next
-release** both are read; 0.3.0 reads the manifest only:
+listed there. What it does with that is in its scripts. Since 0.4.0
+both are read; 0.3.0 reads the manifest only:
 
 | Browser | Where its extensions are | What is read |
 |---|---|---|
-| Arc, Brave, Google Chrome, Chromium, Dia, Microsoft Edge, Vivaldi | `~/Library/Application Support/<browser>/<profile>/Extensions/<id>/<version>/`, every profile, the highest version of each extension | `manifest.json`, and `_locales/<default_locale>/messages.json` when the name is a reference into it. **Next release:** every `.js`, `.cjs` and `.mjs` file below the folder |
+| Arc, Brave, Google Chrome, Chromium, Dia, Microsoft Edge, Vivaldi | `~/Library/Application Support/<browser>/<profile>/Extensions/<id>/<version>/`, every profile, the highest version of each extension | `manifest.json`, and `_locales/<default_locale>/messages.json` when the name is a reference into it; every `.js`, `.cjs` and `.mjs` file below the folder |
 | Firefox | `~/Library/Application Support/Firefox/Profiles/<profile>/extensions/<id>.xpi` | The archive, for its hash, and the same files inside it |
 
 Your history, cookies, bookmarks, saved logins, preferences and pages are
@@ -290,7 +290,7 @@ so it can be checked by opening `manifest.json`.
 
 ### Scripts of browser extensions
 
-**Next release.** The scripts of an extension are searched for the code of
+The scripts of an extension are searched for the code of
 other companies with the same matchers as those of an Electron app. None is
 run, and no line of one is kept: a record holds the text of the rule that was
 found, the first script it is in and how many scripts hold it. A finding has
@@ -432,7 +432,7 @@ authentication.
   wording.
 - An entitlement that holds a list, such as a sandbox exception for paths on
   your disk, is recorded with the number of its entries and never the
-  entries. **Next release:** the one exception is the list of the app's
+  entries. The one exception is the list of the app's
   websites, whose domains are kept ([An app's own HTTP
   cache](#an-apps-own-http-cache)).
 - An Android permission the manifest limits with `android:maxSdkVersion`
@@ -504,7 +504,7 @@ To tell, the scan looks whether the browser's folder holds a profile, and
 whether a folder named after the extension exists in a profile's
 `Extensions` folder. Nothing else of a profile is opened.
 
-**Next release.** A job file can list any app's id under
+A job file can list any app's id under
 `AssociatedBundleIdentifiers`, and any program can write a job file. When
 that is all that ties a job to an app, `state` is `names_app` and the
 confidence is `medium`: the file names the app, and may not be the app's own.
@@ -581,7 +581,7 @@ parts that hold a digit and long parts taken out:
 and so would a user name such as `first-last` or `first.last`; a path is only
 kept for a request that has the shape of a beacon. A host is
 recorded only if a rule names it or it is under a domain of the app's own.
-Of the other hosts the report says how many there were (**next release**) and
+Of the other hosts the report says how many there were and
 never which, because an app that shows web pages caches what its user looked
 at.
 
@@ -590,7 +590,7 @@ One domain of the app's own is the one its app id spells backwards:
 none from it, and neither does one whose id spells a domain that
 many developers' apps are named after, such as `com.github.someone.app`.
 
-**Next release.** So are the domains its code signature names as its websites
+So are the domains its code signature names as its websites
 (`com.apple.developer.associated-domains`): Slack's app id spells
 `tinyspeck.com`, and its signature names `slack.com`. They are in `domains`
 in the facts of the app's record. Left out are the domains of link and
@@ -709,21 +709,21 @@ as "nothing found":
 | A browser extension whose `manifest.json` is missing, is a link, or cannot be read; an add-on archive over 64 MiB | `skipped`, `unreadable` or `over_budget`, under the extension's id |
 | A `manifest.json` that is not JSON, or a message catalogue the name points at that is missing | `unrecognized`, `parse_error`, or `skipped`, `unreadable`, under the extension, with the place inside it |
 | Older version folders of a Chromium extension that an update left behind, next to the highest version, which is the one scanned | `skipped`, `superseded_version`, under the extension, with how many folders |
-| **Next release.** A folder inside one that was searched for apps, when the scan may not look into it | `skipped`, `no_privilege` or `unreadable`, by collector `discovery`, with how many folders and never their names. The subject is of the kind `folders`, with the id `given` for folders you named, and `system` or `home`, at `Applications/*`, for the installed apps. The top of the report, the table and standard error say "Not checked: 1 folder in a folder that was given", and a scan with `--fail-on` says that no condition was checked against that part |
-| **Next release.** A script of a browser extension over 256 MiB, or past 1 GiB of scripts in one extension (64 MiB and 512 MiB in an add-on archive, where a script counts as the larger of its packed and its unpacked size); the scripts of one with more than 100,000 files and folders; a script that cannot be read; a script that is a link | `skipped`, `over_budget`, `unreadable` or `link`, under the extension, with how many, and its place when there is one |
-| **Next release.** The app behind a bundle that looks like a launcher: it has settings named `launcher` in `Contents/Resources`, a program named after updating, installing or bootstrapping in `Contents/Helpers` or `Contents/MacOS`, and neither a browser engine nor Electron scripts | `skipped`, `code_not_read`, at the settings file, by collector `macos.bundle`. "Not read" counts such apps ([who names them](#choosing-what-to-scan)). Discord's download is such a bundle: the app itself is fetched later and kept in another folder |
+| A folder inside one that was searched for apps, when the scan may not look into it | `skipped`, `no_privilege` or `unreadable`, by collector `discovery`, with how many folders and never their names. The subject is of the kind `folders`, with the id `given` for folders you named, and `system` or `home`, at `Applications/*`, for the installed apps. The top of the report, the table and standard error say "Not checked: 1 folder in a folder that was given", and a scan with `--fail-on` says that no condition was checked against that part |
+| A script of a browser extension over 256 MiB, or past 1 GiB of scripts in one extension (64 MiB and 512 MiB in an add-on archive, where a script counts as the larger of its packed and its unpacked size); the scripts of one with more than 100,000 files and folders; a script that cannot be read; a script that is a link | `skipped`, `over_budget`, `unreadable` or `link`, under the extension, with how many, and its place when there is one |
+| The app behind a bundle that looks like a launcher: it has settings named `launcher` in `Contents/Resources`, a program named after updating, installing or bootstrapping in `Contents/Helpers` or `Contents/MacOS`, and neither a browser engine nor Electron scripts | `skipped`, `code_not_read`, at the settings file, by collector `macos.bundle`. "Not read" counts such apps ([who names them](#choosing-what-to-scan)). Discord's download is such a bundle: the app itself is fetched later and kept in another folder |
 | An encrypted Mach-O binary | `skipped`, `encrypted_binary`; the ciphertext is not searched |
 | A zip64 archive or a DEX container file | `skipped`, `unsupported_format` |
 | The main executable `Info.plist` names, when there is no file at that place or only a link | `skipped`, `missing`, at that place |
 | An `Info.plist` that names more than 64 helper tools under `SMPrivilegedExecutables` | `skipped`, `over_budget`, at `Contents/Info.plist`; the first 64 are kept |
 | JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
-| **Next release.** A script that lists the hosts of many companies | `unrecognized`, `host_list`, with how many files: read, and what was found only in the list set aside: a company, and code that can inspect the device alike |
-| **Next release.** Compiled code whose text names eight or more companies: the string constants of an Android package, or the text of a Mach-O file | `unrecognized`, `names_many`, for the package as a whole or at the file: read, and nothing reported from that text alone, no company and no code that can inspect the device, because a list does that and so does an app that ships many SDKs |
-| **Next release.** With `--app-cache`, answers from hosts that no rule names for a cache and that are not under a domain of the app's own | `unrecognized`, `unlisted_host`, under the app, with how many hosts. Their names are in no record: an app that shows web pages keeps answers from the sites its user looked at |
-| **Next release.** With `--app-cache`, the app's data folder, a cache folder, the folder of partitions, or an entry of a cache that is a link | `skipped`, `link`, under the app, with how many: a link outside an app is never followed |
-| **Next release.** A job file or a Native Messaging manifest that is a link and is named after a scanned app, or a helper tool the app names that is a link | `skipped`, `link`, under the app, at that place |
-| **Next release.** One of the folders above, a browser's folder or its `NativeMessagingHosts`, or a profile or an extension in it, that is a link | `skipped`, `link`, said once for the scan like a folder that cannot be listed; whether the extension is installed is then not said |
-| **Next release.** A job file or a Native Messaging manifest for a scanned app whose name holds what no record can carry, such as a line break | `skipped`, `unreadable`, under the app and at no place, with how many |
+| A script that lists the hosts of many companies | `unrecognized`, `host_list`, with how many files: read, and what was found only in the list set aside: a company, and code that can inspect the device alike |
+| Compiled code whose text names eight or more companies: the string constants of an Android package, or the text of a Mach-O file | `unrecognized`, `names_many`, for the package as a whole or at the file: read, and nothing reported from that text alone, no company and no code that can inspect the device, because a list does that and so does an app that ships many SDKs |
+| With `--app-cache`, answers from hosts that no rule names for a cache and that are not under a domain of the app's own | `unrecognized`, `unlisted_host`, under the app, with how many hosts. Their names are in no record: an app that shows web pages keeps answers from the sites its user looked at |
+| With `--app-cache`, the app's data folder, a cache folder, the folder of partitions, or an entry of a cache that is a link | `skipped`, `link`, under the app, with how many: a link outside an app is never followed |
+| A job file or a Native Messaging manifest that is a link and is named after a scanned app, or a helper tool the app names that is a link | `skipped`, `link`, under the app, at that place |
+| One of the folders above, a browser's folder or its `NativeMessagingHosts`, or a profile or an extension in it, that is a link | `skipped`, `link`, said once for the scan like a folder that cannot be listed; whether the extension is installed is then not said |
+| A job file or a Native Messaging manifest for a scanned app whose name holds what no record can carry, such as a line break | `skipped`, `unreadable`, under the app and at no place, with how many |
 | A cache entry that is damaged; a cache entry whose fields after the certificate this build cannot read, so that its DNS aliases are not known (its host is still used, and its certificate when a rule names it); a cache folder, the app's data folder, or its container, that cannot be listed or entered (`Library/Application Support` itself is every app's, and is said once for the scan as in the row after next); a cache in Chromium's older block-file layout, or kept as databases as newer Chromium keeps it, which this build has no reader for | `unrecognized`, `parse_error`; `unrecognized`, `unsupported_format`, with how many entries; `skipped`, `unreadable` or `no_privilege`; `skipped`, `unsupported_format`; each under the app, by collector `macos.http_cache` |
 | An app no HTTP cache was found for, in a scan with `--app-cache`: it keeps none where the scan looks, as an app that is not built on Chromium does not | `skipped`, `missing`, under the app, by collector `macos.http_cache`. The report does not show who that app contacted, and "Not read" says for how many apps this is so |
 | A data folder that scanned apps with different ids declare the name of | `skipped`, `shared_name`, under each of those apps: what it holds could not be said to be one app's |

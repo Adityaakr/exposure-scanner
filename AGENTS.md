@@ -99,13 +99,13 @@ brew install --HEAD adityaakr/exposure-scanner/exposure
 # cargo, Rust 1.97 or later: the latest commit on main, into ~/.cargo/bin
 cargo install --git https://github.com/Adityaakr/exposure-scanner --locked exposure
 # cargo: the release instead
-cargo install --git https://github.com/Adityaakr/exposure-scanner --locked exposure --tag v0.3.0
+cargo install --git https://github.com/Adityaakr/exposure-scanner --locked exposure --tag v0.4.0
 
 # from a clone: gives target/release/exposure
 cargo build --release --package exposure
 ```
 
-The first two `brew` lines download the binary that v0.3.0, the current
+The first two `brew` lines download the binary that v0.4.0, the current
 release, carries for the machine, in seconds. The other lines build from
 source, which takes a minute or two and needs a compiler (Homebrew brings its
 own). [`install.sh`](install.sh) installs the binary without Homebrew, into
@@ -116,7 +116,7 @@ into a shell on a person's machine without asking: offer to show it first.
 
 ```console
 $ exposure --version
-exposure 0.3.0
+exposure 0.4.0
 $ exposure --help | grep -c -e '--app-cache'
 3
 $ exposure rules show | sed -n '2p'
@@ -131,7 +131,7 @@ not tell those two apart. The other two lines show what a build has:
 |---|---|---|---|
 | `exposure 0.2.0` | 0 | 48 | `scan`, `report`, `diff`, `rules`, `--json`, `--html`, `--no-open`, `--no-cache`, `--threads`, `--fail-on` |
 | `exposure 0.3.0` | 2 | 89 | The same, and the findings table with `--no-table` and `--table-only`, `--app-cache`, `--installed-items`, and the rules for fraud and bot detection, delivery networks and code that can inspect the device |
-| `main`, **next release** | 3 | 102 or more | The same, and `--show-titles`, and `carried` in the report |
+| `exposure 0.4.0` | 3 | 103 | The same, and `--show-titles`, `carried` in the report, the scripts of browser extensions, more companies from `--app-cache`, and a note for what was not read |
 | `exposure 0.1.0` | 0 | 48 | No `diff` and no `--fail-on`: upgrade |
 
 When the installed build lacks an option, the command exits with status 2
@@ -156,11 +156,11 @@ write the JSON report to a file you name.
 | The person asks | Command | Reads | Never reads | Takes |
 |---|---|---|---|---|
 | What is in this app? | `exposure scan PATH.app --no-open --json app.json` | The app's files, each once, in bounded windows | Anything outside the bundle. It runs nothing and follows no link inside the app | Under 1 s |
-| Check my whole Mac | `exposure scan --no-open --json mac.json --html mac.html` | Apps in `/Applications` and `~/Applications`; each browser extension's manifest and, in the **next release**, its scripts; what those apps set up outside their bundles | `/System/Applications`; history, cookies, pages; the apps' HTTP caches | About 2 s, then 0.1 s |
+| Check my whole Mac | `exposure scan --no-open --json mac.json --html mac.html` | Apps in `/Applications` and `~/Applications`; each browser extension's manifest and scripts; what those apps set up outside their bundles | `/System/Applications`; history, cookies, pages; the apps' HTTP caches | About 2 s, then 0.1 s |
 | Who did this app contact, and who is behind its own hosts? | `exposure scan PATH.app --app-cache --no-open --json app.json` | Also the app's own HTTP cache in the home folder: of each cached answer the host, the shape of the path, the names of query parameters and whether each was filled, the day of the request, DNS aliases, the name on the certificate | A page, a cookie, a header. No value of a parameter is kept: one is looked at only to see whether it is empty. A browser's cache. A host no rule names for a cache and not under a domain of the app's own is counted, never listed | Under 1 s for the made-up app; a large cache takes longer |
 | What did this app set up outside itself? | `exposure scan PATH.app --installed-items --no-open --json app.json` | Also job files in `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons`, helper tools, Native Messaging manifests: only the keys that name a program, an app or an extension | Arguments, environment variables, descriptions. A file that names no scanned app | Under 1 s |
 | What is in this Android app? | `exposure scan FILE.apk --no-open --json apk.json` | The package: manifest, DEX classes and strings, file names. `.aab` too. Any system, no phone | Nothing is installed or unpacked to disk | Under 1 s |
-| What can my browser extensions do? | `exposure scan --no-open --json mac.json`, or by path: a `.xpi` file, a Chromium `<id>/<version>` folder, or the `Extensions` folder that holds them | `manifest.json`, and the message catalogue its name refers to; **next release:** also its scripts, for the code of other companies | History, cookies, bookmarks, saved logins, pages | Under 1 s |
+| What can my browser extensions do? | `exposure scan --no-open --json mac.json`, or by path: a `.xpi` file, a Chromium `<id>/<version>` folder, or the `Extensions` folder that holds them | `manifest.json`, and the message catalogue its name refers to, and its scripts, for the code of other companies | History, cookies, bookmarks, saved logins, pages | Under 1 s |
 | What changed between two builds or two days? | `exposure diff old.json new.json` | The two JSON reports | No app | Instant |
 | Fail the build when it ships a tracker | `exposure scan PATH --no-table --json new.json --fail-on headline` | As a scan | As a scan | As a scan |
 | Fail the build only on a new one | `exposure diff old.json new.json --fail-on headline` | The two JSON reports | No app | Instant |
@@ -217,7 +217,7 @@ their wording can change, and the table is cut to what a person takes in.
 | `--table-only` | Print the whole table, every app and every finding, and nothing else: no progress lines, no checklist, and no report unless `--html` or `--json` names one. Not with `--no-table`, and not with a report on standard output |
 | `--installed-items` | With a `PATH`: also read what the apps set up outside their bundles |
 | `--app-cache` | Also read the HTTP cache each scanned app keeps in the home folder |
-| `--show-titles` | **Next release.** With `--app-cache`, on a terminal only: also print the page titles that cached requests carried, for the person to read. They are in no report and no file. Refused, status 1, when standard output is not a terminal, so an agent that captures output cannot use it |
+| `--show-titles` | With `--app-cache`, on a terminal only: also print the page titles that cached requests carried, for the person to read. They are in no report and no file. Refused, status 1, when standard output is not a terminal, so an agent that captures output cannot use it |
 | `--no-cache` | Read every app again, and neither use nor keep the results cache. The report is the same bytes either way |
 | `--threads N` | Worker threads, 1 to 1024. Default: one per core. The report does not depend on it |
 | `--fail-on CONDITION` | Exit with status 3 when a finding meets `CONDITION`, after the reports are written. `headline` (a finding that counts in the headline), `category:ID` such as `category:analytics`, or `company:ID` such as `company:google`. Can be repeated; any match fails. An id the rule pack does not have is an error, status 1, before anything is read. For `diff`, only findings that newly meet it count |
@@ -346,8 +346,8 @@ An evidence record has a `kind`:
 | `kind` | Holds |
 |---|---|
 | `edge` | One witness of a finding: `collector`, `subject`, `edge` (`channel` or `access`; a claim calls this `type`), `grade`, `object`, `rule`, and `proof` |
-| `artifact` | One app that was read: `subject` and `facts` (`name`, `files_scanned`, `bytes_scanned`, and where known `team_id`, `sandbox`, `publisher`, `homepage`, `browser`, and in the **next release** `domains`, the websites its signature names) |
-| `coverage` | Something that was not read or not understood: `subject`, `status` (`skipped`, `unrecognized`), `reason` (such as `unreadable`, `no_privilege`, `over_budget`, `parse_error`, `unsupported_format`, `encrypted_binary`, `compiled_script`, `shared_name`, `superseded_version`, `missing`, and in the **next release** `code_not_read`, `host_list`, `names_many`, `link` and `unlisted_host`), `count`, and where known `where` and `bytes` |
+| `artifact` | One app that was read: `subject` and `facts` (`name`, `files_scanned`, `bytes_scanned`, and where known `team_id`, `sandbox`, `publisher`, `homepage`, `browser`, and `domains`, the websites its signature names) |
+| `coverage` | Something that was not read or not understood: `subject`, `status` (`skipped`, `unrecognized`), `reason` (such as `unreadable`, `no_privilege`, `over_budget`, `parse_error`, `unsupported_format`, `encrypted_binary`, `compiled_script`, `shared_name`, `superseded_version`, `missing`, `code_not_read`, `host_list`, `names_many`, `link` and `unlisted_host`), `count`, and where known `where` and `bytes` |
 
 A `proof` is what to quote: `matcher` (the kind of witness, such as
 `npm_package`, `macho_token`, `dex_string`, `cache_host`, `cache_alias`,
@@ -360,7 +360,7 @@ root of the disk on), `region`, `scope` (`app_code`, `dependency`, `runtime`,
 that it is the app's), and for requests whose fields a rule explains
 `carried`.
 
-`carried` (**next release**) says what a group of cached requests carried. It
+`carried` says what a group of cached requests carried. It
 is on the record with the matcher `cache_param` and holds no value:
 
 | `carried` field | Holds |
@@ -404,7 +404,7 @@ What the scan covered, and its headline:
 
 ```console
 $ jq -c '{schema, version: .scanner.version, rules: .packs[0].version, scope, also_read: (.also_read // []), headline}' fixtures.json
-{"schema":"exposure-report/1","version":"0.3.0","rules":13,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
+{"schema":"exposure-report/1","version":"0.4.0","rules":13,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
 $ jq -c '{scope, also_read: (.also_read // []), headline}' notes.json
 {"scope":"given","also_read":["installed_items","app_cache"],"headline":{"apps_third_party":0,"companies_contacts":0,"companies_contains":0}}
 ```
@@ -451,7 +451,7 @@ example.org	cloaked_host	-	high
 hexagon-cdn.com	cloaked_host	sift	high
 ```
 
-What the cached requests carried, and when (**next release**; only for a
+What the cached requests carried, and when (only for a
 service whose rule explains the fields of its requests, today Sift):
 
 ```console
@@ -547,7 +547,7 @@ $ exposure diff old.json macos.json --json - | jq -c '{schema, same_rules, total
 An app is followed from one report to the other by its platform and app id,
 and a finding by its `key`. When `same_rules` is false the two reports were
 made with different rule packs, and a difference may come from the rules.
-When `same_reads` is false (**next release**) the two scans did not read the
+When `same_reads` is false the two scans did not read the
 same things, such as only one with `--app-cache`, or only one that could not
 look into a folder or read a browser's extensions: a finding can then be new
 only because it was not looked for before, or gone only because it could not
@@ -760,7 +760,7 @@ can show.
   clear it. A folder that two scanned apps declare the name of is read for
   neither.
 - **An app's own domain is the one its app id spells**: `com.example.notes`
-  owns `example.com`. The **next release** adds those its code signature
+  owns `example.com`. So are those its code signature
   names. A publisher that serves from another domain of its own is not
   recognised as first party, and an app named `com.github.someone.app`
   owns nothing of `github.com`.

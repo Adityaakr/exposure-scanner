@@ -64,20 +64,20 @@ swapped download, not a release that was itself tampered with. For that,
 **By hand**, which is all the installer does:
 
 ```console
-$ curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/download/v0.3.0/exposure-0.3.0-aarch64-apple-darwin.tar.gz
-$ curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/download/v0.3.0/SHA256SUMS
+$ curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/download/v0.4.0/exposure-0.4.0-aarch64-apple-darwin.tar.gz
+$ curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/download/v0.4.0/SHA256SUMS
 $ shasum -a 256 --check --ignore-missing SHA256SUMS
-exposure-0.3.0-aarch64-apple-darwin.tar.gz: OK
-$ tar -xzf exposure-0.3.0-aarch64-apple-darwin.tar.gz
-$ ./exposure-0.3.0-aarch64-apple-darwin/exposure --version
+exposure-0.4.0-aarch64-apple-darwin.tar.gz: OK
+$ tar -xzf exposure-0.4.0-aarch64-apple-darwin.tar.gz
+$ ./exposure-0.4.0-aarch64-apple-darwin/exposure --version
 ```
 
 | Machine | Archive |
 |---|---|
-| macOS on Apple silicon | `exposure-0.3.0-aarch64-apple-darwin.tar.gz` |
-| macOS on Intel | `exposure-0.3.0-x86_64-apple-darwin.tar.gz` |
-| Linux on x86-64 | `exposure-0.3.0-x86_64-unknown-linux-musl.tar.gz` |
-| Linux on arm64 | `exposure-0.3.0-aarch64-unknown-linux-musl.tar.gz` |
+| macOS on Apple silicon | `exposure-0.4.0-aarch64-apple-darwin.tar.gz` |
+| macOS on Intel | `exposure-0.4.0-x86_64-apple-darwin.tar.gz` |
+| Linux on x86-64 | `exposure-0.4.0-x86_64-unknown-linux-musl.tar.gz` |
+| Linux on arm64 | `exposure-0.4.0-aarch64-unknown-linux-musl.tar.gz` |
 
 On Linux, `sha256sum --check --ignore-missing SHA256SUMS` does the check.
 The archive holds `exposure` and the licences; put the binary anywhere on
@@ -113,7 +113,7 @@ unidentified developer.
    `--locked` builds with the exact dependency versions the project tests.
    The build takes a minute or two, and puts `exposure` in `~/.cargo/bin`.
    To install the release tag rather than the latest commit, add
-   `--tag v0.3.0`.
+   `--tag v0.4.0`.
 
 To build from a clone instead, `cargo build --release --package exposure`
 gives `target/release/exposure`; the clone's

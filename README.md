@@ -17,8 +17,7 @@ finding, and nothing sent anywhere.**
   <img src="docs/images/apps-you-know-wide-light.webp" width="979" alt="What is inside 22 apps people use every day. 17 of 22 can capture the screen, such as Zoom, Notion and Canva. 17 can list your running programs, such as Spotify, Signal and Cursor. 16 can list your open windows, such as Slack, Figma and Loom. 15 can read a hardware ID, such as VS Code, Miro and Dropbox. 13 hold another company's code, such as Segment in Arc and Braze in Canva. 12 can see input outside the app, such as Grammarly, Telegram and 1Password. Able to is not doing, and many of these apps need it. To look inside yours: exposure scan.">
 </picture>
 
-One command reads all your apps in seconds. This is from a build of the next
-release; 0.3.0 groups some of these abilities under other names.
+One command reads all your apps in seconds.
 
 ## What changed between two versions
 
@@ -51,7 +50,7 @@ names Sift too.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/telemetry-narrow-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/images/telemetry-narrow-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/telemetry-wide-dark.webp">
-  <img src="docs/images/telemetry-wide-light.webp" width="825" alt="What the telemetry of Antigravity 2.43.1 is able to carry. Its record of one step of the agent, CortexTrajectoryStep, holds the step where it reads a file, CortexStepViewFile, with absolute_path_uri, which file, and content, what the file says. Apart from that record, the program also holds a log address, play.googleapis.com/log. The record has a place for the text of a file the agent reads, a .env included. Read from the program, not by exposure scan. It does not show that a file was sent, or where the record goes. A collaborator on Google's repository: with telemetry off, content is removed, events are still sent. A user's test: file text was then not in them, but in requests to the model, as an agent needs. Next release: a live test, exposure-live.">
+  <img src="docs/images/telemetry-wide-light.webp" width="815" alt="What the telemetry of Antigravity 2.43.1 is able to carry. Its record of one step of the agent, CortexTrajectoryStep, holds the step where it reads a file, CortexStepViewFile, with absolute_path_uri, which file, and content, what the file says. Apart from that record, the program also holds a log address, play.googleapis.com/log. The record has a place for the text of a file the agent reads, a .env included. Read from the program, not by exposure scan. It does not show that a file was sent, or where the record goes. A collaborator on Google's repository: with telemetry off, content is removed, events are still sent. A user's test: file text was then not in them, but in requests to the model, as an agent needs. To look for what leaves your own Mac: exposure-live, an early live test.">
 </picture>
 
 This shows a place for a file's text, not that it was filled or sent. A
@@ -64,7 +63,7 @@ the requests to the model, which an agent needs to work on a file.
 **[All the findings, each with its proof](docs/findings.md)**: the 22 apps one by
 one, what Claude's requests to Sift carried, and an Android app.
 
-More than a script: 89 rules that each cite a source, every app at once, a grade
+More than a script: 103 rules that each cite a source, every app at once, a grade
 and a file for each finding, and a comparison over time.
 
 ## What other tools miss
@@ -143,19 +142,20 @@ is in [commands](docs/commands.md). Asking an AI agent to run it? Point it at
 | A browser extension that can read every site | Limit its sites, or remove it, on the browser's extensions page |
 | Something that starts by itself | Open **System Settings > General > Login Items & Extensions** |
 
-## What's new in v0.3.0
+## What's new in v0.4.0
 
-- **Ready-made downloads** for Mac and Linux. No compiler needed.
-- **Results in the terminal**, before the report opens.
-- **App cache scan**, `--app-cache`: which known services answered an app.
-- **Companies behind an app's own address**, like the one above.
-- **15 fraud and bot-detection services**, such as Sift and hCaptcha.
-- **Code that can inspect your device**, such as screen capture.
-- **Background items**, `--installed-items`: what an app set up to start by
-  itself.
+- **Browser extensions**: the companies whose code is in their scripts.
+- **Fewer wrong names.** A list of companies' addresses, as an ad blocker
+  has, names nobody.
+- **What cached requests carried**, for Sift: which kinds of data, never a
+  value.
+- **More companies from an app's cache**, `--app-cache`. The new ones were
+  tried on made-up caches only.
+- **What was not read** is said in the terminal and at the top of the report.
+- **A live test**, [`exposure-live`](docs/live-test.md), a separate program.
+  It is an early version, tried on made-up apps only.
 
-To update, run `brew upgrade`. The [changelog](CHANGELOG.md) has the full list,
-and what is coming in the next release.
+To update, run `brew upgrade`. The [changelog](CHANGELOG.md) has the full list.
 
 ## What the grades mean
 
@@ -178,8 +178,8 @@ analytics, attribution, profiling and session replay count.
 - **It runs nothing and changes nothing.** It only reads the files of your apps.
 - **It never reads** your browsing history, cookies, passwords or web pages.
 - **From an app's cache**, and only if you ask: who answered, the shape of
-  the address and the names of its fields. Never a page. No value is kept; the
-  next release looks at one only to see whether it is empty.
+  the address and the names of its fields. Never a page. No value is kept:
+  one is looked at only to see whether it is empty.
 - **It writes two things**: the report, and a small cache that makes the next
   scan fast. Only your user account can read them.
 
@@ -191,8 +191,8 @@ A report lists the apps you use, so keep it private.
 - **Whether code runs.** It reads files. It does not watch apps.
 - **Live traffic.** From a cache it sees only the requests the cache kept, so
   none found does not prove that none was sent. To watch one app as it sends,
-  the next release has a separate program, [the live test](docs/live-test.md).
-- **Companies not on its list.** It knows 63 SDKs and services, and some code
+  there is a separate program, [the live test](docs/live-test.md). It is early.
+- **Companies not on its list.** It knows 71 SDKs and services, and some code
   hides its name. An empty result does not mean an app is clean.
 - **What happens on a company's servers**, such as passing data on.
 - **The permissions you allowed.** It sees only what an app asks for.
@@ -220,7 +220,7 @@ A report lists the apps you use, so keep it private.
 | [The report](docs/report.md) | How to read each part |
 | [What a scan reads](docs/scanning.md) | File by file, and the list of SDKs |
 | [Hidden modules](docs/hidden-modules.md) | How companies hide in apps, with sources |
-| [Live test](docs/live-test.md) | Next release: see whether fake secrets you give one app leave your Mac |
+| [Live test](docs/live-test.md) | See whether fake secrets you give one app leave your Mac. An early version |
 | [Architecture](docs/architecture.md) | How it is built |
 | [Testing](docs/testing.md) | What is tested, and when |
 | [Threat model](docs/threat-model.md) | What it protects, and what it does not |

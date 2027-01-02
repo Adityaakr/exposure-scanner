@@ -21,7 +21,7 @@ on, so any statement in a report can be checked by hand against the app.
 | In the report | What it tells you |
 |---|---|
 | Grade `contains` (in words: ships) | The app ships the code: a class, a package, a framework or an endpoint literal is in its files. It proves presence, not use |
-| Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`. It shows that the service was reached, which a web page shown in the app may have asked for, and by itself not what was sent. **Next release:** for a service whose rule explains its requests, the finding adds [which kinds of data the cached ones carried](scanning.md#what-the-requests-carried) |
+| Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`. It shows that the service was reached, which a web page shown in the app may have asked for, and by itself not what was sent. For a service whose rule explains its requests, the finding adds [which kinds of data the cached ones carried](scanning.md#what-the-requests-carried) |
 | Grade `declares` | The app's own files name the endpoint, such as an update feed, or a tracking domain in a privacy manifest |
 | Grade `requested` | For what an app may access, such as the camera, your files or a job at login: the app asks for it. Whether you allowed it is not read |
 | Confidence | How direct the best evidence is: `high` for a name read from a table the app declares, `medium` for text found in the app's code or a binary, or for a file outside the app that only names it, `low` for text inside a dependency or a resource |
@@ -404,7 +404,7 @@ program that reads a report should pass over a value it does not know.
 One of the new kinds of subject is `folders`: the folders outside the apps
 that a scan of macOS apps looks into for all of them, with the id `home`
 for those of the user's home folder and `system` for those every user of
-the computer shares; and, in the next release, with the id `given` for the
+the computer shares; and with the id `given` for the
 folders a scan was given to search. Its `platform` is always `macos` and says
 nothing of what the folders hold. It has no digest, and the only record about it is a
 `coverage` record that says a folder there was not read, once for the scan
@@ -413,7 +413,7 @@ when it ends in `/*`, as in `Library/Application Support/*`, the record is
 about folders inside the place before it, which it counts in `count` and
 does not name; without that ending it is about the one folder at that
 place itself. The new reason is `shared_name`, for a data folder that
-scanned apps with different ids declare the name of. The next release adds
+scanned apps with different ids declare the name of. 0.4.0 adds
 the reasons `code_not_read`, `host_list`, `names_many`, `link` and
 `unlisted_host`, the `state` `names_app` and the collector `discovery`
 ([What could not be read](scanning.md#what-could-not-be-read)).

@@ -92,7 +92,7 @@ const boards = {
     return [
       ...wrapped(command.slice(2), width, "  ").map((line, at) => (at ? "" : `${soft("$")} `) + bold(line)), "",
       ...shown, "",
-      ...wrapped(`The whole output, from a build of the next release. Both versions are from Notion's own download site.`, narrow ? NARROW : 76).map(soft),
+      ...wrapped(`The whole output, from exposure 0.4.0. Both versions are from Notion's own download site.`, narrow ? NARROW : 76).map(soft),
     ];
   },
   "hidden-company": (narrow) => {
@@ -122,7 +122,7 @@ const boards = {
       }), "",
       ...(narrow ? [bold(address), soft(is)] : [bold(address.padEnd(32)) + soft(is)]), "",
       ...wrapped("The record has a place for the text of a file the agent reads, a .env included.", narrow ? NARROW : 80).map(bold), "",
-      ...wrapped("Read from the program, not by exposure scan. It does not show that a file was sent, or where the record goes. A collaborator on Google's repository: with telemetry off, content is removed, events are still sent. A user's test: file text was then not in them, but in requests to the model, as an agent needs. Next release: a live test, exposure-live.", narrow ? NARROW : 80).map(soft),
+      ...wrapped("Read from the program, not by exposure scan. It does not show that a file was sent, or where the record goes. A collaborator on Google's repository: with telemetry off, content is removed, events are still sent. A user's test: file text was then not in them, but in requests to the model, as an agent needs. To look for what leaves your own Mac: exposure-live, an early live test.", narrow ? NARROW : 80).map(soft),
     ];
   },
 };

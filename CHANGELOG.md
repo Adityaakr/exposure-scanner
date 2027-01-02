@@ -4,14 +4,17 @@ All notable changes to `exposure` are listed here. The project follows
 [Semantic Versioning](https://semver.org); while the version is 0.x, a minor
 version can change commands, the report format or the evidence format.
 
-## Unreleased
+## 0.4.0 (2027-01-02)
 
-Next release.
-
-What the requests in an app's cache carried. 0.3.0 could say that an app
-reached a service, and not what it sent there. For a service whose own public
-script explains the fields of its requests, `--app-cache` now says which
+Fewer wrong names, more companies named, and a plain word on what was not
+read. The scripts of browser extensions are searched. A list of companies'
+hosts names nobody any more. `--app-cache` knows more services, and for one
+whose own public script explains the fields of its requests it says which
 kinds of data the cached ones carried, in counts and never in values.
+
+Two parts are young. The services `--app-cache` newly names were tried on
+made-up caches only. `exposure-live`, the separate live test, is an early
+version that was tried on made-up apps only.
 
 ### Added
 

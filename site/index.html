@@ -57,7 +57,7 @@
 <section class="hero" aria-labelledby="hero-title">
   <div class="hero-grid">
     <div class="hero-copy">
-      <p class="kicker"><span class="blip" aria-hidden="true"></span><a href="https://github.com/Adityaakr/exposure-scanner/blob/main/CHANGELOG.md">v0.3.0</a><span class="sep" aria-hidden="true">//</span><span>Free, open source, offline</span></p>
+      <p class="kicker"><span class="blip" aria-hidden="true"></span><a href="https://github.com/Adityaakr/exposure-scanner/blob/main/CHANGELOG.md">v0.4.0</a><span class="sep" aria-hidden="true">//</span><span>Free, open source, offline</span></p>
       <h1 id="hero-title">See what is inside your apps.</h1>
       <p class="lede">Whose code they hold, what it is able to do, and who answers behind an app's own address. You get the proof for each finding, and nothing leaves your Mac.</p>
       <div class="actions">
@@ -79,12 +79,12 @@
         </ul>
         <pre class="lines"><span class="ln dim">Now look inside yours:</span><span class="ln"><span class="p">$ </span><span class="cmd">exposure scan</span></span></pre>
       </div>
-      <p class="note">Able to is not doing, and many of these apps need it. Read from each app's files and laid out from the reports: <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/findings.md">every app, with the proof</a>. Scanned with the next release; 0.3.0 groups some of these abilities under other names.</p>
+      <p class="note">Able to is not doing, and many of these apps need it. Read from each app's files and laid out from the reports: <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/findings.md">every app, with the proof</a>. Scanned with exposure 0.4.0.</p>
       <div class="trace" role="group" aria-label="What the tests show">
         <p class="trace-head"><span>What the tests show</span><span class="live">offline</span></p>
         <dl>
-          <div><dt>signed rules, each marker citing the vendor's own code or docs</dt><dd>89</dd></div>
-          <div><dt>planted markers found by the canary test</dt><dd>359<small> / 359</small></dd></div>
+          <div><dt>signed rules, each marker citing the vendor's own code or docs</dt><dd>103</dd></div>
+          <div><dt>planted markers found by the canary test</dt><dd>408<small> / 408</small></dd></div>
           <div><dt>real apps without a third-party SDK give no such finding</dt><dd>30<small> / 30</small></dd></div>
           <div><dt>sockets opened, because there is no network code</dt><dd>0</dd></div>
         </dl>
@@ -99,12 +99,12 @@
   <h2 id="what-title" data-type>Three things you would <span class="em">not normally see</span>.</h2>
   <ol class="walk">
     <li class="walk-step">
-      <h3>What changed between two versions <span class="planned next">Next release</span></h3>
+      <h3>What changed between two versions</h3>
       <div class="term" role="group" aria-label="Terminal: Notion 3.0.0 and Notion 7.48.0 compared">
-        <div class="term-bar"><span class="term-title">two versions of Notion, the whole output</span><span class="term-tag">main</span></div>
+        <div class="term-bar"><span class="term-title">two versions of Notion, the whole output</span><span class="term-tag">exposure 0.4.0</span></div>
 <pre class="lines" data-output="notion-diff.txt" tabindex="0"><span class="ln h2"><span class="p">$ </span><span class="cmd">exposure diff notion-3.0.0.json notion-7.48.0.json</span></span><span class="ln"><span class="b">Notion (macOS, notion.id), 3.0.0 → 7.48.0</span></span><span class="ln h4"><span class="add">  + Open window listing</span> <span class="dim">(Code that can inspect the device): contains</span></span><span class="ln h4"><span class="add">  + Running program listing</span> <span class="dim">(Code that can inspect the device): contains</span></span><span class="ln h4"><span class="add">  + Screen capture</span> <span class="dim">(Code that can inspect the device): contains</span></span><span class="ln h4"><span class="add">  + Sentry</span> <span class="dim">(Crash reporting, Functional Software, Inc. (Sentry)): contains</span></span><span class="ln h4"><span class="add">  + Statsig</span> <span class="dim">(Analytics, OpenAI OpCo, counted in the headline): contains</span></span><span class="ln h4"><span class="add">  + Automation of other apps</span> <span class="dim">(Control of other apps and the system): requested</span></span><span class="ln h4"><span class="add">  + System audio</span> <span class="dim">(Camera, microphone and screen): requested</span></span><span class="ln dim"> </span><span class="ln dim">7 findings added, 0 findings removed, 0 findings changed grade, in 1 of 1 app.</span></pre>
       </div>
-      <p class="walk-more">Save a scan today and compare it after the next update. <span class="until-release">0.3.0 compares too, with fewer names for what code is able to do.</span> "Requested" means the app may ask for it, not that you allowed it.</p>
+      <p class="walk-more">Save a scan today and compare it after the next update. "Requested" means the app may ask for it, not that you allowed it.</p>
     </li>
     <li class="walk-step">
       <h3>The company behind the address</h3>
@@ -123,11 +123,11 @@
         <ul class="chain"><li data-quote="findings.json"><code>play.googleapis.com/log</code> <span>a log address, also in the program</span></li></ul>
       </div>
       <p class="walk-more">So the record has a place for the text of a file the agent reads, a <code>.env</code> included. This does not show that a file was sent, or that the record goes to that address. A collaborator on Google's repository says such content <a href="https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354">is removed before upload</a> when telemetry is off, and that the events are still sent. In <a href="https://github.com/google-antigravity/antigravity-cli/issues/3016">a user's test</a> with it off, text from files the agent read was not in the telemetry, but it was in the requests to the model, which an agent needs to work on a file.</p>
-      <p class="walk-more"><span class="planned next">Next release</span> To find out what leaves your own Mac, there is <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/live-test.md">a live test</a>. It plants fake secrets and looks for them in what an app sends.</p>
+      <p class="walk-more">To find out what leaves your own Mac, there is <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/live-test.md">a live test</a>. It plants fake secrets and looks for them in what an app sends. It is an early version, tried on made-up apps only.</p>
     </li>
   </ol>
   <p><a class="link-more" href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/findings.md"><span>All the findings, each with its proof</span></a></p>
-  <p>More than a script: 89 rules that each cite a source, every app at once, a grade and a file for each finding, and a comparison over time.</p>
+  <p>More than a script: 103 rules that each cite a source, every app at once, a grade and a file for each finding, and a comparison over time.</p>
 </section>
 
 <!-- What other tools show, each from its own documentation -->
@@ -179,7 +179,7 @@
 <section class="sec story howto" id="install" aria-labelledby="steps-title">
   <div class="sec-head"><span class="idx">03</span>How to use it</div>
   <h2 id="steps-title" data-type>Install it, then scan <span class="em">one app or all of them</span>.</h2>
-  <p>Pick your system. Each step has the exact command and what it prints. Every command here works in exposure 0.3.0, the current release.</p>
+  <p>Pick your system. Each step has the exact command and what it prints. Every command here works in exposure 0.4.0, the current release.</p>
 
   <fieldset class="os-pick">
     <legend>Your system</legend>
@@ -216,7 +216,7 @@
         <p class="shows">What it prints</p>
         <div class="term" role="group" aria-label="Terminal: checking the installed version">
           <div class="term-bar"><span class="term-title">to check that it is installed</span></div>
-<pre class="lines"><span class="ln"><span class="p">$ </span><span class="cmd">exposure --version</span></span><span class="ln">exposure 0.3.0</span></pre>
+<pre class="lines"><span class="ln"><span class="p">$ </span><span class="cmd">exposure --version</span></span><span class="ln">exposure 0.4.0</span></pre>
         </div>
         <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span>The binaries are for macOS 11 or later, on Apple silicon or Intel, and for Linux on x86-64 or arm64. With Homebrew, <code>brew upgrade</code> installs the next release.</span></p>
         <div data-os="mac">
@@ -225,7 +225,7 @@
           <div class="code" data-copy><pre><span class="p">$ </span>xcode-select --install
 <span class="p">$ </span>curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 <span class="p">$ </span>source "$HOME/.cargo/env"
-<span class="p">$ </span>cargo install --git https://github.com/Adityaakr/exposure-scanner --locked --tag v0.3.0 exposure</pre></div>
+<span class="p">$ </span>cargo install --git https://github.com/Adityaakr/exposure-scanner --locked --tag v0.4.0 exposure</pre></div>
         </div>
         <div data-os="linux android">
           <p class="os-only">Linux, or a computer for Android packages</p>
@@ -233,7 +233,7 @@
           <p data-os="android">Or build it yourself on the Mac or Linux machine: Rust 1.97 or later, then one <code>cargo install</code>. On a Mac, run <code>xcode-select --install</code> first.</p>
           <div class="code" data-copy><pre><span class="p">$ </span>curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 <span class="p">$ </span>source "$HOME/.cargo/env"
-<span class="p">$ </span>cargo install --git https://github.com/Adityaakr/exposure-scanner --locked --tag v0.3.0 exposure</pre></div>
+<span class="p">$ </span>cargo install --git https://github.com/Adityaakr/exposure-scanner --locked --tag v0.4.0 exposure</pre></div>
         </div>
       </div>
     </li>
@@ -256,8 +256,8 @@
           <div class="split-side">
             <p class="shows">What it prints</p>
             <div class="term" role="group" aria-label="Terminal: the shape of what exposure scan prints">
-              <div class="term-bar"><span class="term-title">the shape of it: the numbers and names are your Mac's, and stay on it</span><span class="term-tag">exposure 0.3.0</span></div>
-<pre class="lines"><span class="ln"><span class="p">$ </span><span class="cmd">exposure scan</span></span><span class="ln"><span class="dim">…</span></span><span class="ln h2">Your report: /Users/you/Library/Application Support/exposure/report.html</span><span class="ln">It is open in your browser.</span><span class="ln"> </span><span class="ln"><span class="b">Scanned <span class="ph">n</span> apps.</span></span><span class="ln"> </span><span class="ln">What needs your attention first (<span class="ph">n</span> of <span class="ph">n</span> things you can do):</span><span class="ln"> </span><span class="ln i2 h3">1. <span class="high">[High]</span> <span class="ph">the SDK</span></span><span class="ln i7"><span class="ph">its category</span> by <span class="ph">its company</span>, in <span class="ph">their names</span>.</span><span class="ln i7"><span class="ph">the first step to take</span></span><span class="ln"> </span><span class="ln"><span class="ph">n</span> more entries in the report, under What you can do.</span><span class="ln"> </span><span class="ln">The headline counts:</span><span class="ln i2 h2"><span class="ph">n</span> companies whose code the scanned apps ship, in advertising, analytics and the like</span><span class="ln i2 h2"><span class="ph">n</span> apps with code or an endpoint of a company other than their publisher</span><span class="ln"> </span><span class="ln">The report has every step and the evidence behind each finding. It lists apps</span><span class="ln">you use, so keep it private.</span></pre>
+              <div class="term-bar"><span class="term-title">the shape of it: the numbers and names are your Mac's, and stay on it</span><span class="term-tag">exposure 0.4.0</span></div>
+<pre class="lines"><span class="ln"><span class="p">$ </span><span class="cmd">exposure scan</span></span><span class="ln"><span class="dim">…</span></span><span class="ln h2">Your report: ~/Library/Application Support/exposure/report.html</span><span class="ln">It is open in your browser.</span><span class="ln"> </span><span class="ln"><span class="b">Scanned <span class="ph">n</span> apps.</span></span><span class="ln"> </span><span class="ln">What needs your attention first (<span class="ph">n</span> of <span class="ph">n</span> things you can do):</span><span class="ln"> </span><span class="ln i2 h3">1. <span class="high">[High]</span> <span class="ph">the SDK</span></span><span class="ln i7"><span class="ph">its category</span> by <span class="ph">its company</span>, in <span class="ph">their names</span>.</span><span class="ln i7"><span class="ph">the first step to take</span></span><span class="ln"> </span><span class="ln"><span class="ph">n</span> more entries in the report, under What you can do.</span><span class="ln"> </span><span class="ln">The headline counts:</span><span class="ln i2 h2"><span class="ph">n</span> companies whose code the scanned apps ship, in advertising, analytics and the like</span><span class="ln i2 h2"><span class="ph">n</span> apps with code or an endpoint of a company other than their publisher</span><span class="ln"> </span><span class="ln">The report has every step and the evidence behind each finding. It lists apps</span><span class="ln">you use, so keep it private.</span></pre>
             </div>
           </div>
         </div>
@@ -285,7 +285,7 @@
         <div class="term-bar"><span class="term-title">a real scan of Slack 4.53.304</span></div>
 <pre class="lines table rows" data-output="slack.txt" tabindex="0"><span class="ln w h2"><span class="p">$ </span><span class="cmd">exposure scan /Applications/Slack.app --table-only</span></span><span class="ln"><span class="b">Slack 4.53.304</span> <span class="dim">(macOS app)</span></span><span class="ln">  Functional Software, Inc. (Sentry)</span><span class="ln row"><span class="gap">    </span><span class="nm">Sentry</span><span class="gap">          </span><span>Crash reporting</span><span class="gap">   </span><span>contains, medium</span></span><span class="ln"><span class="hi">  Code that can inspect the device</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Input monitoring outside the app</span><span class="gap">  </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Open window listing</span><span class="gap">               </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Screen capture</span><span class="gap">                    </span><span>contains, medium</span></span><span class="para"><span class="ln">  Permissions: 10 (Bluetooth, Camera, Downloads folder and 7 more)</span></span></pre>
       </div>
-          <p class="note">From the next release. Version 0.3.0 finds the same, under other names for "Code that can inspect the device".</p>
+          <p class="note">Scanned on 2 January 2027 on one Mac.</p>
         </div>
       </div>
     </li>
@@ -294,8 +294,8 @@
       <h3>See which companies an app contacted</h3>
       <p>Electron apps keep a cache in your home folder. With <code>--app-cache</code> the scan also reads who answered each request stored there. This is how the finding about Claude above was made.</p>
       <div class="code" data-copy><pre><span class="p">$ </span>exposure scan /Applications/<span class="ph">YourApp</span>.app --app-cache</pre></div>
-      <p><span class="planned next">Next release</span> For Sift, it also counts which kinds of data those requests carried. It shows no value. <code class="is-planned">--show-titles</code> prints the page titles, on your own screen only.</p>
-      <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span>It is off by default, because a cache says what you did with the app. It never reads a page, a cookie or a header. <span class="until-release">0.3.0 does not look at the value of a parameter.</span> The <span class="planned next">Next release</span> looks at one only to see whether it is empty.</span></p>
+      <p>For Sift, it also counts which kinds of data those requests carried. It shows no value. <code>--show-titles</code> prints the page titles, on your own screen only.</p>
+      <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span>It is off by default, because a cache says what you did with the app. It never reads a page, a cookie or a header. It looks at the value of a parameter only to see whether it is empty. Most of the services it knows in a cache were tried on made-up caches only.</span></p>
     </li>
 
     <li class="step" data-os="mac">
@@ -387,7 +387,7 @@
 <section class="sec story dev" id="developers" aria-labelledby="dev-title">
   <div class="sec-head"><span class="idx">05</span>For developers</div>
   <h2 id="dev-title" data-type>Compare two builds, and <span class="em">gate a release</span>.</h2>
-  <p>For teams that ship apps. Scan each build, compare it with the last release, and stop one that adds an SDK you do not allow. Every command here works in exposure 0.3.0.</p>
+  <p>For teams that ship apps. Scan each build, compare it with the last release, and stop one that adds an SDK you do not allow. Every command here works in exposure 0.4.0.</p>
 
   <ol class="steps">
     <li class="step">
@@ -450,7 +450,7 @@
     <ol class="track" aria-label="The pipeline, from apps to report">
       <li><strong>Apps on disk</strong>bundles, archives, <code>.apk</code> files, extensions</li>
       <li><strong>Read</strong>in bounded windows, nothing run</li>
-      <li class="key"><strong>Match</strong>literal markers from 89 signed rules</li>
+      <li class="key"><strong>Match</strong>literal markers from 103 signed rules</li>
       <li><strong>Evidence</strong>records keyed by SHA-256</li>
       <li><strong>Claims</strong>company, party and grade</li>
       <li><strong>Report</strong>HTML for you, JSON for programs</li>
@@ -459,13 +459,13 @@
   <ul class="uses">
     <li>
       <h3>It reads the files, and only reads them.</h3>
-      <p>Programs and their settings on macOS, script archives in Electron apps, code and manifest in Android packages, and the manifest of each browser extension. <span class="planned next">Next release</span> Also the scripts of each extension.</p>
+      <p>Programs and their settings on macOS, script archives in Electron apps, code and manifest in Android packages, and the manifest and scripts of each browser extension.</p>
       <p>It runs nothing and changes nothing. An app's cache, and what the app set up outside itself, are read only when asked.</p>
     </li>
     <li>
-      <h3>It matches 89 signed rules.</h3>
+      <h3>It matches 103 signed rules.</h3>
       <p>A rule lists markers an SDK cannot avoid leaving: a class name, a folder, an address. Each one cites the SDK's own code or documentation.</p>
-      <p>The 89 rules are for 63 SDKs and services, 18 delivery networks and hosting platforms, and 8 kinds of code that can inspect the device.</p>
+      <p>The 103 rules are for 71 SDKs and services, 18 delivery networks and hosting platforms, and 14 kinds of code that can inspect the device.</p>
     </li>
     <li>
       <h3>It writes a report you can check by hand.</h3>
@@ -552,7 +552,7 @@
 <section class="sec story" id="next" aria-labelledby="next-title">
   <div class="sec-head"><span class="idx">10</span>What's next</div>
   <h2 id="next-title" data-type>From a scan to <span class="em">a release gate</span>.</h2>
-  <p>The first three of these shipped in 0.2.0, and the next five in 0.3.0. The one after them is merged and comes with the next release. The rest is planned.</p>
+  <p>The first three of these shipped in 0.2.0, the next five in 0.3.0, and the five after them in 0.4.0. The rest is planned.</p>
   <ul class="uses">
     <li><h3>Compare two builds <span class="planned today">0.2.0</span></h3><p><code>exposure diff</code>: the SDKs a release added or dropped, per app.</p></li>
     <li><h3>A release gate <span class="planned today">0.2.0</span></h3><p><code>--fail-on</code>: a non-zero exit when a build ships an SDK your policy does not allow.</p></li>
@@ -562,7 +562,11 @@
     <li><h3>Outside the bundle <span class="planned today">0.3.0</span></h3><p><code>--installed-items</code>: the jobs, helper tools and browser links an app set up to start without being opened.</p></li>
     <li><h3>More kinds of finding <span class="planned today">0.3.0</span></h3><p>Fraud and bot-detection services, delivery networks, and code that can inspect the device: 89 rules in all.</p></li>
     <li><h3>Ready-made binaries <span class="planned today">0.3.0</span></h3><p>For macOS and Linux, through Homebrew or a short installer, with their checksums. Nothing to compile.</p></li>
-    <li><h3>What cached requests carried <span class="planned next">Next release</span></h3><p><code>--app-cache</code> says which kinds of data an app's cached requests to a service carried, in counts and never in values. <code class="is-planned">--show-titles</code> shows page titles on your own screen only.</p></li>
+    <li><h3>What cached requests carried <span class="planned today">0.4.0</span></h3><p><code>--app-cache</code> says which kinds of data an app's cached requests to a service carried, in counts and never in values. <code>--show-titles</code> shows page titles on your own screen only.</p></li>
+          <li><h3>Scripts of browser extensions <span class="planned today">0.4.0</span></h3><p>The companies whose code an extension ships. An ad blocker's list of addresses names nobody.</p></li>
+          <li><h3>More companies in a cache <span class="planned today">0.4.0</span></h3><p>38 more services that <code>--app-cache</code> can name. Tried on made-up caches only.</p></li>
+          <li><h3>What was not read <span class="planned today">0.4.0</span></h3><p>A locked folder, an app behind a launcher, a cache that was not found: the scan says so, and <code>exposure diff</code> warns when two scans read different things.</p></li>
+          <li><h3>A live test <span class="planned today">0.4.0</span></h3><p><code>exposure-live</code>, a separate program built from source, plants fake secrets and looks for them in what one app sends. An early version, tried on made-up apps only.</p></li>
     <li><h3>A GitHub Action <span class="planned">Planned</span></h3><p>Scans each build, comments the SDK difference against your last release, and fails on a policy breach.</p></li>
     <li><h3>A browser APK check <span class="planned">Planned</span></h3><p>Drop an <code>.apk</code> on a page. It is scanned in your browser, and nothing is uploaded.</p></li>
     <li><h3>More inputs <span class="planned">Planned</span></h3><p>Apps pulled from a phone over USB, and the App Privacy Report an iPhone exports.</p></li>
@@ -580,7 +584,7 @@
     </details>
     <details>
       <summary>If an app "ships" an SDK, does it send my data to that company?</summary>
-      <div class="answer"><p>Not necessarily. "Ships" means the code is in the app's files. The app may never run it.</p><p>With <code>--app-cache</code> a scan can show that a service answered the app. By itself that does not show what was sent. <span class="planned next">Next release</span> For Sift, it also counts which kinds of data the cached requests carried.</p></div>
+      <div class="answer"><p>Not necessarily. "Ships" means the code is in the app's files. The app may never run it.</p><p>With <code>--app-cache</code> a scan can show that a service answered the app. By itself that does not show what was sent. For Sift, it also counts which kinds of data the cached requests carried.</p></div>
     </details>
     <details>
       <summary>Why is crash reporting not in the headline count?</summary>
@@ -590,9 +594,9 @@
       <summary>How accurate is it?</summary>
       <div class="answer">
         <ul>
-          <li>Every marker of every rule is planted in a synthetic app and must be found: 359 of 359 today.</li>
+          <li>Every marker of every rule is planted in a synthetic app and must be found: 408 of 408 today.</li>
           <li>Thirty real apps that ship no third-party SDK, including ad blockers and a browser built on Chromium, must come back with no third-party finding, and they do.</li>
-          <li>It has rules for 63 SDKs and services. An SDK it has no rule for is not reported.</li>
+          <li>It has rules for 71 SDKs and services. An SDK it has no rule for is not reported.</li>
         </ul>
       </div>
     </details>

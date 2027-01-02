@@ -136,7 +136,7 @@ Three things to know:
 
 ## Rules for the copy
 
-Every sentence must be true of exposure 0.3.0, the current release, unless
+Every sentence must be true of exposure 0.4.0, the current release, unless
 it is marked **Next release** (merged on `main` and listed as unreleased in
 the changelog) or **Planned** (not built). A command that does not work in
 the current release is faded and has no copy button. Terminal output on the
@@ -153,7 +153,7 @@ three class names and nothing else.
 | In the pages | What it is |
 |---|---|
 | `<span class="planned next">Next release</span>` | The mark. The sentence or heading it stands in is about `main` |
-| `class="until-release"` | Words that are only true until the release, such as "not in 0.3.0". They go when it is out |
+| `class="until-release"` | Words that are only true until the release, such as "not in 0.4.0". They go when it is out |
 | `<div class="code is-planned">`, `<code class="is-planned">` | A command or an option the current release does not have: faded, with no copy button |
 | `<div class="term is-planned">`, tagged `main` | Output of `main` |
 
@@ -166,17 +166,17 @@ When the release that holds them is out:
 2. Take `is-planned` off every `code`, `div.code` and `div.term`. Give each
    such `div.code` the attribute `data-copy` in place of its `role` and
    `aria-label`, and change each `term-tag` from `main` to the release, such
-   as `exposure 0.4.0`.
-3. Replace `0.3.0` with the new version wherever it names the current
+   as `exposure 0.5.0`.
+3. Replace `0.4.0` with the new version wherever it names the current
    release, in the three pages and in this file: the install commands
    (`--tag`), the page ledes, the step introductions and the hero's kicker.
    Where a sentence that stays compares with the release before, reword it.
    "What's next" on the landing page says which release brought what: there
    the old number stays.
-4. Run the commands of the blocks tagged `exposure 0.3.0` again with the new
+4. Run the commands of the blocks tagged `exposure 0.4.0` again with the new
    release, which prints the table before the lines they show, and bring
-   what describes the release up to date: the number of rules (89) and of
-   planted markers (359) wherever `index.html` has them, and "The 63 SDKs
+   what describes the release up to date: the number of rules (103) and of
+   planted markers (408) wherever `index.html` has them, and "The 71 SDKs
    and services it knows", the list under it and the rule pack version in
    `docs/index.html`.
 5. Run `site/build.sh --sample`, then the checks below.

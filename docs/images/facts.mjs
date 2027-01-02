@@ -21,11 +21,6 @@ const read = (name) => JSON.parse(readFileSync(join(dir, name), "utf8"));
 
 const ASIDE = [
   {
-    id: "sdk/cloudflare-turnstile", name: "Cloudflare Turnstile",
-    apps: { Arc: "1.178.2", Canva: "1.130.1", Claude: "7.37095.0", Dia: "1.63.0" },
-    why: "its address is one entry in a list: of hosts the app allows in Canva and Claude, and of captcha services Chromium counts in Arc and Dia. Turnstile's own code is not there",
-  },
-  {
     id: "sdk/capability-input-monitoring", name: "Input monitoring outside the app", apps: { Dropbox: "283.4.6250" },
     why: "the call is in PyObjC, a library that offers Python nearly every call of macOS. Nothing in the file shows that Dropbox's own code asks for it",
   },

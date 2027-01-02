@@ -1,4 +1,4 @@
-# Notion 3.0.0 and 7.48.0 for macOS, both from desktop-release.notion-static.com, scanned on 2 January 2027 with a build of main after 0.3.0 (rule pack 10)
+# Notion 3.0.0 and 7.48.0 for macOS, both from desktop-release.notion-static.com, scanned on 2 January 2027 with exposure 0.4.0 (rule pack 13)
 $ exposure diff notion-3.0.0.json notion-7.48.0.json
 Notion (macOS, notion.id), 3.0.0 → 7.48.0
   + Open window listing (Code that can inspect the device): contains

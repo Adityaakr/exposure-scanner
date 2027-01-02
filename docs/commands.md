@@ -37,8 +37,8 @@ no command before it is a mistake, with status 2.
 | `--no-cache` | Read every app again, and neither use nor keep the results cache. |
 | `--installed-items` | With a `PATH`: also read what the apps at the `PATH`s set up outside their bundles to be started without being opened, as a scan without a `PATH` does. |
 | `--app-cache` | Also read the HTTP cache each scanned app keeps in your home folder, as Electron apps do. It shows which hosts the app has contacted on this Mac, and finds a host under the app's own domain that another company answers for. Off unless given: see below. |
-| `--show-titles` | **Next release.** With `--app-cache`: also print the page titles that requests in the cache carried, on your screen and nowhere else, after a warning. No other value is shown, and no report or file has the titles. Refused when standard output is not a terminal, or when a report goes there. |
-| `--fail-on CONDITION` | Exit with status 3 when a finding meets `CONDITION`, after the reports are written: `headline` (a finding that counts in the headline), `category:ID` (such as `category:analytics`) or `company:ID` (such as `company:google`). `exposure rules show` lists the ids. Can be given more than once; any match fails. For `diff`, only the findings that newly meet it are checked: those `NEW` adds, and those that meet it in `NEW` but did not in `OLD`, such as a finding of the app's own vendor that moves from `declares` to `contains`. The summary on standard error names each such finding, its app and company, and why it is new: added, a grade change, now third-party, now counted in the headline, a new category or another company, so a finding the comparison does not list is still named. **Next release:** when part of what was to be scanned could not be read, `scan` and `report` say that no condition was checked against that part; the exit status is the same. |
+| `--show-titles` | With `--app-cache`: also print the page titles that requests in the cache carried, on your screen and nowhere else, after a warning. No other value is shown, and no report or file has the titles. Refused when standard output is not a terminal, or when a report goes there. |
+| `--fail-on CONDITION` | Exit with status 3 when a finding meets `CONDITION`, after the reports are written: `headline` (a finding that counts in the headline), `category:ID` (such as `category:analytics`) or `company:ID` (such as `company:google`). `exposure rules show` lists the ids. Can be given more than once; any match fails. For `diff`, only the findings that newly meet it are checked: those `NEW` adds, and those that meet it in `NEW` but did not in `OLD`, such as a finding of the app's own vendor that moves from `declares` to `contains`. The summary on standard error names each such finding, its app and company, and why it is new: added, a grade change, now third-party, now counted in the headline, a new category or another company, so a finding the comparison does not list is still named. When part of what was to be scanned could not be read, `scan` and `report` say that no condition was checked against that part; the exit status is the same. |
 
 | Exit status | Means |
 |---|---|
@@ -75,9 +75,9 @@ The summary on standard error ends with a scope line that says where the scan
 looked; it names no app and no path. Apple's own apps in
 `/System/Applications` are not scanned unless you name that folder.
 
-**Browser extensions.** Each extension's `manifest.json` is read, and the
-message catalogue its name refers to. **Next release:** also its scripts,
-searched for the code of other companies; no line of one is kept. Never read:
+**Browser extensions.** Each extension's `manifest.json` is read, the message
+catalogue its name refers to, and its scripts, which are searched for the code
+of other companies; no line of one is kept. Never read:
 your history, cookies, bookmarks, saved logins or pages. Each powerful permission becomes
 an access claim such as "may read and change data on every website you
 visit", which names no company and is not counted in the headline.
@@ -103,13 +103,13 @@ declare the name of is read for neither, and the report says so. With
 `--app-cache` the scan reads, of each cached answer, the host, the shape of
 the path (numbers and identifiers taken out), the names of the query
 parameters, the DNS aliases and the name and organization on the certificate.
-It never reads a page, a cookie or a header. **Next release:** it also reads
+It never reads a page, a cookie or a header. It also reads
 the day of the request, and looks at the value of a parameter, in memory,
 only to see whether it is empty. It keeps none. A host
 is kept in the report only if a rule names it or it is under a domain of the
-app's own: the one its app id spells and, in the **next release**, those its
+app's own: the one its app id spells and those its
 code signature names. The other hosts are counted: the report says how many
-there were, and never which (**next release**). From this come findings at
+there were, and never which. From this come findings at
 grade `contacts`, and the finding "Third party behind a first-party name". It
 is off unless given, because a cache says what you did with an app, which an
 app's files do not.

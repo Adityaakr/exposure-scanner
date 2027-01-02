@@ -1,7 +1,7 @@
 {
  "about": "The facts behind the README's pictures and docs/findings.md. facts.mjs fills in counts, set_aside and apps from the JSON reports; the rest is copied from the scans named in it.",
  "scanned_on": "2 January 2027",
- "scanner": "a build of main after 0.3.0, rule pack 10. 0.3.0 finds the same companies, and groups some of the abilities under other names",
+ "scanner": "exposure 0.4.0, rule pack 13",
  "what_changed": {
   "app": "Notion",
   "output": "notion-diff.txt",
@@ -115,17 +115,6 @@
   }
  ],
  "set_aside": [
-  {
-   "id": "sdk/cloudflare-turnstile",
-   "name": "Cloudflare Turnstile",
-   "apps": {
-    "Arc": "1.178.2",
-    "Canva": "1.130.1",
-    "Claude": "7.37095.0",
-    "Dia": "1.63.0"
-   },
-   "why": "its address is one entry in a list: of hosts the app allows in Canva and Claude, and of captcha services Chromium counts in Arc and Dia. Turnstile's own code is not there"
-  },
   {
    "id": "sdk/capability-input-monitoring",
    "name": "Input monitoring outside the app",
