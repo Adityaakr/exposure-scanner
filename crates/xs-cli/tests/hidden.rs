@@ -749,6 +749,25 @@ fn a_content_policy_with_the_turnstile_host_names_nobody() {
     assert_eq!(lists.count(), 1);
 }
 
+/// An app that stops requests to three fraud services names them in patterns,
+/// and one that stops Matomo names both of its endpoints. It ships none.
+#[test]
+fn what_the_script_of_an_app_blocks_is_not_what_it_ships() {
+    let machine = Machine::new();
+    let blocks = "session.webRequest.onBeforeRequest({urls:[\"*://js.hcaptcha.com/*\",\
+                  \"*://client-api.arkoselabs.com/v2/*\",\"*://m.castle.io/*\"]},stop);\
+                  const paths=[\"/matomo.php\",\"/piwik.php\"];";
+    write(
+        &machine.app.join("Contents/Resources/app.asar"),
+        asar(&[("main.js", blocks.as_bytes())]),
+    );
+    let (_, report, _) = machine.scan(&[]);
+    let found = objects(&report);
+    for named in ["sdk/hcaptcha", "sdk/arkose", "sdk/castle", "sdk/matomo"] {
+        assert!(!found.contains(&named), "{named}");
+    }
+}
+
 /// Text that names many companies is set aside whole, and with it the names
 /// of code that can inspect the device. The page says so beside each of the
 /// two files, so that no finding does not read as nothing there.

@@ -19,6 +19,9 @@ use xs_formats::testkit::ZipBuilder;
 use xs_model::record::{EdgeType, Grade, ObjectKind, Platform, Record, SubjectKind};
 use xs_model::{Headline, Party, Report, permission};
 
+/// The rules built into the binary.
+const PACK: &[u8] = include_bytes!("../../../rules/dist/core.pack.json");
+
 /// Two Chromium extensions, as a profile's `Extensions` folder holds them.
 const EXTENSIONS: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/browser/Extensions");
@@ -358,6 +361,14 @@ fn a_host_an_extension_only_names_is_no_finding() {
         r#"const block=["us.i.posthog.com","app.posthog.com"];"#,
         // A CAPTCHA's script, which the extension lets through.
         r#"allow("https://www.google.com/recaptcha/api.js","www.recaptcha.net/recaptcha/");"#,
+        // The patterns a browser takes for what to stop.
+        r#"chrome.webRequest.onBeforeRequest.addListener(f,{urls:["*://api.segment.io/*","*://api-js.mixpanel.com/*"]},["blocking"]);"#,
+        r#"const urls=["*://api.segment.io/v1/*","https://bam.nr-data.net/*","*://*.google-analytics.com/mp/collect*"];"#,
+        r#"const filters="||api.segment.io/v1/t\n||heapanalytics.com/api^$third-party";"#,
+        // An address that is no host token, alone in a list.
+        r#"const block=["https://fpnpmcdn.net/"];"#,
+        // The two names of Matomo's endpoint.
+        r#"const block=["/matomo.php","/piwik.php"];"#,
     ];
     let dir = tempfile::tempdir().unwrap();
     for (number, script) in names_nobody.iter().enumerate() {
@@ -366,6 +377,92 @@ fn a_host_an_extension_only_names_is_no_finding() {
         let report: Report = serde_json::from_str(&scan(&[path.to_str().unwrap()], 1)).unwrap();
         assert_eq!(shipped(&report), Vec::<String>::new(), "{script}");
     }
+}
+
+/// The addresses in the rules that take a service's data and serve no script.
+/// Any other is one a page loads the service's script from.
+const TAKES_DATA: [&str; 34] = [
+    "api-iam.intercom.io",
+    "api-js.datadome.co",
+    "api-js.mixpanel.com",
+    "api.amplitude.com",
+    "api.eu.amplitude.com",
+    "api.fpjs.io",
+    "api.hcaptcha.com",
+    "api.mixpanel.com",
+    "api.raygun.io",
+    "api.rollbar.com",
+    "api.segment.io",
+    "api.statsigcdn.com",
+    "api2.amplitude.com",
+    "api3.siftscience.com",
+    "bam.nr-data.net",
+    "collector.newrelic.com",
+    "eu.aptabase.com",
+    "featureassets.org/v1",
+    "google-analytics.com/mp/collect",
+    "h-sdk.online-metrix.net",
+    "heapanalytics.com/api",
+    "m.castle.io",
+    "nom.telemetrydeck.com",
+    "notify.bugsnag.com",
+    "play.googleapis.com/log",
+    "prodregistryv2.org/v1",
+    "r.logrocket.io",
+    "r.lr-ingest.io",
+    "sessions.bugsnag.com",
+    "statsigapi.net/v1",
+    "track-eu.customer.io",
+    "track.customer.io",
+    "us.aptabase.com",
+    // Where PostHog's library sends its events.
+    "us.i.posthog.com",
+];
+
+/// An extension cannot load a script from the web, so the address of one in
+/// its code is something it looks for. This goes through every address in the
+/// rules: a new one that serves a script must be known as such, and one that
+/// does not must be added to the list above.
+#[test]
+fn the_address_of_a_script_on_the_web_names_nobody() {
+    let pack: serde_json::Value = serde_json::from_slice(PACK).unwrap();
+    let mut addresses: Vec<&str> = pack["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|rule| rule["match"]["content_literal"].as_array())
+        .flatten()
+        .filter(|token| token["at"] == "host" || token["lit"].as_str().unwrap().contains('/'))
+        .map(|token| token["lit"].as_str().unwrap())
+        .collect();
+    addresses.sort_unstable();
+    addresses.dedup();
+    let dir = tempfile::tempdir().unwrap();
+    let mut named = Vec::new();
+    for address in &addresses {
+        let below = address.trim_start_matches("https://").trim_end_matches('/');
+        let script = format!("if (src.startsWith(\"https://{below}/a/b.js\")) hide(node);");
+        let path = unpacked(dir.path(), 'a', &[("main.js", &script)]);
+        let report: Report = serde_json::from_str(&scan(&[path.to_str().unwrap()], 1)).unwrap();
+        if !shipped(&report).is_empty() {
+            named.push(*address);
+        }
+    }
+    assert_eq!(named, TAKES_DATA);
+}
+
+/// Beside another marker of its rule the address of a script is told too.
+#[test]
+fn the_address_of_a_script_is_told_beside_another_marker() {
+    let dir = tempfile::tempdir().unwrap();
+    let script =
+        r#"load("https://cdn.segment.com/v1/projects");post("https://api.segment.io/v1/t");"#;
+    let path = unpacked(dir.path(), 'a', &[("main.js", script)]);
+    let report: Report = serde_json::from_str(&scan(&[path.to_str().unwrap()], 1)).unwrap();
+    assert_eq!(
+        shipped(&report),
+        ["sdk/segment api.segment.io main.js 1", "sdk/segment cdn.segment.com main.js 1"]
+    );
 }
 
 /// The digest covers every script, a link is not followed, and a script that

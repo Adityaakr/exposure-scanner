@@ -817,7 +817,7 @@ fn read_archive(path: &Path, matchers: &Matchers<'_>) -> Result<Reading, Unread>
     } else {
         reading.name = stated_name(reading.manifest.as_ref());
     }
-    directory.scripts(&mut reading.scripts, matchers);
+    directory.scripts(&mut reading.scripts, matchers, MAX_INFLATED_BYTES);
     Ok(reading)
 }
 
@@ -863,28 +863,30 @@ impl<'a> Directory<'a> {
         zip::content(entry, data, budget, inflated)
     }
 
-    /// Searches every script of the archive.
-    fn scripts(&self, scripts: &mut Scripts, matchers: &Matchers<'_>) {
-        let mut left = MAX_INFLATED_BYTES;
+    /// Searches every script of the archive, inflating at most `left` bytes.
+    /// An entry is charged what it declares, also when it turns out damaged.
+    fn scripts(&self, scripts: &mut Scripts, matchers: &Matchers<'_>, mut left: usize) {
         let mut inflated = Vec::new();
         for entry in &self.entries {
-            let Ok(name) = std::str::from_utf8(entry.name) else { continue };
-            if !is_script(split_name(name).1) {
+            let name = String::from_utf8_lossy(entry.name);
+            if !is_script(split_name(&name).1) {
                 continue;
             }
-            let location = rel(name);
-            let read = self.read(entry, left.min(MAX_INFLATED_SCRIPT_BYTES), &mut inflated);
-            match (read, &location) {
-                (Ok(script), Some(place)) => {
-                    left = left.saturating_sub(script.len());
-                    scripts.file(place, &extension::search_bytes(script, matchers), matchers);
+            let Some(place) = std::str::from_utf8(entry.name).ok().and_then(rel) else {
+                scripts.gap(CoverageStatus::Skipped, CoverageReason::Unreadable, None);
+                continue;
+            };
+            let budget = left.min(MAX_INFLATED_SCRIPT_BYTES);
+            let declared = usize::try_from(entry.bytes).unwrap_or(usize::MAX);
+            if declared <= budget {
+                left = left.saturating_sub(declared);
+            }
+            match self.read(entry, budget, &mut inflated) {
+                Ok(script) => {
+                    scripts.file(&place, &extension::search_bytes(script, matchers), matchers);
                 }
-                (Ok(_), None) => {
-                    let (status, reason) = (CoverageStatus::Skipped, CoverageReason::Unreadable);
-                    scripts.gap(status, reason, None);
-                }
-                (Err(error), _) => {
-                    let gap = Gap::refused(error, location.as_ref().map(RelPath::as_str));
+                Err(error) => {
+                    let gap = Gap::refused(error, Some(place.as_str()));
                     scripts.gap(gap.status, gap.reason, gap.location);
                 }
             }
@@ -1494,6 +1496,49 @@ mod tests {
             }
             Outcome::Scanned { .. } => panic!("an oversized archive was read"),
         }
+    }
+
+    /// Every script here inflates to 100 bytes and declares 101, so none is
+    /// kept. The work is spent all the same, and the third is past the budget.
+    #[test]
+    fn damaged_scripts_of_an_archive_use_up_the_budget() {
+        // One stored DEFLATE block: its header, its length, the complement.
+        let mut stream = vec![0x01, 100, 0, 155, 255];
+        stream.extend([b'x'; 100]);
+        let names = ["a.js", "b.js", "c.js", "d.js"];
+        let archive = names
+            .iter()
+            .fold(ZipBuilder::new(), |zip, name| zip.raw(name, 8, 0, &stream, 101))
+            .finish();
+        let mut scripts = Scripts::default();
+        Directory::of(&archive).unwrap().scripts(&mut scripts, &no_rules(), 250);
+        let mut gaps: Vec<_> =
+            scripts.gaps().map(|(_, reason, count, _)| (format!("{reason:?}"), count)).collect();
+        gaps.sort();
+        assert_eq!(gaps, [("OverBudget".to_owned(), 2), ("ParseError".to_owned(), 2)]);
+    }
+
+    /// A zip name is bytes. A script whose name is not UTF-8 has no place a
+    /// record can carry, and is said to be unread.
+    #[test]
+    fn a_script_whose_name_is_not_text_is_a_coverage_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("addon@example.org.xpi");
+        let mut bytes = ZipBuilder::new()
+            .deflated(MANIFEST, br#"{"manifest_version": 2, "name": "Example", "version": "1"}"#)
+            .stored("cafe.js", b"one")
+            .stored("cafe.png", b"two")
+            .finish();
+        for at in 0..bytes.len() {
+            if bytes[at..].starts_with(b"cafe.") {
+                bytes[at + 3] = 0xe9;
+            }
+        }
+        write(&path, &bytes);
+        let extension = Extension { path, form: Form::Archive, browser: None, superseded: 0 };
+        let records = scanned(&extension);
+        valid(&records);
+        assert_eq!(gaps(&records), ["Skipped Unreadable -"]);
     }
 
     /// Text from a hostile manifest is cleaned before it enters a record,

@@ -514,10 +514,9 @@ fn collect<'c>(
 /// Reads the browser extensions of `found`, one per worker, and adds
 /// their records and totals.
 ///
-/// A manifest is a few kilobytes, so there is nothing to gain from the
-/// pool, and reading one add-on archive at a time bounds what is held in
-/// memory to one of them. For the same reason they are not kept in the
-/// cache: every scan reads them again.
+/// Each worker holds at most one add-on archive and one inflated script of
+/// it in memory. Extensions are not kept in the cache: every scan reads them
+/// again.
 ///
 /// # Errors
 ///

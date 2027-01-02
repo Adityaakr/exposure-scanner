@@ -28,13 +28,15 @@ commands:
            or .aab file, or a folder that holds any of them) and report
            which SDKs they ship. A PATH may also be a browser extension (a Firefox .xpi
            file, or a Chromium <id>/<version> folder) or a folder of them:
-           the report says what each asks the browser for. Without a PATH,
-           on macOS: the apps installed in /Applications and in your own
-           Applications folder, but not Apple's own apps in
+           the report says what each asks the browser for and which SDKs
+           its scripts hold. Without a PATH, on macOS: the apps installed
+           in /Applications and in your own Applications folder, but not
+           Apple's own apps in
            /System/Applications, and the extensions installed in your
            profiles of the Chromium-family browsers and Firefox. Of an
-           extension only its manifest is read, never your history, cookies
-           or pages. A PATH replaces those folders: when any PATH is given,
+           extension its manifest, the message catalogue its name refers to
+           and its scripts are read, never your history, cookies or pages.
+           A PATH replaces those folders: when any PATH is given,
            only what the PATHs name is scanned. An app, an extension or a
            browser that cannot be read is reported as such and does not stop
            the scan. Nothing scanned is changed or executed, and nothing is
@@ -177,10 +179,10 @@ To check the apps on this Mac, run:
   exposure scan
 
 It reads the apps in /Applications and in your own Applications folder, the
-manifests of the extensions in your browsers, and what those apps set up to
-be started without being opened. It prints what it found, writes the full
-report and a cache of its results to folders only you can read, and opens
-the report in your browser. It sends nothing anywhere, and it neither
+manifests and scripts of the extensions in your browsers, and what those apps
+set up to be started without being opened. It prints what it found, writes
+the full report and a cache of its results to folders only you can read, and
+opens the report in your browser. It sends nothing anywhere, and it neither
 changes nor runs what it reads.
 
 To check one app, an Android package or a browser extension instead:

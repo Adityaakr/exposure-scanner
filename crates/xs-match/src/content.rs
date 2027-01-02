@@ -226,10 +226,12 @@ impl ContentMatcher for ContentEngine {
         self.each_hit(window, carry, last, |pattern, start, end| {
             if self.in_place && out.wants_a_look(pattern) {
                 let listed = surroundings::in_a_list(window, start, end);
-                out.hit_at(pattern, listed, surroundings::is_bare(window, end));
+                let patterned = surroundings::in_a_pattern(window, start, end);
+                let bare = patterned || surroundings::is_bare(window, end);
+                out.hit_at(pattern, listed, bare, patterned);
             } else if self.in_place {
                 // What is known of the pattern stays as it is.
-                out.hit_at(pattern, true, true);
+                out.hit_at(pattern, true, true, true);
             } else {
                 out.hit(pattern);
             }

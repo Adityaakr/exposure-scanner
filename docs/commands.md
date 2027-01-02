@@ -75,9 +75,10 @@ The summary on standard error ends with a scope line that says where the scan
 looked; it names no app and no path. Apple's own apps in
 `/System/Applications` are not scanned unless you name that folder.
 
-**Browser extensions.** Only each extension's `manifest.json` (and, when its
-name refers to one, its message catalogue) is read: never your history,
-cookies, bookmarks, saved logins or pages. Each powerful permission becomes
+**Browser extensions.** Each extension's `manifest.json` is read, and the
+message catalogue its name refers to. **Next release:** also its scripts,
+searched for the code of other companies; no line of one is kept. Never read:
+your history, cookies, bookmarks, saved logins or pages. Each powerful permission becomes
 an access claim such as "may read and change data on every website you
 visit", which names no company and is not counted in the headline.
 

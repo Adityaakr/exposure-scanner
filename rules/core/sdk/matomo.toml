@@ -12,10 +12,12 @@ sources = [
 # and not where the data goes.
 #
 # Each literal alone is a name another program could hold, an ad blocker's list
-# among them, so two must be in one file.
+# among them, so two must be in one file. matomo.php is no token: it is the
+# newer name of the endpoint piwik.php, and a block list holds the two
+# together. Current code is found by the two function names, and piwik.php
+# beside one of them finds older code.
 [match]
 content_literal = [
-    { lit = "matomo.php", at = "word" },
     { lit = "piwik.php", at = "word" },
     { lit = "setTrackerUrl", at = "word" },
     { lit = "trackPageView", at = "word" },

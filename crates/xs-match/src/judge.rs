@@ -82,6 +82,9 @@ pub struct Finding<'p> {
     /// For a literal in script text: whether every occurrence stands bare, with
     /// nothing after it, as an entry of a list does. See [`crate::surroundings`].
     pub bare: bool,
+    /// For a literal in script text: whether every occurrence is in a pattern
+    /// for addresses, such as `*://host/*`. Such a one is also bare.
+    pub patterned: bool,
 }
 
 /// Why a hit is not evidence.
@@ -152,6 +155,8 @@ pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
                 count,
                 example,
                 bare: token.matcher == MatcherKind::ContentLiteral && hits.only_bare(pattern),
+                patterned: token.matcher == MatcherKind::ContentLiteral
+                    && hits.only_patterned(pattern),
             };
             Some((token, finding))
         })

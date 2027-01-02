@@ -78,9 +78,9 @@ kinds of data the cached ones carried, in counts and never in values.
 - **The scripts of browser extensions are read**, and the report names the
   companies whose code they hold. Until now only the manifest was, so an
   extension could ship an analytics service and the report had nothing on it.
-  Extensions that block such services hold lists of their hosts: a link to a
-  script on the web, a host that stands alone and a list of many hosts name
-  nobody ([how](docs/scanning.md#scripts-of-browser-extensions)).
+  Extensions that block such services hold lists of their hosts: the address
+  of any service's script on the web, a host that stands alone or in a pattern
+  such as `*://host/*`, and a list of many hosts name nobody ([how](docs/scanning.md#scripts-of-browser-extensions)).
 - **Matomo** has a rule, and Google Analytics, New Relic and Segment are found
   by more of what their code holds.
 - **How many other hosts answered.** Hosts no rule names for a cache are counted, in the

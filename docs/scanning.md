@@ -127,7 +127,8 @@ company, and no [code that can inspect the device](#the-built-in-rule-pack). A
 script is taken for a list, or for holding one, when it names eight or more
 companies of the rule pack; for a host with 20 or more other domains within
 two kilobytes of it; and when it names three or more fraud and bot-detection
-companies by nothing but their bare hosts, without a path. The coverage note `unrecognized`,
+companies by nothing but their bare hosts, without a path, or by patterns for
+addresses such as `*://host/*`. The coverage note `unrecognized`,
 `host_list` says how many such files there were. What the same script, when it
 only holds a list, or another file also has outside the list is still reported.
 
@@ -305,10 +306,14 @@ them. So three more controls apply than in an app:
   code from the web
   ([Chrome](https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code),
   [Firefox](https://extensionworkshop.com/documentation/publish/add-on-policies/)).
-  The address of Google's script loader or of a CAPTCHA is there to be
-  recognised in a page, blocked or let through.
+  Every address in the rules that serves a service's script, such as Google's
+  script loader, a CAPTCHA or `cdn.segment.com`, is there to be recognised in
+  a page, blocked or let through. This holds too for a host that serves the
+  script and also takes the data, such as `cdp.customer.io`. It is reported
+  only beside another marker of the same rule.
 - **A bare host needs a second marker.** A host with nothing after it is what
-  an entry of a block list looks like. It is reported only when the extension
+  an entry of a block list looks like, and so is a pattern for addresses, such
+  as `*://host/*` or `||host/path^`. It is reported only when the extension
   also holds the host with a path, or a name from the SDK's own code.
 - **A script that lists the hosts of many companies** is set aside, and a
   coverage note says so, as in an app.
@@ -317,8 +322,8 @@ They were tried on 34 well-known extensions from Chrome's store and 17
 blockers and privacy tools from Mozilla's. The code of nine analytics services
 was found in twelve of them, and each finding was read by hand. No blocker was
 said to ship an analytics or advertising service it blocks. What is missed for
-it: an extension that holds nothing but the bare host, and Matomo in a build
-that keeps only one of its names.
+it: an extension that holds nothing but the bare host or the address of the
+script, and Matomo in a build that keeps only one of its names.
 
 ### What identifies an extension
 
@@ -730,8 +735,8 @@ changes. So a scan keeps what it found in each app, and the next scan reads
 only the apps whose files look different. On the laptop measured in
 [Architecture](architecture.md#performance), a scan of the 16 installed apps
 takes 1.4 s when it reads them and 0.10 s when none has changed. Browser
-extensions are not kept: a manifest is a few kilobytes, so every scan reads
-them again.
+extensions are not kept: reading them is quick (34 of them, 449 MB, in 0.2 s),
+so every scan reads them again.
 
 **The report is the same with the cache and without it, byte for byte.** A
 kept result is used only if all of this still holds:

@@ -18,7 +18,10 @@
 //! A second, smaller sign is a host that stands **bare**: with nothing after
 //! it, as an entry of an array or of a content policy does. Code that loads a
 //! script or sends a request mostly goes on with a path. It says little
-//! about one host, and is only used where several stand bare in one file.
+//! about one host, and is only used where several stand bare in one file. An
+//! address in a **pattern** counts as bare whatever its path: `*://host/*` and
+//! `||host/path^` are how a browser and an ad blocker are told what to stop,
+//! and no request can be sent to one.
 
 use alloc::collections::BTreeSet;
 
@@ -99,6 +102,24 @@ pub(crate) fn in_a_list(window: &[u8], start: usize, end: usize) -> bool {
         rest = after.get(1..).unwrap_or_default();
     }
     false
+}
+
+/// Whether `byte` can be part of an address after its host.
+const fn is_address_byte(byte: u8) -> bool {
+    is_name_byte(byte) || matches!(byte, b'/' | b':' | b'?' | b'=' | b'&' | b'%' | b'~' | b'+')
+}
+
+/// Whether the address that the literal at `start..end` of `window` is part
+/// of is a pattern for addresses: it has a `*` in place of its scheme, of a
+/// part of its host or of a part of its path, or the `||` or `^` of an ad
+/// blocker's filter.
+pub(crate) fn in_a_pattern(window: &[u8], start: usize, end: usize) -> bool {
+    let before = window.get(start.saturating_sub(REACH)..start).unwrap_or_default();
+    let name = before.iter().rev().take_while(|&&byte| is_name_byte(byte)).count();
+    let before = before.get(..before.len().saturating_sub(name)).unwrap_or_default();
+    let mut after = window.get(end..).unwrap_or_default().iter().take(REACH);
+    [&b"*"[..], b"*://", b"||"].iter().any(|opening| before.ends_with(opening))
+        || matches!(after.find(|&&byte| !is_address_byte(byte)), Some(b'*' | b'^'))
 }
 
 /// Whether the literal that ends at `end` of `window` stands bare: followed
@@ -186,6 +207,28 @@ mod tests {
         ] {
             let end = text.find("api.vendor.example").unwrap() + "api.vendor.example".len();
             assert_eq!(is_bare(text.as_bytes(), end), bare, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_pattern_for_addresses_is_told_from_an_address() {
+        for (text, pattern) in [
+            ("\"*://api.vendor.example/*\"", true),
+            ("\"*://*.eu.api.vendor.example/v1/track\"", true),
+            ("\"https://api.vendor.example/*\"", true),
+            ("\"https://api.vendor.example:*/\"", true),
+            ("\"https://api.vendor.example/v1/track*\"", true),
+            ("\"||api.vendor.example/v1/track\"", true),
+            ("\"api.vendor.example/v1/track^$third-party\"", true),
+            ("\"https://api.vendor.example\"", false),
+            ("\"https://eu.api.vendor.example/v1/track\"", false),
+            ("`https://api.vendor.example/v1/${id}`", false),
+            ("a||\"https://api.vendor.example/v1\"", false),
+            ("// https://api.vendor.example/v1 *", false),
+        ] {
+            let start = text.find("api.vendor.example").unwrap();
+            let end = start + "api.vendor.example".len();
+            assert_eq!(in_a_pattern(text.as_bytes(), start, end), pattern, "{text}");
         }
     }
 }

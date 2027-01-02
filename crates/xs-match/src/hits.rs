@@ -26,6 +26,8 @@ struct Tally {
     placed: bool,
     /// Whether it was found with more after it than the end of a string.
     followed: bool,
+    /// Whether it was found outside a pattern for addresses.
+    spelled_out: bool,
 }
 
 impl Tally {
@@ -66,16 +68,17 @@ impl HitAcc {
 
     /// Records one occurrence of `pattern` in free-form bytes.
     pub fn hit(&mut self, pattern: PatternId) {
-        self.hit_at(pattern, false, false);
+        self.hit_at(pattern, false, false, false);
     }
 
     /// Records one occurrence of `pattern` in script text: whether it stands
-    /// in a list of hosts, and whether it stands bare (see
-    /// [`crate::surroundings`]).
-    pub(crate) fn hit_at(&mut self, pattern: PatternId, listed: bool, bare: bool) {
+    /// in a list of hosts, whether it stands bare, and whether that is because
+    /// it is in a pattern for addresses (see [`crate::surroundings`]).
+    pub(crate) fn hit_at(&mut self, pattern: PatternId, listed: bool, bare: bool, patterned: bool) {
         let tally = self.tally(pattern);
         tally.placed |= !listed;
         tally.followed |= !bare;
+        tally.spelled_out |= !patterned;
     }
 
     /// Whether the next occurrence of `pattern` can still change what its
@@ -99,6 +102,12 @@ impl HitAcc {
         self.tallies.get(&pattern).is_some_and(|tally| !tally.followed)
     }
 
+    /// Whether every occurrence of `pattern` is in a pattern for addresses.
+    #[must_use]
+    pub(crate) fn only_patterned(&self, pattern: PatternId) -> bool {
+        self.tallies.get(&pattern).is_some_and(|tally| !tally.spelled_out)
+    }
+
     /// Records that `value`, an entry of a parsed table, matched `pattern`.
     ///
     /// The smallest such value in byte order becomes the pattern's example.
@@ -109,6 +118,7 @@ impl HitAcc {
         let tally = self.tally(pattern);
         tally.placed = true;
         tally.followed = true;
+        tally.spelled_out = true;
         tally.offer(value);
     }
 
@@ -122,6 +132,7 @@ impl HitAcc {
             ours.count = ours.count.saturating_add(theirs.count);
             ours.placed |= theirs.placed;
             ours.followed |= theirs.followed;
+            ours.spelled_out |= theirs.spelled_out;
             if let Some(example) = &theirs.example {
                 ours.offer(example);
             }

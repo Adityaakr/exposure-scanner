@@ -464,10 +464,11 @@ The report has every step and the evidence behind each finding. It lists apps
 you use, so keep it private.
 ```
 
-Only each extension's `manifest.json` is read (and, when its name refers to
-one, its message catalogue): never your history, cookies, bookmarks, saved
-logins or pages. The report says what the browser allows an extension to do,
-not what the extension does.
+Each extension's `manifest.json` is read, and the message catalogue its name
+refers to. **Next release:** also its scripts, searched for the code of other
+companies; no line of one is kept. Never read: your history, cookies,
+bookmarks, saved logins or pages. The report says what the browser allows an
+extension to do and whose code it ships, not what the extension does.
 
 ## Scan an Android app
 
@@ -610,7 +611,7 @@ which folders its scan could not look into, so those are not compared with it.
 
 | Finding | Example | Where it comes from |
 |---|---|---|
-| **SDKs and the companies behind them**, per app | PostHog (analytics), in Logseq, owned by PostHog | Framework folders, linked libraries, Objective-C class names and binary literals on macOS; npm packages and bundled script literals in Electron apps; manifest entries, DEX classes and strings in Android packages |
+| **SDKs and the companies behind them**, per app | PostHog (analytics), in Logseq, owned by PostHog | Framework folders, linked libraries, Objective-C class names and binary literals on macOS; npm packages and bundled script literals in Electron apps; manifest entries, DEX classes and strings in Android packages; **next release:** script literals in browser extensions |
 | **Hosts an app declares** | An update feed on `ranchero.com`, first party to NetNewsWire | `SUFeedURL` in `Info.plist`; tracking domains in privacy manifests |
 | **What each app may access** | Camera, microphone, location, contacts, files, other apps | Usage descriptions and entitlements on macOS; `uses-permission` on Android |
 | **Browser extensions with powerful permissions** | May read and change data on every website you visit; may read your browsing history | `manifest.json` of every extension in your Chrome, Edge, Brave, Arc, Dia, Vivaldi, Chromium and Firefox profiles |

@@ -7,14 +7,15 @@
 //!
 //! * **A link to a script on the web proves nothing.** An extension cannot
 //!   load code from the web: Chrome's extension platform and Mozilla's
-//!   add-on policies both rule it out. So the address of Google's script
-//!   loader, or of a CAPTCHA's, is in an extension something it looks for in
-//!   pages, lets through or blocks ([`LOADERS`]).
+//!   add-on policies both rule it out. So an address that serves a service's
+//!   script is in an extension something it looks for in pages, lets through
+//!   or blocks ([`LOADERS`]). It is told beside another marker of its rule.
 //! * **A bare host needs a second marker.** A host with nothing after it is
-//!   what an entry of a block list looks like. Alone it is not reported. It
-//!   is when another marker of the same rule is in the extension too: a host
-//!   with a path after it, or a name from the SDK's code. A second bare host
-//!   is not enough: a block list has all the hosts of a company.
+//!   what an entry of a block list looks like, and so is a pattern such as
+//!   `*://host/*`. Alone it is not reported. It is when another marker of the
+//!   same rule is in the extension too: a host with a path after it, or a name
+//!   from the SDK's code. A second bare host is not enough: a block list has
+//!   all the hosts of a company.
 //!
 //! Only files named `.js`, `.cjs` and `.mjs` are searched. A page is not: the
 //! code it runs is in files of its own, since the platform allows none in the
@@ -46,17 +47,51 @@ const MAX_ENTRIES: usize = 100_000;
 /// Deepest folder that is looked into.
 const MAX_DEPTH: usize = 32;
 
-/// Addresses that a page loads a service's script from, and that an extension
-/// cannot. The rules name them because they are in what an app or a page
-/// ships. Here they are of services that come as nothing else.
-const LOADERS: [&str; 11] = [
+/// Every address in the rules that serves a service's script, also one that
+/// takes its data as well. A page loads the script from there, and an
+/// extension cannot. The rules name them because they are in what an app or a
+/// page ships. `i.posthog.com` is here for the hosts below it that serve
+/// PostHog's script, such as `us-assets.i.posthog.com`.
+const LOADERS: [&str; 43] = [
+    "api.sandbox.sardine.ai",
+    "api.sardine.ai",
+    "app.posthog.com",
+    "beacon.riskified.com",
+    "captcha.px-cdn.net",
     "cdn.arkoselabs.com",
+    "cdn.deviceinf.com",
+    "cdn.dfsdk.com",
+    "cdn.getdeviceinf.com",
+    "cdn.logrocket.io",
+    "cdn.lr-in-prod.com",
+    "cdn.lr-in.com",
+    "cdn.lr-ingest.com",
+    "cdn.lr-ingest.io",
+    "cdn.lr-intake.com",
+    "cdn.mxpnl.com",
+    "cdn.onesignal.com",
+    "cdn.raygun.io",
+    "cdn.segment.com",
+    "cdn.seondf.com",
+    "cdn.seonintelligence.com",
+    "cdn.sift.com",
+    "cdp-eu.customer.io",
+    "cdp.customer.io",
     "challenges.cloudflare-cn.com/turnstile/",
     "challenges.cloudflare.com/turnstile/",
     "client-api.arkoselabs.com",
+    "client.perimeterx.net",
+    "ct.captcha-delivery.com",
+    "edge.fullstory.com",
+    "h.online-metrix.net",
+    "https://fpnpmcdn.net/",
+    "i.posthog.com",
+    "js.datadome.co",
     "js.hcaptcha.com",
     "newassets.hcaptcha.com",
     "static.hotjar.com",
+    "web-sdk.smartlook.com",
+    "widget.intercom.io",
     "www.google.com/recaptcha/",
     "www.googletagmanager.com/gtag/js",
     "www.gstatic.com/recaptcha/",
@@ -68,8 +103,9 @@ const LOADERS: [&str; 11] = [
 pub(crate) struct Scripts {
     /// Per token and kind of code: in how many files, and the least of them.
     found: BTreeMap<(xs_match::PatternId, Scope), (u32, RelPath)>,
-    /// The tokens that stood somewhere with more than a bare host.
-    followed: BTreeSet<xs_match::PatternId>,
+    /// The tokens that stood somewhere as code has them: a host with more
+    /// after it, an address outside a pattern, or a name.
+    in_code: BTreeSet<xs_match::PatternId>,
     /// The rules with a host in a file that also holds a name of the SDK's
     /// which is no evidence by itself.
     supported: BTreeSet<String>,
@@ -123,8 +159,12 @@ impl Scripts {
         let scope = if in_dependency(folders) { Scope::Dependency } else { Scope::AppCode };
         let verdict = matchers.judge(hits);
         for finding in &verdict.edges {
-            if !finding.bare {
-                self.followed.insert(finding.pattern);
+            let listed = match finding.token.at {
+                Boundary::Host => finding.bare,
+                _ => finding.patterned && finding.token.lit.contains('/'),
+            };
+            if !listed {
+                self.in_code.insert(finding.pattern);
             }
             let (count, least) =
                 self.found.entry((finding.pattern, scope)).or_insert((0, path.clone()));
@@ -158,11 +198,8 @@ impl Scripts {
             .filter_map(|(pattern, _)| {
                 let token = matchers.pattern(*pattern)?;
                 let lit = token.token.lit.as_str();
-                let is_host = token.token.at == Boundary::Host;
                 let stands = !LOADERS.contains(&lit)
-                    && (!is_host
-                        || self.followed.contains(pattern)
-                        || self.supported.contains(&token.rule.id));
+                    && (self.in_code.contains(pattern) || self.supported.contains(&token.rule.id));
                 stands.then_some(token.rule.id.as_str())
             })
             .collect();
