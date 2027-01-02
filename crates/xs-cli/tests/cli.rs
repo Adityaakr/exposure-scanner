@@ -1087,6 +1087,12 @@ fn a_locked_folder_is_said_to_be_unread_and_never_named() {
         return;
     }
     let (output, report, page) = scan_all(dir.path(), out.path(), &["--fail-on", "headline"]);
+    let (table_only, ..) =
+        scan_all(dir.path(), out.path(), &["--table-only", "--fail-on", "headline"]);
+    let saved = out.path().join("report.json");
+    let again = out.path().join("again.html");
+    let rendered =
+        exposure(&["report", text(&saved), "--html", text(&again), "--fail-on", "headline"]);
     // A folder that can be listed and not looked into hides as much.
     mode(0o400);
     let (_, listed, _) = scan_all(dir.path(), out.path(), &[]);
@@ -1119,7 +1125,15 @@ fn a_locked_folder_is_said_to_be_unread_and_never_named() {
     assert!(flat(&output.stderr).contains(&format!("not checked: {sentence}")));
     assert!(flat(page.as_bytes()).contains(sentence));
     let gate = "fail-on: part of what was to be scanned could not be read";
-    assert!(stderr(&output).contains(gate), "{}", stderr(&output));
+    for output in [&output, &table_only, &rendered] {
+        assert!(stderr(output).contains(gate), "{}", stderr(output));
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
+    }
+    assert!(
+        stderr(&table_only).lines().all(|line| line.starts_with("exposure: fail-on")),
+        "{}",
+        stderr(&table_only)
+    );
     assert!(!stderr(&open).contains(gate));
     let json = serde_json::to_string(&report).unwrap();
     for said in [&json, &page, &stderr(&output), &flat(&output.stdout)] {

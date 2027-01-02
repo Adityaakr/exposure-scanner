@@ -56,6 +56,20 @@ fn close_on<'a>(
     if met { Gate::Closed } else { Gate::Open }
 }
 
+/// Checks every finding of `report` against `conditions`, and says so when
+/// part of what was to be scanned is not among them: a gate that stays open
+/// must not look like one that saw it all.
+fn close_on_report(conditions: &[gate::Condition], report: &Rendered) -> Gate {
+    if !conditions.is_empty() && !report.unchecked.is_empty() {
+        let _ = writeln!(
+            std::io::stderr(),
+            "exposure: fail-on: part of what was to be scanned could not be read, and no \
+             condition was checked against that part"
+        );
+    }
+    close_on(conditions, report.findings.iter().map(|claim| (claim, None)), None)
+}
+
 fn built_in_pack() -> Result<Pack> {
     xs_rules::load_pack(
         &[SignedLayer { bytes: BUILT_IN_PACK, signature: BUILT_IN_SIGNATURE }],
@@ -375,7 +389,7 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         if let Some(table) = &report.table {
             print(table)?;
         }
-        return Ok(close_on(&conditions, report.findings.iter().map(|claim| (claim, None)), None));
+        return Ok(close_on_report(&conditions, &report));
     }
 
     let gaps =
@@ -463,15 +477,7 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         let opened = args.open && std::io::stdout().is_terminal() && open_in_browser(&page);
         print(&summary(&report, &scanned, &page, opened))?;
     }
-    if !conditions.is_empty() && !report.unchecked.is_empty() {
-        // A gate that stays open must not look like one that saw it all.
-        let _ = writeln!(
-            std::io::stderr(),
-            "exposure: fail-on: part of what was to be scanned could not be read, and no \
-             condition was checked against that part"
-        );
-    }
-    Ok(close_on(&conditions, report.findings.iter().map(|claim| (claim, None)), None))
+    Ok(close_on_report(&conditions, &report))
 }
 
 /// Whether a report written to `file` goes to standard output or to
@@ -780,7 +786,7 @@ pub(crate) fn report(args: &args::Report) -> Result<Gate> {
     let report =
         render(&saved.evidence, &pack, saved.scanner, saved.scope, &saved.also_read, outputs)?;
     deliver_all(&report, outputs)?;
-    Ok(close_on(&conditions, report.findings.iter().map(|claim| (claim, None)), None))
+    Ok(close_on_report(&conditions, &report))
 }
 
 /// `exposure diff`: what the findings of NEW add to and take from those of
