@@ -108,7 +108,7 @@ const boards = {
         return narrow ? [shown, " ".repeat(lead.length) + soft(says)] : [shown + " ".repeat(34 - lead.length - name.length) + soft(says)];
       }), "",
       soft("Look it up yourself:") + (narrow ? "\n" : " ") + escaped(`dig +short ${asked} CNAME`), "",
-      ...wrapped(`${answers_in_cache} answers from it in the app's cache on one Mac, ${facts.scanned_on}. Sift checks for fraud, which can protect an account. This shows who answers, not why. Laid out from the report.`, narrow ? NARROW : 80).map(soft),
+      ...wrapped(`${answers_in_cache} answers from it in the app's cache on one Mac, ${facts.scanned_on}. Sift checks for fraud: that can protect an account, and it works by collecting what tells one device from another. This shows who answers, not why. Laid out from the report.`, narrow ? NARROW : 80).map(soft),
     ];
   },
   telemetry: (narrow) => {
@@ -122,8 +122,8 @@ const boards = {
           : [shown + " ".repeat(32 - lead[at].length - name.length) + soft(says)];
       }), "",
       ...(narrow ? [bold(address), soft(is)] : [bold(address.padEnd(32)) + soft(is)]), "",
-      ...wrapped("So the record has a place for the text of a file the agent reads, a .env included.", narrow ? NARROW : 80).map(bold), "",
-      ...wrapped("Read from the program itself, and not output of exposure scan. It does not show that a file was sent, or that the record goes to that address. A collaborator on Google's repository says content is removed when telemetry is off, and the events are still sent. To find out what leaves your Mac, the next release has a live test: exposure-live.", narrow ? NARROW : 80).map(soft),
+      ...wrapped("The record has a place for the text of a file the agent reads, a .env included.", narrow ? NARROW : 80).map(bold), "",
+      ...wrapped("Read from the program, not by exposure scan. It does not show that a file was sent, or where the record goes. A collaborator on Google's repository: with telemetry off, content is removed, events are still sent. A user's test: file text was then not in them, but in requests to the model, as an agent needs. Next release: a live test, exposure-live.", narrow ? NARROW : 80).map(soft),
     ];
   },
 };

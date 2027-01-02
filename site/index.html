@@ -113,7 +113,7 @@
         <ol class="chain"><li><code data-quote="findings.json">s-cdn.anthropic.com</code> <span>the address the app asks for</span></li><li><code data-quote="findings.json">b-0.hexagon-cdn.com</code> <span>where that name leads</span></li><li class="end"><code data-quote="findings.json">Sift Science, Inc.</code> <span>who holds the certificate, and answers</span></li></ol>
 <pre class="lines" data-output="claude-check.txt" tabindex="0"><span class="ln h2"><span class="p">$ </span><span class="cmd">dig +short s-cdn.anthropic.com CNAME</span></span><span class="ln">b-0.hexagon-cdn.com.</span></pre>
       </div>
-      <p class="walk-more">It ends in <code>anthropic.com</code>, so a block list with only Sift's names does not match it. Sift checks for fraud, which can protect an account: this shows who answers, not why. The <a href="https://crt.sh/?id=29084785139">public record of the certificate</a> names Sift too.</p>
+      <p class="walk-more">It ends in <code>anthropic.com</code>, so a block list with only Sift's names does not match it. Sift checks for fraud: that can protect an account, and it works by collecting what tells one device from another. This shows who answers, not why. The <a href="https://crt.sh/?id=29084785139">public record of the certificate</a> names Sift too.</p>
     </li>
     <li class="walk-step">
       <h3>What telemetry has room for</h3>
@@ -122,7 +122,7 @@
         <ol class="chain"><li data-quote="findings.json"><code>CortexTrajectoryStep</code> <span>its record of one step of the agent</span></li><li data-quote="findings.json"><code>CortexStepViewFile</code> <span>the step where it reads a file</span></li><li class="part end" data-quote="findings.json"><code>absolute_path_uri</code> <span>which file</span></li><li class="part end" data-quote="findings.json"><code>content</code> <span>what the file says</span></li></ol>
         <ul class="chain"><li data-quote="findings.json"><code>play.googleapis.com/log</code> <span>a log address, also in the program</span></li></ul>
       </div>
-      <p class="walk-more">So the record has a place for the text of a file the agent reads, a <code>.env</code> included. This does not show that a file was sent, or that the record goes to that address. A collaborator on Google's repository says such content <a href="https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354">is removed before upload</a> when telemetry is off, and that the events are still sent.</p>
+      <p class="walk-more">So the record has a place for the text of a file the agent reads, a <code>.env</code> included. This does not show that a file was sent, or that the record goes to that address. A collaborator on Google's repository says such content <a href="https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354">is removed before upload</a> when telemetry is off, and that the events are still sent. In <a href="https://github.com/google-antigravity/antigravity-cli/issues/3016">a user's test</a> with it off, text from files the agent read was not in the telemetry, but it was in the requests to the model, which an agent needs to work on a file.</p>
       <p class="walk-more"><span class="planned next">Next release</span> To find out what leaves your own Mac, there is <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/live-test.md">a live test</a>. It plants fake secrets and looks for them in what an app sends.</p>
     </li>
   </ol>

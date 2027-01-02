@@ -38,7 +38,7 @@ app may ask for it, not that you allowed it.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/hidden-company-narrow-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/images/hidden-company-narrow-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hidden-company-wide-dark.webp">
-  <img src="docs/images/hidden-company-wide-light.webp" width="806" alt="From exposure scan of Claude with its cache. The app asks for s-cdn.anthropic.com. That name leads to b-0.hexagon-cdn.com. The certificate belongs to Sift Science, Inc., which answers. To look it up yourself: dig +short s-cdn.anthropic.com CNAME. 29 answers from it in the cache of one Mac. Sift checks for fraud, which can protect an account. This shows who answers, not why.">
+  <img src="docs/images/hidden-company-wide-light.webp" width="796" alt="From exposure scan of Claude with its cache. The app asks for s-cdn.anthropic.com. That name leads to b-0.hexagon-cdn.com. The certificate belongs to Sift Science, Inc., which answers. To look it up yourself: dig +short s-cdn.anthropic.com CNAME. 29 answers from it in the cache of one Mac. Sift checks for fraud: that can protect an account, and it works by collecting what tells one device from another. This shows who answers, not why.">
 </picture>
 
 It ends in `anthropic.com`, so a block list with only Sift's names does not
@@ -51,13 +51,15 @@ names Sift too.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/telemetry-narrow-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/images/telemetry-narrow-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/telemetry-wide-dark.webp">
-  <img src="docs/images/telemetry-wide-light.webp" width="825" alt="What the telemetry of Antigravity 2.43.1 is able to carry. Its record of one step of the agent, CortexTrajectoryStep, holds the step where it reads a file, CortexStepViewFile, with absolute_path_uri, which file, and content, what the file says. Apart from that record, the program also holds a log address, play.googleapis.com/log. So the record has a place for the text of a file the agent reads, a .env included. Read from the program itself, not output of exposure scan. It does not show that a file was sent, or that the record goes to that address. A collaborator on Google's repository says content is removed when telemetry is off, and the events are still sent. The next release has a live test, exposure-live, to find out what leaves your Mac.">
+  <img src="docs/images/telemetry-wide-light.webp" width="825" alt="What the telemetry of Antigravity 2.43.1 is able to carry. Its record of one step of the agent, CortexTrajectoryStep, holds the step where it reads a file, CortexStepViewFile, with absolute_path_uri, which file, and content, what the file says. Apart from that record, the program also holds a log address, play.googleapis.com/log. The record has a place for the text of a file the agent reads, a .env included. Read from the program, not by exposure scan. It does not show that a file was sent, or where the record goes. A collaborator on Google's repository: with telemetry off, content is removed, events are still sent. A user's test: file text was then not in them, but in requests to the model, as an agent needs. Next release: a live test, exposure-live.">
 </picture>
 
 This shows a place for a file's text, not that it was filled or sent. A
 collaborator on Google's repository says such content
 [is removed before upload](https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354)
-when telemetry is off, and that the events are still sent.
+when telemetry is off, and that the events are still sent. In [a user's test](https://github.com/google-antigravity/antigravity-cli/issues/3016)
+with it off, text from files the agent read was not in the telemetry, but it was in
+the requests to the model, which an agent needs to work on a file.
 
 **[All the findings, each with its proof](docs/findings.md)**: the 22 apps one by
 one, what Claude's requests to Sift carried, and an Android app.

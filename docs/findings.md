@@ -14,14 +14,16 @@ and the proof for each finding.
 
 ## How it was done
 
-Each app was downloaded from its publisher, scanned, and deleted. None was opened.
 Claude, Cursor, Dia and Slack were scanned where they are installed on one Mac.
-Only the files were read, except for Claude, where the app's cache was read too.
+The others were downloaded from their publishers, scanned and deleted, and never
+opened. Only the files were read, except for Claude, where the app's cache was read
+too.
 
-[findings.json](images/findings.json) has the version, the download address and
-the SHA-256 of every app, and the text and the file behind every finding here. The
-scans were made with a build of the next release. Version 0.3.0 finds the same
-companies, and groups some of the abilities under other names. The whole output
+[findings.json](images/findings.json) has the version of every app, and the
+text and the file behind every finding here. Each downloaded app has its address and
+the SHA-256 of the download; the four installed ones have the digest of the scanned
+copy. The scans were made with a build of the next release. Version 0.3.0 finds the
+same companies, and groups some of the abilities under other names. The whole output
 for four of the apps: [Claude](images/claude.txt), [Cursor](images/cursor.txt),
 [Dia](images/dia.txt), [Slack](images/slack.txt).
 
@@ -198,7 +200,7 @@ read in it shows that this record goes there. What others say:
   The events themselves are still sent, to `play.googleapis.com/log`. The comment is
   about Antigravity's command-line program.
 - [A user's test](https://github.com/google-antigravity/antigravity-cli/issues/3016)
-  of the same version with telemetry off: marked text from files was in none of the
+  of the same version, on Linux and with telemetry off: marked text from files was in none of the
   172 telemetry events. It was in the requests to the model, which is how the model
   gets to read a file.
 
