@@ -412,6 +412,14 @@ narrow:
 
 The cache a browser keeps per profile is elsewhere and is not looked at.
 
+An app can name a partition after an account or an email address, so the
+name is used to open the folder and for nothing else. Every record, coverage
+note and report has the fixed text `<partition>` in its place, as in
+`Library/Application Support/Notes/Partitions/<partition>/Cache/Cache_Data`.
+What the partitions of one data folder hold is added up: a count is that of
+all of them, and the report does not say how many there are or which one an
+answer was in.
+
 | Read of an entry | Witness | Finds |
 |---|---|---|
 | The host of the address, or a DNS alias stored with the answer | `cache_host` | A service a rule names: the app fetched from it |

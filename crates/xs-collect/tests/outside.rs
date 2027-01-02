@@ -23,6 +23,9 @@ use xs_model::report::AlsoRead;
 use xs_model::{EvidenceSet, MatcherKind, Pack, Sha256Digest};
 
 const CACHE: &str = "Library/Application Support/Example/Cache/Cache_Data";
+/// The place a record names for the cache of any partition.
+const PARTITION_CACHE: &str =
+    "Library/Application Support/Example/Partitions/<partition>/Cache/Cache_Data";
 const ID_A: &str = "abcdefghijklmnopabcdefghijklmnop";
 const ID_B: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
 
@@ -679,7 +682,8 @@ fn partitions_are_read_and_what_cannot_be_read_is_said() {
     let outcome = machine.scan_with(true, false);
     let found = edges(&outcome.evidence, Collector::MacosHttpCache);
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].proof.location.as_str(), partition);
+    // The place says that it is a partition, and not which.
+    assert_eq!(found[0].proof.location.as_str(), PARTITION_CACHE);
     assert_eq!(outcome.stats.cache_entries, 1);
     let mut told = gaps(&outcome.evidence, Collector::MacosHttpCache);
     told.sort();
@@ -689,11 +693,121 @@ fn partitions_are_read_and_what_cannot_be_read_is_said() {
             (
                 CoverageStatus::Skipped,
                 CoverageReason::UnsupportedFormat,
-                Some("Library/Application Support/Example/Partitions/old/Cache".to_owned()),
+                Some("Library/Application Support/Example/Partitions/<partition>/Cache".to_owned()),
                 1,
             ),
             (CoverageStatus::Unrecognized, CoverageReason::ParseError, Some(CACHE.to_owned()), 2),
         ]
+    );
+}
+
+/// An app can name a partition after an account or an email address. The
+/// name opens the folder and reaches no record. What the partitions hold is
+/// then told of one place, so it is added up: equal records would be one,
+/// and the count of all but one partition would be lost.
+#[test]
+fn the_name_of_a_partition_reaches_no_record_and_partitions_are_added_up() {
+    let evidence_with = |names: [&str; 5]| {
+        let mut machine = Machine::new();
+        let support = "Library/Application Support/Example/Partitions";
+        let vendor = answered("1/0/https://x.riskcheck.example.net/a", &[], None);
+        let own = answered(
+            "1/0/https://status.example.com/",
+            &[],
+            Some(&["hosted.elsewhere.example.org"]),
+        );
+        let [first, second, damaged, old, older] = names;
+        // Two partitions that hold the same, one of them once more.
+        for (name, times) in [(first, 1), (second, 2)] {
+            for _ in 0..times {
+                machine.entry_in(&format!("{support}/{name}/Cache/Cache_Data"), &vendor);
+                machine.entry_in(&format!("{support}/{name}/Cache/Cache_Data"), &own);
+            }
+        }
+        // A damaged entry in two of them, and two in the older format.
+        for name in [first, damaged] {
+            let place = machine.home.join(support).join(name).join("Cache/Cache_Data");
+            write(&place.join("00000000000000aa_0"), [0x55; 64]);
+        }
+        for name in [old, older] {
+            write(&machine.home.join(support).join(name).join("Cache/data_0"), b"blockfile");
+        }
+        let outcome = machine.scan_with(true, false);
+        assert_eq!((outcome.stats.cached_apps, outcome.stats.cache_entries), (1, 6));
+        assert_eq!(outcome.evidence, machine.scan_with(true, false).evidence);
+        outcome.evidence
+    };
+    let evidence = evidence_with([
+        "canary.person@example.test",
+        "persist-canary",
+        "canary damaged",
+        "canary-old",
+        "canary-older",
+    ]);
+    assert!(!format!("{evidence:?}").contains("canary"));
+    assert!(!serde_json::to_string(&evidence).unwrap().contains("canary"));
+
+    let mut told: Vec<_> = edges(&evidence, Collector::MacosHttpCache)
+        .iter()
+        .map(|edge| {
+            assert_eq!(edge.proof.location.as_str(), PARTITION_CACHE);
+            (edge.object.id.as_str(), edge.proof.token.as_str(), edge.proof.count)
+        })
+        .collect();
+    told.sort_unstable();
+    assert_eq!(
+        told,
+        [("example.org", "status.example.com", 3), ("sdk/riskcheck", "riskcheck.example.net", 3)]
+    );
+    let mut notes = gaps(&evidence, Collector::MacosHttpCache);
+    notes.sort();
+    assert_eq!(
+        notes,
+        [
+            (
+                CoverageStatus::Skipped,
+                CoverageReason::UnsupportedFormat,
+                Some(PARTITION_CACHE.trim_end_matches("/Cache_Data").to_owned()),
+                2,
+            ),
+            (
+                CoverageStatus::Unrecognized,
+                CoverageReason::ParseError,
+                Some(PARTITION_CACHE.to_owned()),
+                2,
+            ),
+        ]
+    );
+
+    // The evidence is the same whatever the partitions are called, so their
+    // names and the order they come in tell nothing either.
+    assert_eq!(evidence, evidence_with(["5", "4", "3", "2", "1"]));
+}
+
+/// A partition the system refuses is said to be there and unread, without
+/// its name.
+#[cfg(unix)]
+#[test]
+fn partitions_the_system_refuses_are_counted_and_not_named() {
+    let machine = Machine::new();
+    let partitions = machine.home.join("Library/Application Support/Example/Partitions");
+    let locked =
+        [partitions.join("canary.person@example.test/Cache"), partitions.join("canary-two/Cache")];
+    let binds = locked.each_ref().map(|folder| lock(folder, 0o000)) == [true; 2];
+    let evidence = binds.then(|| machine.cache());
+    for folder in &locked {
+        unlock(folder);
+    }
+    let Some(evidence) = evidence else { return };
+    assert!(!format!("{evidence:?}").contains("canary"));
+    assert_eq!(
+        gaps(&evidence, Collector::MacosHttpCache),
+        [(
+            CoverageStatus::Skipped,
+            CoverageReason::NoPrivilege,
+            Some(PARTITION_CACHE.trim_end_matches("/Cache_Data").to_owned()),
+            2,
+        )]
     );
 }
 

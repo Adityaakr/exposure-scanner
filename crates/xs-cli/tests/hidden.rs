@@ -593,6 +593,110 @@ fn no_value_a_request_carried_and_no_other_site_reaches_any_output() {
     assert!(!words(&page).contains("This scan did not read"));
 }
 
+/// Every file below `folder`, with its path.
+fn files_below(folder: &Path, files: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            files_below(&entry.path(), files);
+        } else {
+            files.push(entry.path());
+        }
+    }
+}
+
+/// An app can name a partition after the account that uses it. Nothing the
+/// scanner prints or writes holds that name, whatever state the partition
+/// is in: read, damaged, in the older format, or refused by the system.
+#[test]
+fn the_name_of_a_partition_reaches_no_output() {
+    const NAME: &str = "canary.person@example.test";
+    let machine = Machine::new();
+    let data = machine.home.join("Library/Application Support/Notes");
+    let partitions = data.join("Partitions");
+    let partition = |suffix: &str| partitions.join(format!("{NAME}{suffix}")).join("Cache");
+    write(&partition("").join("Cache_Data/00000000000000b1_0"), beacon_entry(5));
+    write(&partition("-2").join("Cache_Data/00000000000000b1_0"), beacon_entry(5));
+    write(&partition("-damaged").join("Cache_Data/00000000000000b2_0"), [0x55; 64]);
+    write(&partition("-old").join("data_0"), b"blockfile");
+    let refused = partition("-refused");
+    fs::create_dir_all(&refused).unwrap();
+    let set_mode = |mode: u32| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::set_permissions(&refused, fs::Permissions::from_mode(mode)).unwrap();
+        }
+        #[cfg(not(unix))]
+        let _ = mode;
+    };
+    set_mode(0o000);
+
+    let (_, report, page) = machine.scan(&["--app-cache", "--installed-items"]);
+    // The partitions were read: their two beacons are one record, and the
+    // page shows the place.
+    let counts: Vec<(&str, u32)> = evidence(&report, claim(&report, "sdk/sift"))
+        .iter()
+        .filter(|edge| edge.proof.matcher == MatcherKind::CacheParam)
+        .map(|edge| (edge.proof.location.as_str(), edge.proof.count))
+        .collect();
+    let place = "Library/Application Support/Notes/Partitions/<partition>/Cache/Cache_Data";
+    assert!(counts.contains(&(place, 2)), "{counts:?}");
+    assert!(page.contains("Partitions/&lt;partition&gt;/Cache"));
+
+    let out = machine.home.join("out");
+    fs::copy(out.join("report.json"), out.join("first.json")).unwrap();
+    let mut printed = Vec::new();
+    // A result is kept only of an app nothing touched for two seconds.
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    // With the results cache empty and full, to the default place, as the
+    // whole table, as JSON on standard output, and by the other commands.
+    let app = machine.app.to_str().unwrap();
+    let first = out.join("first.json");
+    let first = first.to_str().unwrap();
+    let again = out.join("again.html");
+    let commands: [&[&str]; 6] = [
+        &["scan", "--app-cache", "--no-open", app],
+        &["scan", "--app-cache", "--no-open", app],
+        &["scan", "--app-cache", "--table-only", app],
+        &["scan", "--app-cache", "--json", "-", app],
+        &["report", first, "--html", again.to_str().unwrap()],
+        &["diff", first, first, "--json", "-"],
+    ];
+    for arguments in commands {
+        let output = Command::new(env!("CARGO_BIN_EXE_exposure"))
+            .env("HOME", &machine.home)
+            .env_remove("XDG_CACHE_HOME")
+            .env_remove("XDG_DATA_HOME")
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        printed.push((arguments.join(" "), [output.stdout, output.stderr].concat()));
+    }
+    set_mode(0o755);
+    for (command, text) in &printed {
+        assert!(!String::from_utf8_lossy(text).contains("canary"), "printed by {command}");
+    }
+
+    // Everything in the home folder but the app's own data: the reports,
+    // the one in the default place, and the results cache.
+    let mut files = Vec::new();
+    files_below(&machine.home, &mut files);
+    files.retain(|file| !file.starts_with(&data));
+    let written =
+        |part: &str| files.iter().filter(|file| file.to_string_lossy().contains(part)).count();
+    // The cache has one entry at least, where the system keeps caches.
+    assert!(written(".entry") >= 1, "no results cache: {files:?}");
+    assert!(written("exposure/report.html") == 1, "no default report: {files:?}");
+    assert_eq!(written("/out/"), 4);
+    for file in &files {
+        assert!(!file.to_string_lossy().contains("canary"), "{}", file.display());
+        let bytes = fs::read(file).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("canary"), "{}", file.display());
+    }
+}
+
 /// A comparison names a category as the report does: a domain nobody lists
 /// is not called a third party there either.
 #[test]

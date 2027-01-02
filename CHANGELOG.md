@@ -64,6 +64,8 @@ that the service was reached, and not what was sent, when or how often.
   the query parameters, the DNS aliases and the name and organization on the
   certificate; never a page, a cookie, a header or the value of a parameter.
   A host is kept only if a rule names it or it is under the app's own domain.
+  The name of a partition, which can be an account name or an email address,
+  is never kept: a report says `<partition>`.
   This is the first evidence graded `contacts`.
 - **A third party behind a first-party name** (`cloaked_host`): a host under
   the app's own domain that a name under another domain answers for, by a DNS

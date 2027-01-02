@@ -30,8 +30,15 @@
 //!   it, or if it is under the app's own domain. Every other host the cache
 //!   holds is counted and forgotten: an app that shows web pages caches
 //!   what its user looked at, and no report should list that.
+//! * The name of a partition is used to open its folder and for nothing
+//!   else. An app can name one after an account or an email address, so
+//!   everything that leaves this module says [`PARTITION`] in its place.
+//!   The partitions of one data folder are therefore one place, and what
+//!   they hold is added up before any record is made: two equal records
+//!   would be one in the evidence, and a count would be lost.
 //!
-//! What comes out, per cache folder:
+//! What comes out, per place, which is the cache folder of the default
+//! session or those of all partitions together:
 //!
 //! * an edge to an SDK for each `cache_host` token that a request host or
 //!   one of its aliases matches;
@@ -70,13 +77,16 @@ use crate::outside::{self, App, Listing};
 pub const MAX_ENTRIES: usize = 200_000;
 /// Most partitions of one app whose cache is read.
 pub const MAX_PARTITIONS: usize = 256;
-/// Most different pairs of a host and another name kept for one cache
-/// folder. Each becomes a record.
+/// Most different pairs of a host and another name kept for one place.
+/// Each becomes a record.
 pub const MAX_CLOAKED: usize = 64;
 
 const CACHE: &str = "Cache";
 const CACHE_DATA: &str = "Cache_Data";
 const PARTITIONS: &str = "Partitions";
+/// What stands in every place that leaves this module for the name of a
+/// partition, which can be an account name or an email address.
+const PARTITION: &str = "<partition>";
 /// The first file of Chromium's older "blockfile" cache, which this build
 /// has no reader for.
 const BLOCKFILE_MARKER: &str = "data_0";
@@ -94,6 +104,9 @@ pub(crate) struct Outcome {
     /// Whether a cache folder of the app was listed: one that is there
     /// and could not be read leaves a coverage note and is not counted.
     pub(crate) found: bool,
+    /// What could not be read, added up per place and reason until the
+    /// records are made.
+    gaps: BTreeMap<(Option<RelPath>, CoverageStatus, CoverageReason), u64>,
 }
 
 /// The registrable domain an app id spells when its labels are read
@@ -190,28 +203,30 @@ pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Out
     let mut outcome = Outcome::default();
     let own = own_domain(&app.subject.id);
     let mut left = MAX_ENTRIES;
+    // Per place a record names. All partitions of a data folder are one.
+    let mut tallies: BTreeMap<String, Tally<'_>> = BTreeMap::new();
     for place in &folders.shared {
-        outcome.gap(app, CoverageReason::SharedName, place, 1);
+        outcome.gap(CoverageReason::SharedName, place, 1);
     }
     for (place, reason) in &folders.refused {
-        outcome.gap(app, *reason, place, 1);
+        outcome.gap(*reason, place, 1);
     }
     for (folder, place) in &folders.owned {
-        let mut caches: Vec<(std::path::PathBuf, String)> =
+        let mut caches: Vec<(PathBuf, String)> =
             vec![(folder.join(CACHE), format!("{place}/{CACHE}"))];
         let partitions = folder.join(PARTITIONS);
         match outside::real_dir(&partitions) {
             Ok(true) => match outside::list(&partitions, true, MAX_PARTITIONS) {
                 Listing::Names(names, over) => {
+                    // The name opens the folder and goes no further.
                     caches.extend(names.iter().map(|name| {
                         (
                             partitions.join(name).join(CACHE),
-                            format!("{place}/{PARTITIONS}/{name}/{CACHE}"),
+                            format!("{place}/{PARTITIONS}/{PARTITION}/{CACHE}"),
                         )
                     }));
                     if over > 0 {
                         outcome.gap(
-                            app,
                             CoverageReason::OverBudget,
                             &format!("{place}/{PARTITIONS}"),
                             over,
@@ -219,14 +234,14 @@ pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Out
                     }
                 }
                 Listing::Refused(reason) => {
-                    outcome.gap(app, reason, &format!("{place}/{PARTITIONS}"), 1);
+                    outcome.gap(reason, &format!("{place}/{PARTITIONS}"), 1);
                 }
                 Listing::Absent => {}
             },
             Ok(false) => {}
             // The data folder itself cannot be entered.
             Err(reason) => {
-                outcome.gap(app, reason, place, 1);
+                outcome.gap(reason, place, 1);
                 continue;
             }
         }
@@ -247,43 +262,91 @@ pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Out
                 Ok(Some((true, databases))) => {
                     let place = format!("{place}/{CACHE_DATA}");
                     if databases {
-                        outcome.gap(app, CoverageReason::UnsupportedFormat, &place, 1);
+                        outcome.gap(CoverageReason::UnsupportedFormat, &place, 1);
                     }
-                    read_folder(
-                        &data,
-                        &place,
-                        app,
-                        own.as_deref(),
-                        matchers,
-                        &mut left,
-                        &mut outcome,
-                    );
+                    match outside::list(&data, false, usize::MAX) {
+                        Listing::Names(names, _) => {
+                            outcome.found = true;
+                            let tally = tallies.entry(place).or_default();
+                            let read = tally.folder(&data, &names, own.as_deref(), matchers, left);
+                            left = left.saturating_sub(read.taken);
+                            outcome.entries = outcome.entries.saturating_add(read.entries);
+                        }
+                        Listing::Refused(reason) => outcome.gap(reason, &place, 1),
+                        Listing::Absent => {}
+                    }
                 }
                 Ok(Some((false, true))) => {
-                    outcome.gap(app, CoverageReason::UnsupportedFormat, &place, 1);
+                    outcome.gap(CoverageReason::UnsupportedFormat, &place, 1);
                 }
-                Err(reason) => outcome.gap(app, reason, &place, 1),
+                Err(reason) => outcome.gap(reason, &place, 1),
             }
         }
     }
+    for (place, tally) in &tallies {
+        outcome.tell(app, place, tally, matchers);
+    }
+    outcome.records.extend(outcome.gaps.iter().map(|((location, status, reason), count)| {
+        outside::gap(
+            Collector::MacosHttpCache,
+            &app.subject,
+            *status,
+            *reason,
+            location.clone(),
+            *count,
+        )
+    }));
     outcome
 }
 
 impl Outcome {
-    fn gap(&mut self, app: &App, reason: CoverageReason, place: &str, count: u64) {
+    fn gap(&mut self, reason: CoverageReason, place: &str, count: u64) {
         let status = if reason == CoverageReason::ParseError {
             CoverageStatus::Unrecognized
         } else {
             CoverageStatus::Skipped
         };
-        self.records.push(outside::gap(
-            Collector::MacosHttpCache,
-            &app.subject,
-            status,
-            reason,
-            outside::place(place),
-            count,
-        ));
+        self.add_gap(outside::place(place), status, reason, count);
+    }
+
+    fn add_gap(
+        &mut self,
+        location: Option<RelPath>,
+        status: CoverageStatus,
+        reason: CoverageReason,
+        count: u64,
+    ) {
+        let total = self.gaps.entry((location, status, reason)).or_insert(0);
+        *total = total.saturating_add(count);
+    }
+
+    /// Makes the records of what the cache folders at `place` add up to.
+    fn tell(&mut self, app: &App, place: &str, tally: &Tally<'_>, matchers: &Matchers<'_>) {
+        let Some(location) = outside::place(place) else {
+            // A folder whose name no record can carry: what it holds was
+            // read and cannot be told.
+            return self.add_gap(None, CoverageStatus::Skipped, CoverageReason::Unreadable, 1);
+        };
+        tally.records(&app.subject, &location, matchers, &mut self.records);
+        for (reason, count) in [
+            (CoverageReason::OverBudget, tally.over_budget.saturating_add(tally.cloaked_dropped)),
+            (CoverageReason::ParseError, tally.malformed),
+            (CoverageReason::Unreadable, tally.unreadable),
+        ] {
+            if count > 0 {
+                self.gap(reason, place, count);
+            }
+        }
+        if tally.aliases_unread > 0 {
+            // Read, and not to the end: what such an entry says of its host
+            // and its certificate is kept, and its aliases are not known.
+            self.add_gap(
+                Some(location),
+                CoverageStatus::Unrecognized,
+                CoverageReason::UnsupportedFormat,
+                tally.aliases_unread,
+            );
+        }
     }
 }
 
@@ -383,7 +446,7 @@ fn read_entry(path: &Path) -> Result<Entry, Miss> {
     })
 }
 
-/// A beacon shape found in one cache folder.
+/// A beacon shape found at one place.
 struct Beacon<'p> {
     /// The smallest of the rule's tokens that a request carried.
     token: &'p str,
@@ -393,7 +456,7 @@ struct Beacon<'p> {
     example: String,
 }
 
-/// What the entries of one cache folder add up to.
+/// What the entries of the cache folders at one place add up to.
 #[derive(Default)]
 struct Tally<'p> {
     hosts: HitAcc,
@@ -408,10 +471,20 @@ struct Tally<'p> {
     aliases_unread: u64,
     malformed: u64,
     unreadable: u64,
+    /// Entries past a budget, whether the reader's or the app's.
     over_budget: u64,
 }
 
-/// Adds one entry's hits to a folder's: a cached answer counts once for a
+/// What reading one cache folder took and gave.
+#[derive(Default)]
+struct Read {
+    /// Entry files that were opened.
+    taken: usize,
+    /// Those that were read.
+    entries: u64,
+}
+
+/// Adds one entry's hits to a place's: a cached answer counts once for a
 /// token, whichever and however many of its names hit it.
 fn count_once(folder: &mut HitAcc, entry: &HitAcc) {
     for (pattern, _) in entry.iter() {
@@ -421,80 +494,38 @@ fn count_once(folder: &mut HitAcc, entry: &HitAcc) {
     }
 }
 
-fn read_folder(
-    folder: &Path,
-    place: &str,
-    app: &App,
-    own: Option<&str>,
-    matchers: &Matchers<'_>,
-    left: &mut usize,
-    outcome: &mut Outcome,
-) {
-    let names = match outside::list(folder, false, usize::MAX) {
-        Listing::Names(names, _) => names,
-        Listing::Refused(reason) => return outcome.gap(app, reason, place, 1),
-        Listing::Absent => return,
-    };
-    outcome.found = true;
-    let mut tally = Tally::default();
-    let mut skipped: u64 = 0;
-    for name in names.iter().filter(|name| is_entry_name(name)) {
-        if *left == 0 {
-            skipped = skipped.saturating_add(1);
-            continue;
-        }
-        *left = left.saturating_sub(1);
-        match read_entry(&folder.join(name)) {
-            Ok(entry) => {
-                outcome.entries = outcome.entries.saturating_add(1);
-                tally.add(&entry, own, matchers);
-            }
-            Err(Miss::NoAddress) => outcome.entries = outcome.entries.saturating_add(1),
-            Err(Miss::Unreadable) => tally.unreadable = tally.unreadable.saturating_add(1),
-            Err(Miss::Malformed) => tally.malformed = tally.malformed.saturating_add(1),
-            Err(Miss::OverBudget) => tally.over_budget = tally.over_budget.saturating_add(1),
-        }
-    }
-    let Some(location) = outside::place(place) else {
-        // A folder whose name no record can carry: what it holds was read
-        // and cannot be told.
-        return outcome.records.push(outside::gap(
-            Collector::MacosHttpCache,
-            &app.subject,
-            CoverageStatus::Skipped,
-            CoverageReason::Unreadable,
-            None,
-            1,
-        ));
-    };
-    tally.records(&app.subject, &location, matchers, &mut outcome.records);
-    for (reason, count) in [
-        (
-            CoverageReason::OverBudget,
-            skipped.saturating_add(tally.over_budget).saturating_add(tally.cloaked_dropped),
-        ),
-        (CoverageReason::ParseError, tally.malformed),
-        (CoverageReason::Unreadable, tally.unreadable),
-    ] {
-        if count > 0 {
-            outcome.gap(app, reason, place, count);
-        }
-    }
-    if tally.aliases_unread > 0 {
-        // Read, and not to the end: what such an entry says of its host and
-        // its certificate is kept, and its aliases are not known.
-        outcome.records.push(outside::gap(
-            Collector::MacosHttpCache,
-            &app.subject,
-            CoverageStatus::Unrecognized,
-            CoverageReason::UnsupportedFormat,
-            Some(location),
-            tally.aliases_unread,
-        ));
-    }
-}
-
 impl<'p> Tally<'p> {
+    /// Adds the entries among the files `names` of `folder`, at most
+    /// `limit` of them. The rest is counted as over the budget.
+    fn folder(
+        &mut self,
+        folder: &Path,
+        names: &[String],
+        own: Option<&str>,
+        matchers: &Matchers<'p>,
+        limit: usize,
+    ) -> Read {
+        let mut read = Read::default();
+        for name in names.iter().filter(|name| is_entry_name(name)) {
+            if read.taken >= limit {
+                self.over_budget = self.over_budget.saturating_add(1);
+                continue;
+            }
+            read.taken = read.taken.saturating_add(1);
+            match read_entry(&folder.join(name)) {
+                Ok(entry) => {
+                    read.entries = read.entries.saturating_add(1);
+                    self.add(&entry, own, matchers);
+                }
+                Err(Miss::NoAddress) => read.entries = read.entries.saturating_add(1),
+                Err(Miss::Unreadable) => self.unreadable = self.unreadable.saturating_add(1),
+                Err(Miss::Malformed) => self.malformed = self.malformed.saturating_add(1),
+                Err(Miss::OverBudget) => self.over_budget = self.over_budget.saturating_add(1),
+            }
+        }
+        read
+    }
+
     fn add(&mut self, entry: &Entry, own: Option<&str>, matchers: &Matchers<'p>) {
         if entry.aliases_unread {
             self.aliases_unread = self.aliases_unread.saturating_add(1);
