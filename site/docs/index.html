@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#020403" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#eef2ef" media="(prefers-color-scheme: light)">
 <title>Install and docs · exposure</title>
-<meta name="description" content="Install exposure, run your first scan, and read the report: commands, options, where files go, the grades, what a scan reads, and the 48 SDKs the built-in rule pack knows.">
+<meta name="description" content="Install exposure, run your first scan, and read the report: commands, options, where files go, the grades, what a scan reads, and the 63 SDKs and services the built-in rule pack knows.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Install and use exposure">
 <meta property="og:description" content="Install exposure, run your first scan, and read the report.">
@@ -54,7 +54,7 @@
   <section class="page-head" aria-labelledby="page-title">
     <div class="sec-head"><span class="idx">//</span>Docs</div>
     <h1 id="page-title" data-type>Install exposure and read your first report.</h1>
-    <p class="lede">Everything here is true of exposure 0.2.0, the current release<span class="until-release">, unless it is marked</span>. <span class="until-release"><span class="planned next">Next release</span> marks what is merged on <code>main</code> and not in 0.2.0.</span> <span class="planned">Planned</span> marks what is not built yet. The full reference lives in the <a href="https://github.com/Adityaakr/exposure-scanner/tree/main/docs">repository's docs</a>.</p>
+    <p class="lede">Everything here is true of exposure 0.3.0, the current release. <span class="planned">Planned</span> marks what is not built yet. The full reference lives in the <a href="https://github.com/Adityaakr/exposure-scanner/tree/main/docs">repository's docs</a>.</p>
   </section>
 
   <div class="docs">
@@ -68,7 +68,7 @@
         <li><a href="#reading">Reading the report</a></li>
         <li><a href="#reads">What a scan reads</a></li>
         <li><a href="#platforms">Platforms</a></li>
-        <li><a href="#rules">The 48 SDKs it knows</a></li>
+        <li><a href="#rules">The 63 SDKs and services it knows</a></li>
         <li><a href="#verify">Verify a build</a></li>
         <li><a href="#uninstall">Uninstall</a></li>
         <li><a href="#help">Help and disputes</a></li>
@@ -78,7 +78,20 @@
     <article class="prose">
       <section id="install" aria-labelledby="install-title">
         <h2 id="install-title">Install</h2>
-        <p>exposure is one command-line binary. It is built from source on your machine, so you can read the code it runs.</p>
+        <p>exposure is one command-line binary of about 4 MB. A release carries it ready-made for macOS 11 or later, on Apple silicon and Intel, and for Linux on x86-64 and arm64. You can also build it from source.</p>
+
+        <h3>Homebrew <span class="planned today">Works today</span></h3>
+        <p>On macOS or Linux. The repository is its own Homebrew tap. The formula downloads the release's binary for your machine, in seconds and with no compiler:</p>
+        <div class="code" data-copy><pre><span class="p">$ </span>brew tap Adityaakr/exposure-scanner https://github.com/Adityaakr/exposure-scanner
+<span class="p">$ </span>brew install adityaakr/exposure-scanner/exposure</pre></div>
+        <p class="code-note"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><code>brew upgrade</code> installs a new release once the formula names it; <code>brew install --HEAD adityaakr/exposure-scanner/exposure</code> builds the latest commit on main. When it builds from source on a Mac, Homebrew needs up-to-date Command Line Tools.</p>
+
+        <h3>Without Homebrew <span class="planned today">Works today</span></h3>
+        <p>On macOS or Linux. The installer is a short script, so that you can read it before you run it:</p>
+        <div class="code" data-copy><pre><span class="p">$ </span>curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/latest/download/install.sh
+<span class="p">$ </span>less install.sh
+<span class="p">$ </span>sh install.sh</pre></div>
+        <p>It downloads the binary for your machine and the release's <code>SHA256SUMS</code>, stops unless the two match, and puts <code>exposure</code> in <code>~/.local/bin</code>. It never uses <code>sudo</code> and changes no shell profile: if that folder is not on your <code>PATH</code>, it tells you the line to add. The checksum catches a damaged or swapped download, not a release that was itself tampered with. The Mac binaries are not notarized by Apple. <a href="https://github.com/Adityaakr/exposure-scanner#install">The same steps by hand</a>.</p>
 
         <h3>From source <span class="planned today">Works today</span></h3>
         <p>On a Mac with Apple silicon, or on Linux:</p>
@@ -95,16 +108,10 @@
           </li>
           <li>
             <p>Install exposure.</p>
-            <div class="code" data-copy><pre><span class="p">$ </span>cargo install --git https://github.com/Adityaakr/exposure-scanner --locked --tag v0.2.0 exposure</pre></div>
-            <p class="small soft"><code>--locked</code> builds with the exact dependency versions the project tests. The build takes a minute or two and puts <code>exposure</code> in <code>~/.cargo/bin</code>. Leave out <code>--tag v0.2.0</code> to install the latest commit instead of the release.</p>
+            <div class="code" data-copy><pre><span class="p">$ </span>cargo install --git https://github.com/Adityaakr/exposure-scanner --locked --tag v0.3.0 exposure</pre></div>
+            <p class="small soft"><code>--locked</code> builds with the exact dependency versions the project tests. The build takes a minute or two and puts <code>exposure</code> in <code>~/.cargo/bin</code>. Leave out <code>--tag v0.3.0</code> to install the latest commit instead of the release.</p>
           </li>
         </ol>
-
-        <h3>Homebrew <span class="planned today">Works today</span></h3>
-        <p>On macOS or Linux. The repository is its own Homebrew tap, with a formula that builds the latest release from source and brings the Rust compiler for it:</p>
-        <div class="code" data-copy><pre><span class="p">$ </span>brew tap Adityaakr/exposure-scanner https://github.com/Adityaakr/exposure-scanner
-<span class="p">$ </span>brew install adityaakr/exposure-scanner/exposure</pre></div>
-        <p class="code-note"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><code>brew upgrade</code> installs a new release once the formula names it; <code>brew install --HEAD adityaakr/exposure-scanner/exposure</code> builds the latest commit on main. On a Mac, Homebrew builds from source only with up-to-date Command Line Tools.</p>
 
         <h3>From a clone</h3>
         <p>The clone's <code>rust-toolchain.toml</code> pins the exact toolchain.</p>
@@ -144,13 +151,14 @@ The headline counts:
   1 company whose code the scanned apps ship, in advertising, analytics and the like
   2 apps with code or an endpoint of a company other than their publisher
   …</span></pre></div>
-        <p><span class="planned next">Next release</span> Before these lines a scan prints a table of what it found, app by app: each company, what was found of it, its category, its grade and its confidence, then what the scan did not read. <code class="is-planned">--table-only</code> prints the whole table and nothing else, and <code class="is-planned">--no-table</code> leaves it out. <a href="../#table">See one</a>.</p>
+        <p>Before these lines a scan prints a table of what it found, app by app: each company, what was found of it, its category, its grade and its confidence, then what the scan did not read. <code>--table-only</code> prints the whole table and nothing else, and <code>--no-table</code> leaves it out. <a href="../#table">See one</a>.</p>
         <p>Nothing is sent anywhere and nothing on your Mac is changed: the report says what you can do, and you decide. <a href="../sample/">See the whole report</a>.</p>
       </section>
 
       <section id="commands" aria-labelledby="commands-title">
         <h2 id="commands-title">Commands and options</h2>
         <div class="code"><pre>exposure scan [PATH...] [--html FILE] [--json FILE] [--no-open] [--threads N] [--no-cache]
+              [--installed-items] [--app-cache] [--no-table | --table-only]
               [--fail-on CONDITION]...
 exposure report FILE [--html FILE] [--json FILE] [--fail-on CONDITION]...
 exposure diff OLD NEW [--json FILE] [--fail-on CONDITION]...
@@ -179,15 +187,15 @@ exposure --help | --version</pre></div>
               <tr><td><code>--no-open</code></td><td>Do not open the report in the browser.</td></tr>
               <tr><td><code>--threads N</code></td><td>Worker threads. Default: one per core. The report does not depend on it.</td></tr>
               <tr><td><code>--no-cache</code></td><td>Read every app again, and neither use nor keep the results cache.</td></tr>
-              <tr><td><code class="is-planned">--installed-items</code> <span class="planned next">Next release</span></td><td>With a <code>PATH</code>: also read what the apps at the <code>PATH</code>s set up outside their bundles to be started without being opened, as a scan without a <code>PATH</code> does.</td></tr>
-              <tr><td><code class="is-planned">--app-cache</code> <span class="planned next">Next release</span></td><td>Also read the HTTP cache each scanned app keeps in your home folder, as Electron apps do. It shows which hosts the app has contacted on this Mac, and finds a host under the app's own domain that another company answers for. Off unless given.</td></tr>
-              <tr><td><code class="is-planned">--no-table</code> <span class="planned next">Next release</span></td><td>Do not print the findings table.</td></tr>
-              <tr><td><code class="is-planned">--table-only</code> <span class="planned next">Next release</span></td><td>Print the findings table and nothing else: every app and every finding, with no progress lines and no checklist. The report is not opened, and with neither <code>--html</code> nor <code>--json</code> none is written.</td></tr>
+              <tr><td><code>--installed-items</code></td><td>With a <code>PATH</code>: also read what the apps at the <code>PATH</code>s set up outside their bundles to be started without being opened, as a scan without a <code>PATH</code> does.</td></tr>
+              <tr><td><code>--app-cache</code></td><td>Also read the HTTP cache each scanned app keeps in your home folder, as Electron apps do. It shows which hosts the app has contacted on this Mac, and finds a host under the app's own domain that another company answers for. Off unless given.</td></tr>
+              <tr><td><code>--no-table</code></td><td>Do not print the findings table.</td></tr>
+              <tr><td><code>--table-only</code></td><td>Print the findings table and nothing else: every app and every finding, with no progress lines and no checklist. The report is not opened, and with neither <code>--html</code> nor <code>--json</code> none is written.</td></tr>
               <tr><td><code>--fail-on CONDITION</code></td><td>Exit with status 3, after the reports are written, when a finding counts in the headline (<code>headline</code>), is in a category (<code>category:analytics</code>) or names a company (<code>company:google</code>). <code>exposure rules show</code> lists the ids. It can be given more than once.</td></tr>
             </tbody>
           </table>
         </div>
-        <p>For scripts, <code>exposure scan app-release.apk --json -</code> prints the JSON report on standard output. A summary goes to standard error, ending with a scope line that says where the scan looked; it names no app and no path. <span class="planned next">Next release</span> A scan given <code>--html FILE</code> or <code>--json FILE</code> prints the findings table and the paths of the reports it wrote<span class="until-release">, where 0.2.0 prints nothing on standard output</span>. When the report itself goes to standard output, the table is not printed.</p>
+        <p>For scripts, <code>exposure scan app-release.apk --json -</code> prints the JSON report on standard output. A summary goes to standard error, ending with a scope line that says where the scan looked; it names no app and no path. A scan given <code>--html FILE</code> or <code>--json FILE</code> prints the findings table and the paths of the reports it wrote. When the report itself goes to standard output, the table is not printed.</p>
         <p>A path that does not exist is refused before anything is read. After that, an app that cannot be read never stops the scan: it is reported as a coverage note, never as "nothing found". A scan that completes exits with status 0, whatever it finds, unless you ask otherwise: <code>--fail-on</code> exits with status 3 when a finding meets a condition, such as a company or a category, and <code>exposure diff OLD NEW</code> compares two JSON reports.</p>
       </section>
 
@@ -215,7 +223,7 @@ exposure --help | --version</pre></div>
             <tbody>
               <tr><td><span class="grade g-declares">declares</span></td><td>declares</td><td>The app's own files name the endpoint, such as an update feed or a tracking domain in a privacy manifest.</td><td><span class="planned today">Today</span></td></tr>
               <tr><td><span class="grade g-contains">contains</span></td><td>ships</td><td>The app ships the SDK's code: a class, package, framework or endpoint literal.</td><td><span class="planned today">Today</span></td></tr>
-              <tr><td><span class="grade g-contacts">contacts</span></td><td>contacted</td><td>A connection was recorded: the HTTP cache the app keeps holds an answer from there. It shows that the service was reached, not what was sent. Reported only with <code class="is-planned">--app-cache</code>.</td><td><span class="planned next">Next release</span></td></tr>
+              <tr><td><span class="grade g-contacts">contacts</span></td><td>contacted</td><td>A connection was recorded: the HTTP cache the app keeps holds an answer from there. It shows that the service was reached, not what was sent. Reported only with <code>--app-cache</code>.</td><td><span class="planned today">Today</span></td></tr>
               <tr><td><span class="grade g-confirmed">confirmed</span></td><td>confirmed</td><td>The receiver lists the sender, or a payload was inspected.</td><td><span class="planned">Planned</span></td></tr>
             </tbody>
           </table>
@@ -224,11 +232,11 @@ exposure --help | --version</pre></div>
         <p>What an app may access has its own ladder: <span class="grade g-requested">requested</span> means the app asks for it. The two ladders are never joined: "ships an analytics SDK" and "may access the camera" never become "sends pictures to an analytics company".</p>
         <h3>The headline: three counts, and no score</h3>
         <ul>
-          <li>Companies at <code>contacts</code> or above (none in 0.2.0, which reads an app's files only)</li>
+          <li>Companies at <code>contacts</code> or above (only a scan with <code>--app-cache</code> has any)</li>
           <li>Companies at <code>contains</code></li>
           <li>Apps with at least one third-party channel</li>
         </ul>
-        <p>Only claims that name a company in five categories count: advertising, analytics, attribution, profiling and session replay. Crash reporting, push delivery, payments, customer messaging, update feeds, components and every access claim are listed in the report but not counted. Each claim in the JSON says whether it counts, so the numbers can be recounted. <span class="planned next">Next release</span> Fraud and bot detection, delivery networks, a third party behind a first-party name and code that can inspect the device are listed too, and not counted.</p>
+        <p>Only claims that name a company in five categories count: advertising, analytics, attribution, profiling and session replay. Crash reporting, push delivery, payments, customer messaging, update feeds, components and every access claim are listed in the report but not counted. Each claim in the JSON says whether it counts, so the numbers can be recounted. Fraud and bot detection, delivery networks, a third party behind a first-party name and code that can inspect the device are listed too, and not counted.</p>
         <h3>What you can do</h3>
         <p>The report opens with what needs your attention: the few checklist entries that matter most, each with its first step. The whole checklist follows, and each finding has its own steps: an app's own opt-out where its publisher documents one; hosts to block with an outbound firewall such as LuLu or Little Snitch, for the counted categories; the System Settings pane, or the Android Settings page, of each permission; and how to narrow or remove a browser extension. The scanner applies none of it.</p>
       </section>
@@ -240,11 +248,11 @@ exposure --help | --version</pre></div>
             <thead><tr><th scope="col">Input</th><th scope="col">What is read</th></tr></thead>
             <tbody>
               <tr><td>macOS apps</td><td>Framework folders, linked libraries, Objective-C class names and literals in Mach-O binaries; <code>Info.plist</code>; privacy manifests; usage descriptions and entitlements.</td></tr>
-              <tr><td>Electron apps</td><td>The <code>app.asar</code> archive: npm packages in its file table, and literals in the app's own scripts. <span class="planned next">Next release</span> Compiled JavaScript (<code>.jsc</code>) is searched as bytes; its compiled code is not decoded.</td></tr>
+              <tr><td>Electron apps</td><td>The <code>app.asar</code> archive: npm packages in its file table, and literals in the app's own scripts. Compiled JavaScript (<code>.jsc</code>) is searched as bytes; its compiled code is not decoded.</td></tr>
               <tr><td>Android packages</td><td>The binary manifest, and classes and strings in the DEX files.</td></tr>
               <tr><td>Browser extensions</td><td>Each extension's <code>manifest.json</code>, and its message catalogue when its name refers to one. Chrome, Edge, Brave, Arc, Dia, Vivaldi, Chromium and Firefox profiles.</td></tr>
-              <tr><td>What an app set up outside its bundle <span class="planned next">Next release</span></td><td>On macOS, for a scan with no path, or with <code class="is-planned">--installed-items</code>: the job files in the <code>LaunchAgents</code> and <code>LaunchDaemons</code> folders, helper tools, and Native Messaging manifests in the folders of browsers. Of each only the keys that name a program, an app or an extension. A file that names no scanned app is passed over.</td></tr>
-              <tr><td>An app's own HTTP cache <span class="planned next">Next release</span></td><td>Only with <code class="is-planned">--app-cache</code>. Of each cached answer: the host, the shape of the path, the names of the query parameters, the DNS aliases, and the name and organization on the certificate. Never a page, a cookie, a header or the value of a parameter, and a host that no rule names and that is not under the app's own domain is counted and forgotten.</td></tr>
+              <tr><td>What an app set up outside its bundle</td><td>On macOS, for a scan with no path, or with <code>--installed-items</code>: the job files in the <code>LaunchAgents</code> and <code>LaunchDaemons</code> folders, helper tools, and Native Messaging manifests in the folders of browsers. Of each only the keys that name a program, an app or an extension. A file that names no scanned app is passed over.</td></tr>
+              <tr><td>An app's own HTTP cache</td><td>Only with <code>--app-cache</code>. Of each cached answer: the host, the shape of the path, the names of the query parameters, the DNS aliases, and the name and organization on the certificate. Never a page, a cookie, a header or the value of a parameter, and a host that no rule names and that is not under the app's own domain is counted and forgotten.</td></tr>
             </tbody>
           </table>
         </div>
@@ -271,8 +279,8 @@ exposure --help | --version</pre></div>
       </section>
 
       <section id="rules" aria-labelledby="rules-title">
-        <h2 id="rules-title">The 48 SDKs it knows</h2>
-        <p>The built-in rule pack, version 8. Every token in a rule cites a source that shows the literal in the SDK's own code or its vendor's documentation. <code>exposure rules show</code> lists the pack your build carries. An SDK without a rule is not reported, so <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/CONTRIBUTING.md#adding-or-changing-a-rule">suggest one</a> if you miss it.</p>
+        <h2 id="rules-title">The 63 SDKs and services it knows</h2>
+        <p>The built-in rule pack, version 9, has 89 rules: these, and the delivery networks and kinds of code below. Every token in a rule cites a source that shows the literal in the SDK's own code or its vendor's documentation. <code>exposure rules show</code> lists the pack your build carries. An SDK without a rule is not reported, so <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/CONTRIBUTING.md#adding-or-changing-a-rule">suggest one</a> if you miss it.</p>
         <div class="sdk-cats">
           <div class="sdk-cat">
             <h3>Analytics <span class="tag counted">counted</span></h3>
@@ -350,6 +358,26 @@ exposure --help | --version</pre></div>
             </ul>
           </div>
           <div class="sdk-cat">
+            <h3>Fraud and bot detection <span class="tag uncounted">not counted</span></h3>
+            <ul>
+              <li>Arkose Labs<span>Arkose Labs</span></li>
+              <li>Castle<span>Castle Intelligence</span></li>
+              <li>Cloudflare Turnstile<span>Cloudflare</span></li>
+              <li>DataDome<span>DataDome</span></li>
+              <li>Fingerprint<span>FingerprintJS</span></li>
+              <li>Forter<span>Forter</span></li>
+              <li>hCaptcha<span>Intuition Machines</span></li>
+              <li>HUMAN (PerimeterX)<span>HUMAN Security</span></li>
+              <li>Incognia<span>Incognia</span></li>
+              <li>reCAPTCHA<span>Google</span></li>
+              <li>Riskified<span>Riskified</span></li>
+              <li>Sardine<span>SardineAI</span></li>
+              <li>SEON<span>SEON Technologies Kft.</span></li>
+              <li>Sift<span>Sift Science</span></li>
+              <li>ThreatMetrix<span>LexisNexis Risk Solutions</span></li>
+            </ul>
+          </div>
+          <div class="sdk-cat">
             <h3>Components <span class="tag">no company</span></h3>
             <ul>
               <li>electron-updater<span>Updater</span></li>
@@ -359,20 +387,20 @@ exposure --help | --version</pre></div>
             </ul>
           </div>
         </div>
-        <p><span class="planned next">Next release</span> The rule pack on <code>main</code> is version 9, with 89 rules. It adds fifteen fraud and bot-detection services (Arkose Labs, Castle, Cloudflare Turnstile, DataDome, Fingerprint, Forter, hCaptcha, HUMAN (PerimeterX), Incognia, reCAPTCHA, Riskified, Sardine, SEON, Sift and ThreatMetrix), eighteen delivery networks and hosting platforms, so that an app's own server behind one is named as that, and eight kinds of code that can inspect the device. None of them counts in the headline. <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/scanning.md#the-built-in-rule-pack">The full list</a>.</p>
+        <p>The pack also names eighteen delivery networks and hosting platforms, so that an app's own server behind one is named as that, and eight kinds of code that can inspect the device. None of them counts in the headline. <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/scanning.md#the-built-in-rule-pack">The full list</a>.</p>
       </section>
 
       <section id="verify" aria-labelledby="verify-title">
         <h2 id="verify-title">Verify a build</h2>
         <p>Two clean builds of one commit give the same binary, byte for byte. From a clone, this exports the commit twice to two folders, builds each in release mode, and compares the two binaries. CI runs it nightly on macOS and Linux.</p>
         <div class="code" data-copy><pre><span class="p">$ </span>cargo xtask repro</pre></div>
-        <p>A build on another machine gives the same bytes with the same toolchain, target and cargo home folder.</p>
+        <p>A build on another machine of the same kind gives the same bytes with the same toolchain, target and cargo home folder. To check a downloaded binary against its source, <a href="https://github.com/Adityaakr/exposure-scanner#releases-and-verifying-a-build">build the release again</a>.</p>
       </section>
 
       <section id="uninstall" aria-labelledby="uninstall-title">
         <h2 id="uninstall-title">Uninstall</h2>
         <p>Remove the binary, then the report and the cache if you want them gone too (macOS paths shown):</p>
-        <div class="code" data-copy><pre><span class="p">$ </span>cargo uninstall exposure
+        <div class="code" data-copy><pre><span class="p">$ </span>brew uninstall exposure  <span class="c"># or: cargo uninstall exposure, or: rm ~/.local/bin/exposure</span>
 <span class="p">$ </span>rm -rf ~/Library/Caches/exposure "$HOME/Library/Application Support/exposure"</pre></div>
       </section>
 
