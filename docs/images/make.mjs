@@ -47,14 +47,13 @@ function run(program, args, options = {}) {
 }
 const home = { ...process.env, HOME: join(machine, "home") };
 
-// A date stays on one line.
 const facts = JSON.parse(readFileSync(join(here, "findings.json"), "utf8"));
 const escaped = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const bold = (text) => `<b>${escaped(text)}</b>`;
 const key = (text) => `<b class="key">${escaped(text)}</b>`;
 const soft = (text) => `<span class="soft">${escaped(text)}</span>`;
 
-/** `text` in lines of at most `width`, the later ones indented by `hang`. */
+/** `text` in lines of at most `width`, the later ones indented by `hang`. A date stays on one line. */
 function wrapped(text, width, hang = "") {
   const lines = [""];
   for (const word of text.replace(facts.scanned_on, (day) => day.replaceAll(" ", "\u00a0")).match(/^ *[^ ]+|[^ ]+/g)) {

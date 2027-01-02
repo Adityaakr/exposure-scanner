@@ -330,7 +330,7 @@ impl Machine {
 }
 
 /// With `EXPOSURE_MACHINE` set, leaves the machine in that folder:
-/// `docs/images/make.mjs` takes the README's pictures of it.
+/// `docs/images/make.mjs` takes the guide's picture of it.
 #[test]
 fn the_machine_is_left_where_the_pictures_ask_for_it() {
     let Some(folder) = std::env::var_os("EXPOSURE_MACHINE") else { return };
