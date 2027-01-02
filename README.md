@@ -211,8 +211,8 @@ A report lists the apps you use, so keep it private.
 
 - **Whether code runs.** It reads files. It does not watch apps.
 - **Live traffic.** From a cache it sees only the requests the cache kept, so
-  none found does not prove that none was sent. A program of its own for
-  that, [the live test](docs/live-test.md), comes with the next release.
+  none found does not prove that none was sent. To watch one app as it sends,
+  the next release has a separate program, [the live test](docs/live-test.md).
 - **Companies not on its list.** It knows 63 SDKs and services, and some code
   hides its name. An empty result does not mean an app is clean.
 - **What happens on a company's servers**, such as passing data on.
