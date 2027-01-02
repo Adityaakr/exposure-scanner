@@ -8,11 +8,11 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#020403" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#eef2ef" media="(prefers-color-scheme: light)">
-<title>exposure: see which companies are inside your apps</title>
-<meta name="description" content="A real scan of the Claude app for Mac found six other companies, and an anthropic.com address that Sift answers. exposure is free, open source, runs on your Mac and sends nothing.">
+<title>exposure: see what is inside your apps</title>
+<meta name="description" content="What is inside 22 apps people use every day: 17 can capture the screen, 13 hold another company's code. exposure shows it for your own Mac, with proof, and sends nothing.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="exposure: see which companies are inside your apps">
-<meta property="og:description" content="Names the companies inside an app, and finds the ones hidden behind the app's own address. With proof, on your own Mac, with nothing sent.">
+<meta property="og:title" content="exposure: see what is inside your apps">
+<meta property="og:description" content="Whose code your apps hold, what it is able to do, and who answers behind an app's own address. With proof, on your own Mac, with nothing sent.">
 <meta property="og:image" content="https://adityaakr.github.io/exposure-scanner/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -53,25 +53,33 @@
 
 <main id="main">
 
-<!-- The hero: the claim, what the tests show, and the table a real scan prints -->
+<!-- The hero: the claim, what 22 known apps hold, and what the tests show -->
 <section class="hero" aria-labelledby="hero-title">
   <div class="hero-grid">
     <div class="hero-copy">
       <p class="kicker"><span class="blip" aria-hidden="true"></span><a href="https://github.com/Adityaakr/exposure-scanner/blob/main/CHANGELOG.md">v0.3.0</a><span class="sep" aria-hidden="true">//</span><span>Free, open source, offline</span></p>
-      <h1 id="hero-title">See which companies are inside your apps.</h1>
-      <p class="lede">It also finds companies hidden behind an app's own address. You get the proof for each one, and nothing leaves your Mac.</p>
+      <h1 id="hero-title">See what is inside your apps.</h1>
+      <p class="lede">Whose code they hold, what it is able to do, and who answers behind an app's own address. You get the proof for each finding, and nothing leaves your Mac.</p>
       <div class="actions">
         <a class="btn btn-primary" href="#install">Install and scan</a>
-        <a class="btn btn-secondary" href="#what">What it found in Claude</a>
+        <a class="btn btn-secondary" href="#what">What it found</a>
       </div>
     </div>
 
     <div class="hero-run">
-      <div class="term" id="table" role="group" aria-label="Terminal: what a scan of the Claude app for Mac found">
-        <div class="term-bar"><span class="term-title">a real scan of Claude</span><span class="term-tag">one Mac</span></div>
-<pre class="lines table rows" data-output="claude.txt" tabindex="0"><span class="ln w h2"><span class="p">$ </span><span class="cmd">exposure scan /Applications/Claude.app --app-cache --table-only</span></span><span class="ln"><span class="b">Claude 7.37095.0</span> <span class="dim">(macOS app)</span></span><span class="ln">  Datadog, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">Datadog RUM</span><span class="gap">           </span><span>Analytics</span><span class="gap">                </span><span>contains, medium</span></span><span class="ln">  Intuition Machines, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">hCaptcha</span><span class="gap">              </span><span>Fraud and bot detection</span><span class="gap">  </span><span><span class="hi">contacts</span>, high</span></span><span class="ln">  Sift Science, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">Sift</span><span class="gap">                  </span><span>Fraud and bot detection</span><span class="gap">  </span><span><span class="hi">contacts</span>, high</span></span><span class="ln cut"></span><span class="ln">  Cloudflare, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">Cloudflare Turnstile</span><span class="gap">  </span><span>Fraud and bot detection</span><span class="gap">  </span><span>contains, medium</span></span><span class="ln">  Functional Software, Inc. (Sentry)</span><span class="ln row"><span class="gap">    </span><span class="nm">Sentry</span><span class="gap">                </span><span>Crash reporting</span><span class="gap">          </span><span>contains, medium</span></span><span class="ln">  Intercom, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">Intercom</span><span class="gap">              </span><span>Customer messaging</span><span class="gap">       </span><span>contains, medium</span></span><span class="ln"><span class="hi">  Behind a first-party name</span></span><span class="ln row mark"><span class="gap">    </span><span class="nm">s-cdn.anthropic.com</span><span class="gap">                            </span><span><span class="hi">contacts</span>, high</span></span><span class="ln cut"></span><span class="ln"><span class="hi">  Code that can inspect the device</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Hardware identifier lookup</span><span class="gap">                     </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Input monitoring outside the app</span><span class="gap">               </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Network interface listing</span><span class="gap">                      </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Open window listing</span><span class="gap">                            </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Running program listing</span><span class="gap">                        </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Screen capture</span><span class="gap">                                 </span><span>contains, medium</span></span></pre>
+      <div class="term" id="table" role="group" aria-labelledby="chart-title">
+        <div class="term-bar"><span class="term-title" id="chart-title">inside 22 known apps</span><span class="term-tag">2 January 2027</span></div>
+        <ul class="chart">
+          <li data-quote="findings.json"><span class="share"><b>17</b> of 22</span> <svg viewBox="0 0 22 1" preserveAspectRatio="none" aria-hidden="true"><rect width="22" height="1"/><rect class="on" width="17" height="1"/></svg> <strong>can capture the screen</strong> <span class="soft">Zoom, Notion, Canva</span></li>
+          <li data-quote="findings.json"><span class="share"><b>17</b> of 22</span> <svg viewBox="0 0 22 1" preserveAspectRatio="none" aria-hidden="true"><rect width="22" height="1"/><rect class="on" width="17" height="1"/></svg> <strong>can list your running programs</strong> <span class="soft">Spotify, Signal, Cursor</span></li>
+          <li data-quote="findings.json"><span class="share"><b>16</b> of 22</span> <svg viewBox="0 0 22 1" preserveAspectRatio="none" aria-hidden="true"><rect width="22" height="1"/><rect class="on" width="16" height="1"/></svg> <strong>can list your open windows</strong> <span class="soft">Slack, Figma, Loom</span></li>
+          <li data-quote="findings.json"><span class="share"><b>15</b> of 22</span> <svg viewBox="0 0 22 1" preserveAspectRatio="none" aria-hidden="true"><rect width="22" height="1"/><rect class="on" width="15" height="1"/></svg> <strong>can read a hardware ID</strong> <span class="soft">VS Code, Miro, Dropbox</span></li>
+          <li data-quote="findings.json"><span class="share"><b>13</b> of 22</span> <svg viewBox="0 0 22 1" preserveAspectRatio="none" aria-hidden="true"><rect width="22" height="1"/><rect class="on" width="13" height="1"/></svg> <strong>hold another company's code</strong> <span class="soft">Segment in Arc, Braze in Canva</span></li>
+          <li data-quote="findings.json"><span class="share"><b>12</b> of 22</span> <svg viewBox="0 0 22 1" preserveAspectRatio="none" aria-hidden="true"><rect width="22" height="1"/><rect class="on" width="12" height="1"/></svg> <strong>can see input outside the app</strong> <span class="soft">Grammarly, Telegram, 1Password</span></li>
+        </ul>
+        <pre class="lines"><span class="ln dim">Now look inside yours:</span><span class="ln"><span class="p">$ </span><span class="cmd">exposure scan</span></span></pre>
       </div>
-      <p class="note"><span data-quote="claude.txt">Claude 7.37095.0 for macOS, scanned on 2 January 2027 on one Mac</span>. Cut at the dashed lines: <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/images/claude.txt">the whole output</a>. Version 0.3.0 finds the same companies; some names under "Code that can inspect the device" are from the next release.</p>
+      <p class="note">Able to is not doing, and many of these apps need it. Read from each app's files and laid out from the reports: <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/findings.md">every app, with the proof</a>. Scanned with the next release; 0.3.0 groups some of these abilities under other names.</p>
       <div class="trace" role="group" aria-label="What the tests show">
         <p class="trace-head"><span>What the tests show</span><span class="live">offline</span></p>
         <dl>
@@ -85,94 +93,40 @@
   </div>
 </section>
 
-<!-- The scan at the top, part by part -->
+<!-- Three more findings. The README has the same ones as pictures -->
 <section class="sec story" id="what" aria-labelledby="what-title">
-  <div class="sec-head"><span class="idx">00</span>One app, step by step</div>
-  <h2 id="what-title" data-type>What one scan of Claude <span class="em">shows you</span>.</h2>
-  <p>Claude is an app many people know. Here is the same scan, part by part: what it says, why you would not normally see it, and what it does not prove.</p>
+  <div class="sec-head"><span class="idx">00</span>What it finds</div>
+  <h2 id="what-title" data-type>Three things you would <span class="em">not normally see</span>.</h2>
   <ol class="walk">
     <li class="walk-step">
-      <h3>Companies in the app's files</h3>
-      <div class="term" role="group" aria-label="Terminal: the companies whose code Claude ships">
-        <div class="term-bar"><span class="term-title">from the same scan</span></div>
-<pre class="lines table rows" data-output="claude.txt" tabindex="0"><span class="ln w h2"><span class="p">$ </span><span class="cmd">exposure scan /Applications/Claude.app --app-cache --table-only</span></span><span class="ln">  Datadog, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">Datadog RUM</span><span class="gap">           </span><span>Analytics</span><span class="gap">                </span><span>contains, medium</span></span><span class="ln cut"></span><span class="ln">  Cloudflare, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">Cloudflare Turnstile</span><span class="gap">  </span><span>Fraud and bot detection</span><span class="gap">  </span><span>contains, medium</span></span><span class="ln">  Functional Software, Inc. (Sentry)</span><span class="ln row"><span class="gap">    </span><span class="nm">Sentry</span><span class="gap">                </span><span>Crash reporting</span><span class="gap">          </span><span>contains, medium</span></span><span class="ln">  Intercom, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">Intercom</span><span class="gap">              </span><span>Customer messaging</span><span class="gap">       </span><span>contains, medium</span></span></pre>
+      <h3>What an update added <span class="planned next">Next release</span></h3>
+      <div class="term" role="group" aria-label="Terminal: Notion 3.0.0 and Notion 7.48.0 compared">
+        <div class="term-bar"><span class="term-title">two versions of Notion, the whole output</span><span class="term-tag">main</span></div>
+<pre class="lines" data-output="notion-diff.txt" tabindex="0"><span class="ln h2"><span class="p">$ </span><span class="cmd">exposure diff notion-3.0.0.json notion-7.48.0.json</span></span><span class="ln"><span class="b">Notion (macOS, notion.id), 3.0.0 → 7.48.0</span></span><span class="ln h4"><span class="add">  + Open window listing</span> <span class="dim">(Code that can inspect the device): contains</span></span><span class="ln h4"><span class="add">  + Running program listing</span> <span class="dim">(Code that can inspect the device): contains</span></span><span class="ln h4"><span class="add">  + Screen capture</span> <span class="dim">(Code that can inspect the device): contains</span></span><span class="ln h4"><span class="add">  + Sentry</span> <span class="dim">(Crash reporting, Functional Software, Inc. (Sentry)): contains</span></span><span class="ln h4"><span class="add">  + Statsig</span> <span class="dim">(Analytics, OpenAI OpCo, counted in the headline): contains</span></span><span class="ln h4"><span class="add">  + Automation of other apps</span> <span class="dim">(Control of other apps and the system): requested</span></span><span class="ln h4"><span class="add">  + System audio</span> <span class="dim">(Camera, microphone and screen): requested</span></span><span class="ln dim"> </span><span class="ln dim">7 findings added, 0 findings removed, 0 findings changed grade, in 1 of 1 app.</span></pre>
       </div>
-      <dl class="reads">
-        <div><dt>What it says</dt><dd>Claude ships code of Datadog, Cloudflare, Sentry and Intercom. They do analytics, bot checks, crash reports and customer messaging.</dd></div>
-        <div><dt>Why you would not see it</dt><dd>The code is packed inside two archive files in the app. macOS has no screen that lists it.</dd></div>
-        <div><dt>What it does not prove</dt><dd>That the code runs, or that it sends anything.</dd></div>
-      </dl>
+      <p class="walk-more">Save a scan today and compare it after the next update. <span class="until-release">0.3.0 compares too, with fewer names for what code is able to do.</span> "Requested" means the app may ask for it, not that you allowed it.</p>
     </li>
     <li class="walk-step">
-      <h3>Services that answered the app</h3>
-      <div class="term" role="group" aria-label="Terminal: the services Claude's own cache holds an answer from">
-        <div class="term-bar"><span class="term-title">from the same scan</span></div>
-<pre class="lines table rows" data-output="claude.txt" tabindex="0"><span class="ln w h2"><span class="p">$ </span><span class="cmd">exposure scan /Applications/Claude.app --app-cache --table-only</span></span><span class="ln">  Intuition Machines, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">hCaptcha</span><span class="gap">              </span><span>Fraud and bot detection</span><span class="gap">  </span><span><span class="hi">contacts</span>, high</span></span><span class="ln">  Sift Science, Inc.</span><span class="ln row"><span class="gap">    </span><span class="nm">Sift</span><span class="gap">                  </span><span>Fraud and bot detection</span><span class="gap">  </span><span><span class="hi">contacts</span>, high</span></span></pre>
+      <h3>The company behind the address</h3>
+      <div class="term" role="group" aria-label="Who answers for s-cdn.anthropic.com in Claude">
+        <div class="term-bar"><span class="term-title">from a scan of Claude</span><span class="term-tag">one Mac</span></div>
+        <ol class="chain"><li><code>s-cdn.anthropic.com</code> <span>the address the app asks for</span></li><li><code>b-0.hexagon-cdn.com</code> <span>where that name leads</span></li><li class="end"><code>Sift Science, Inc.</code> <span>who holds the certificate, and answers</span></li></ol>
+<pre class="lines" data-output="claude-check.txt" tabindex="0"><span class="ln h2"><span class="p">$ </span><span class="cmd">dig +short s-cdn.anthropic.com CNAME</span></span><span class="ln">b-0.hexagon-cdn.com.</span></pre>
       </div>
-      <dl class="reads">
-        <div><dt>What it says</dt><dd>The app's own cache holds answers from hCaptcha and Sift. Both check for fraud and bots. That can protect an account, and it works by collecting what tells one device from another.</dd></div>
-        <div><dt>Why you would not see it</dt><dd>It happens in the background. The cache is a folder of files with no readable names.</dd></div>
-        <div><dt>What it does not prove</dt><dd>By itself, what was sent or how often.</dd></div>
-      </dl>
+      <p class="walk-more">It ends in <code>anthropic.com</code>, so a block list with only Sift's names does not match it. Sift checks for fraud, which can protect an account: this shows who answers, not why. The <a href="https://crt.sh/?id=29084785139">public record of the certificate</a> names Sift too.</p>
     </li>
     <li class="walk-step">
-      <h3>Anthropic's address, Sift's server</h3>
-      <div class="term" role="group" aria-label="Terminal: who answers for s-cdn.anthropic.com">
-        <div class="term-bar"><span class="term-title">from the same scan</span></div>
-<pre class="lines table rows" data-output="claude.txt" tabindex="0"><span class="ln w h2"><span class="p">$ </span><span class="cmd">exposure scan /Applications/Claude.app --app-cache --table-only</span></span><span class="ln"><span class="hi">  Behind a first-party name</span></span><span class="ln row mark"><span class="gap">    </span><span class="nm">s-cdn.anthropic.com</span><span class="gap">                            </span><span><span class="hi">contacts</span>, high</span></span><span class="para deep"><span class="ln">      Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a</span><span class="ln">      certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).</span></span></pre>
+      <h3>What telemetry has room for</h3>
+      <div class="term" role="group" aria-label="What the telemetry of Antigravity is able to carry">
+        <div class="term-bar"><span class="term-title">Antigravity 2.43.1, read from the program</span><span class="term-tag">not a scan</span></div>
+        <ol class="chain"><li data-quote="findings.json"><code>play.googleapis.com/log</code> <span>the log address in the program</span></li><li data-quote="findings.json"><code>CortexTrajectoryStep</code> <span>its record of one step of the agent</span></li><li data-quote="findings.json"><code>CortexStepViewFile</code> <span>the step where it reads a file</span></li><li class="part end" data-quote="findings.json"><code>absolute_path_uri</code> <span>which file</span></li><li class="part end" data-quote="findings.json"><code>content</code> <span>what the file says</span></li></ol>
       </div>
-      <p class="walk-more">You can check this without exposure. The first line asks public DNS where the address leads. The others read the <a href="https://crt.sh/?id=29084785139">public record of the certificate</a>.</p>
-      <div class="term" role="group" aria-label="Terminal: a public DNS lookup and the public certificate record">
-        <div class="term-bar"><span class="term-title">public records, 2 January 2027</span></div>
-<pre class="lines" data-output="claude-check.txt" tabindex="0"><span class="ln h2"><span class="p">$ </span><span class="cmd">dig +short s-cdn.anthropic.com CNAME</span></span><span class="ln h2">b-0.hexagon-cdn.com.</span><span class="ln h2"><span class="p">$ </span><span class="cmd">curl -s 'https://crt.sh/?d=29084785139' | openssl x509 -noout -subject -dates</span></span><span class="ln h2">subject= /C=US/ST=California/L=San Francisco/O=Sift Science, Inc./CN=b-0.hexagon-cdn.com</span><span class="ln h2">notBefore=Aug 27 00:00:00 2026 GMT</span><span class="ln h2">notAfter=Mar  6 23:59:59 2027 GMT</span><span class="ln h2"><span class="p">$ </span><span class="cmd">curl -s 'https://crt.sh/?d=29084785139' | openssl x509 -noout -text | grep -o DNS:s-cdn.anthropic.com</span></span><span class="ln h2">DNS:s-cdn.anthropic.com</span></pre>
-      </div>
-      <dl class="reads">
-        <div><dt>What it says</dt><dd>The app asked <code>s-cdn.anthropic.com</code>. That name is an alias of <code>b-0.hexagon-cdn.com</code>, and the certificate is issued to Sift Science, Inc.</dd></div>
-        <div><dt>Why you would not see it</dt><dd>It ends in <code>anthropic.com</code>, so it reads as Anthropic's own server. A block list with only Sift's names does not match it.</dd></div>
-        <div><dt>What it does not prove</dt><dd>Why Anthropic uses Sift.</dd></div>
-      </dl>
-    </li>
-    <li class="walk-step">
-      <h3>What 28 requests to Sift carried <span class="planned next">Next release</span></h3>
-      <p class="walk-more">How many of the 28 cached requests had each field filled in, as the scan prints it. They are from 9 September to 28 November 2026. Two more were in all 28: the app's own key at Sift, and details of the request itself.</p>
-      <div class="carried">
-        <section><h4>Who you are</h4><dl><div data-quote="claude.txt"><dt>Account ID</dt> <dd>4 of 28</dd></div><div data-quote="claude.txt"><dt>Partner's user ID</dt> <dd>0 of 28</dd></div><div data-quote="claude.txt"><dt>Session ID</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Browser ID</dt> <dd>28 of 28</dd></div></dl></section>
-        <section><h4>Which page</h4><dl><div data-quote="claude.txt"><dt>Page title</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Page address</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Page's host name</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Address of the page before</dt> <dd>10 of 28</dd></div></dl></section>
-        <section><h4>Your device</h4><dl><div data-quote="claude.txt"><dt>Operating system</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Processor and memory</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Graphics card</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Screen and window</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Touch support</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Time zone</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Display and accessibility settings</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Drawing, sound and arithmetic tests</dt> <dd>28 of 28</dd></div></dl></section>
-        <section><h4>Your browser</h4><dl><div data-quote="claude.txt"><dt>Browser name and version</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Plugins and file types</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Language</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Storage and cookies allowed</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Privacy settings</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Browser state</dt> <dd>28 of 28</dd></div><div data-quote="claude.txt"><dt>Signs of automation or disguise</dt> <dd>28 of 28</dd></div></dl></section>
-      </div>
-      <dl class="reads">
-        <div><dt>What it says</dt><dd>All 28 had a page title, a page address and details of the device filled in. Four had an account ID.</dd></div>
-        <div><dt>Why you would not see it</dt><dd>The requests are encrypted on the way, and they go to an address of Anthropic's.</dd></div>
-        <div><dt>What it does not prove</dt><dd>What the titles said: exposure only checks whether a field was filled in, and keeps no value. A cache also keeps only some requests.</dd></div>
-      </dl>
-    </li>
-    <li class="walk-step">
-      <h3>What the app is able to do, and may ask for</h3>
-      <div class="term" role="group" aria-label="Terminal: code that can inspect the device, and permissions">
-        <div class="term-bar"><span class="term-title">from the same scan</span></div>
-<pre class="lines table rows" data-output="claude.txt" tabindex="0"><span class="ln w h2"><span class="p">$ </span><span class="cmd">exposure scan /Applications/Claude.app --app-cache --table-only</span></span><span class="ln"><span class="hi">  Code that can inspect the device</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Hardware identifier lookup</span><span class="gap">                     </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Input monitoring outside the app</span><span class="gap">               </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Network interface listing</span><span class="gap">                      </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Open window listing</span><span class="gap">                            </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Running program listing</span><span class="gap">                        </span><span>contains, medium</span></span><span class="ln row"><span class="gap">    </span><span class="nm">Screen capture</span><span class="gap">                                 </span><span>contains, medium</span></span><span class="ln cut"></span><span class="para"><span class="ln">  Permissions: 13 (Automation of other apps, Bluetooth, Camera and 10 more)</span></span></pre>
-      </div>
-      <dl class="reads">
-        <div><dt>What it says</dt><dd>The app has code that is able to read a hardware ID, list windows and running programs, see input meant for other apps and capture the screen. It may ask for 13 permissions, such as camera, microphone, location and photos.</dd></div>
-        <div><dt>Why you would not see it</dt><dd>macOS tells you about a permission when the app asks for it. It has no list of what an app's code is able to do.</dd></div>
-        <div><dt>What it does not prove</dt><dd>That the app does any of this, or that you allowed it.</dd></div>
-      </dl>
-    </li>
-    <li class="walk-step">
-      <h3>What the scan did not read</h3>
-      <div class="term" role="group" aria-label="Terminal: what the scan did not read">
-        <div class="term-bar"><span class="term-title">from the same scan</span></div>
-<pre class="lines table rows" data-output="claude.txt" tabindex="0"><span class="ln w h2"><span class="p">$ </span><span class="cmd">exposure scan /Applications/Claude.app --app-cache --table-only</span></span><span class="ln">Not read</span><span class="para"><span class="ln">  - what the scanned apps set up outside their bundles to be started without</span><span class="ln">    being opened (--installed-items reads it)</span></span><span class="para"><span class="ln">  - 1 coverage note: what the scan set aside or could not interpret, each in the</span><span class="ln">    report with its reason</span></span></pre>
-      </div>
-      <dl class="reads">
-        <div><dt>What it says</dt><dd>Two gaps. What Claude set up outside its own folder was not read, as that needs <code>--installed-items</code>. And six compiled scripts in the app were searched as plain bytes, not decoded.</dd></div>
-        <div><dt>Why you would not see it</dt><dd>A result that hides its gaps looks cleaner than it is. So the scan lists them.</dd></div>
-        <div><dt>What it does not prove</dt><dd>That there is nothing in those places.</dd></div>
-      </dl>
+      <p class="walk-more">So its telemetry has a place for the text of a file the agent reads, a <code>.env</code> included. This does not show that a file was sent. A collaborator on Google's repository says such content <a href="https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354">is removed before upload</a> when telemetry is off.</p>
+      <p class="walk-more"><span class="planned next">Next release</span> To find out what leaves your own Mac, there is <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/live-test.md">a live test</a>. It plants fake secrets and looks for them in what an app sends.</p>
     </li>
   </ol>
-  <p class="fine">Claude 7.37095.0 for macOS, scanned on 2 January 2027 on one Mac. What one Mac's cache holds can differ from yours. These facts say nothing about why a company is there.</p>
+  <p><a class="link-more" href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/findings.md"><span>All the findings, each with its proof</span></a></p>
+  <p>More than a script: 89 rules that each cite a source, every app at once, a grade and a file for each finding, and a comparison over time.</p>
 </section>
 
 <!-- What other tools show, each from its own documentation -->
@@ -188,37 +142,9 @@
   <p>It works the other way too. A network monitor sees live traffic, and exposure does not. They go well together.</p>
 </section>
 
-<!-- Three other known apps -->
-<section class="sec story" id="proof" aria-labelledby="real-title">
-  <div class="sec-head"><span class="idx">02</span>Three more apps</div>
-  <h2 id="real-title" data-type>The same scan, <span class="em">side by side</span>.</h2>
-  <p>What Dia, Cursor and Slack ship, from their files only. All of it is <span class="grade g-contains">contains</span>: the code is there, and a scan does not show that it runs.</p>
-  <div class="app-cards">
-    <article class="app-card">
-      <h3>Dia <span class="soft">1.63.0</span></h3>
-      <ul><li data-quote="dia.txt"><strong>Segment</strong> <span>Analytics</span> <span class="soft">contains, high</span></li><li data-quote="dia.txt"><strong>Cloudflare Turnstile</strong> <span>Fraud and bot detection</span> <span class="soft">contains, medium</span></li><li data-quote="dia.txt"><strong>Sentry</strong> <span>Crash reporting</span> <span class="soft">contains, high</span></li></ul>
-      <p>11 kinds of code able to inspect the device. May ask for <span data-quote="dia.txt">9</span> permissions.</p>
-      <p class="soft">Proof for Segment: the class <code>SEGAnalytics</code> in the app's main program.</p>
-    </article>
-    <article class="app-card">
-      <h3>Cursor <span class="soft">3.36.17</span></h3>
-      <ul><li data-quote="cursor.txt"><strong>Datadog RUM</strong> <span>Analytics</span> <span class="soft">contains, medium</span></li><li data-quote="cursor.txt"><strong>Statsig</strong> <span>Analytics</span> <span class="soft">contains, medium</span></li><li data-quote="cursor.txt"><strong>Sentry</strong> <span>Crash reporting</span> <span class="soft">contains, high</span></li></ul>
-      <p>4 kinds of code able to inspect the device. May ask for <span data-quote="cursor.txt">6</span> permissions.</p>
-      <p class="soft">Proof for Statsig: <code>api.statsigcdn.com</code> in its main script.</p>
-    </article>
-    <article class="app-card">
-      <h3>Slack <span class="soft">4.53.304</span></h3>
-      <ul><li data-quote="slack.txt"><strong>Sentry</strong> <span>Crash reporting</span> <span class="soft">contains, medium</span></li></ul>
-      <p>3 kinds of code able to inspect the device. May ask for <span data-quote="slack.txt">10</span> permissions.</p>
-      <p class="soft">No analytics company that the scan has a rule for. Slack has screen sharing, so screen capture code is no surprise.</p>
-    </article>
-  </div>
-  <p class="fine">Scanned on 2 January 2027 on one Mac, with the code of the next release. The whole output: <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/images/dia.txt">Dia</a>, <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/images/cursor.txt">Cursor</a>, <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/images/slack.txt">Slack</a>.</p>
-</section>
-
 <!-- In plain words, for anyone who uses a Mac -->
 <section class="sec story plain" id="start" aria-labelledby="start-title">
-  <div class="sec-head"><span class="idx">03</span>Start here</div>
+  <div class="sec-head"><span class="idx">02</span>Start here</div>
   <h2 id="start-title" data-type>Run it <span class="em">on your own Mac</span>.</h2>
   <p>You do not need to be a developer. If you can copy a line of text into the Terminal app, you can run exposure and read what it finds.</p>
   <ul class="promises" aria-label="In short">
@@ -250,7 +176,7 @@
 
 <!-- How to use it: the steps, for the visitor's system -->
 <section class="sec story howto" id="install" aria-labelledby="steps-title">
-  <div class="sec-head"><span class="idx">04</span>How to use it</div>
+  <div class="sec-head"><span class="idx">03</span>How to use it</div>
   <h2 id="steps-title" data-type>Install it, then scan <span class="em">one app or all of them</span>.</h2>
   <p>Pick your system. Each step has the exact command and what it prints. Every command here works in exposure 0.3.0, the current release.</p>
 
@@ -365,7 +291,7 @@
 
     <li class="step" data-os="mac">
       <h3>See which companies an app contacted</h3>
-      <p>Electron apps keep a cache in your home folder. With <code>--app-cache</code> the scan also reads who answered each request stored there. This is how the findings about Claude above were made.</p>
+      <p>Electron apps keep a cache in your home folder. With <code>--app-cache</code> the scan also reads who answered each request stored there. This is how the finding about Claude above was made.</p>
       <div class="code" data-copy><pre><span class="p">$ </span>exposure scan /Applications/<span class="ph">YourApp</span>.app --app-cache</pre></div>
       <p><span class="planned next">Next release</span> For Sift, it also counts which kinds of data those requests carried. It shows no value. <code class="is-planned">--show-titles</code> prints the page titles, on your own screen only.</p>
       <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span>It is off by default, because a cache says what you did with the app. It never reads a page, a cookie or a header. <span class="until-release">0.3.0 does not look at the value of a parameter.</span> The <span class="planned next">Next release</span> looks at one only to see whether it is empty.</span></p>
@@ -411,9 +337,9 @@
 
 <!-- What the report gives you -->
 <section class="sec story" id="report" aria-labelledby="report-title">
-  <div class="sec-head"><span class="idx">05</span>What the report gives you</div>
+  <div class="sec-head"><span class="idx">04</span>What the report gives you</div>
   <h2 id="report-title" data-type>It starts with <span class="em">what needs your attention</span>.</h2>
-  <p>The report opens with what matters most, each with a first step. This is from the report of the Claude scan above, word for word.</p>
+  <p>The report opens with what matters most, each with a first step. This is from the report of a scan of Claude, word for word.</p>
   <figure class="scene">
     <div class="attn" role="group" aria-label="From the opening of the report about Claude">
       <p class="attn-head"><span>What needs your attention</span><span>Claude 7.37095.0</span></p>
@@ -458,7 +384,7 @@
 
 <!-- For developers: builds, CI and programs -->
 <section class="sec story dev" id="developers" aria-labelledby="dev-title">
-  <div class="sec-head"><span class="idx">06</span>For developers</div>
+  <div class="sec-head"><span class="idx">05</span>For developers</div>
   <h2 id="dev-title" data-type>Compare two builds, and <span class="em">gate a release</span>.</h2>
   <p>For teams that ship apps. Scan each build, compare it with the last release, and stop one that adds an SDK you do not allow. Every command here works in exposure 0.3.0.</p>
 
@@ -516,7 +442,7 @@
 
 <!-- How it works -->
 <section class="sec story" id="how" aria-labelledby="how-title">
-  <div class="sec-head"><span class="idx">07</span>How it works</div>
+  <div class="sec-head"><span class="idx">06</span>How it works</div>
   <h2 id="how-title" data-type>Three steps, and <span class="em">none of them runs the app</span>.</h2>
   <p>No guessing from names, and no lookup in anyone's cloud. A finding exists only when the app's own files hold a marker that an SDK cannot avoid leaving.</p>
   <figure class="scene">
@@ -549,7 +475,7 @@
 
 <!-- Grades -->
 <section class="sec story" aria-labelledby="grades-title">
-  <div class="sec-head"><span class="idx">08</span>Every finding is graded</div>
+  <div class="sec-head"><span class="idx">07</span>Every finding is graded</div>
   <h2 id="grades-title" data-type>Graded facts, and <span class="em">never a score</span>.</h2>
   <p>The grade says what kind of evidence there is, and a finding takes the highest grade its evidence reaches. No finding says what an app or a company intends.</p>
   <figure class="scene">
@@ -566,7 +492,7 @@
 
 <!-- Trust and privacy -->
 <section class="sec story" id="trust" aria-labelledby="trust-title">
-  <div class="sec-head"><span class="idx">09</span>Trust and privacy</div>
+  <div class="sec-head"><span class="idx">08</span>Trust and privacy</div>
   <h2 id="trust-title" data-type>Safer than <span class="em">the apps it reports on</span>.</h2>
   <p>A tool that reads the list of apps you use has to be. These are mechanisms, checked in CI, not promises.</p>
   <ul class="uses">
@@ -601,7 +527,7 @@
 
 <!-- Who it is for -->
 <section class="sec story" aria-labelledby="who-title">
-  <div class="sec-head"><span class="idx">10</span>Who it is for</div>
+  <div class="sec-head"><span class="idx">09</span>Who it is for</div>
   <h2 id="who-title" data-type>For people who ship apps, use them, <span class="em">and write about them</span>.</h2>
   <ul class="uses">
     <li>
@@ -623,7 +549,7 @@
 
 <!-- What's next -->
 <section class="sec story" id="next" aria-labelledby="next-title">
-  <div class="sec-head"><span class="idx">11</span>What's next</div>
+  <div class="sec-head"><span class="idx">10</span>What's next</div>
   <h2 id="next-title" data-type>From a scan to <span class="em">a release gate</span>.</h2>
   <p>The first three of these shipped in 0.2.0, and the next five in 0.3.0. The one after them is merged and comes with the next release. The rest is planned.</p>
   <ul class="uses">
@@ -644,7 +570,7 @@
 
 <!-- Questions -->
 <section class="sec story" id="faq" aria-labelledby="faq-title">
-  <div class="sec-head"><span class="idx">12</span>Questions</div>
+  <div class="sec-head"><span class="idx">11</span>Questions</div>
   <h2 id="faq-title" data-type>The things people <span class="em">ask first</span>.</h2>
   <div class="faq">
     <details>

@@ -1,0 +1,1489 @@
+{
+ "about": "The facts behind the README's pictures and docs/findings.md. facts.mjs fills in counts, set_aside and apps from the JSON reports; the rest is copied from the scans named in it.",
+ "scanned_on": "2 January 2027",
+ "scanner": "a build of main after 0.3.0, rule pack 10. 0.3.0 finds the same companies, and groups some of the abilities under other names",
+ "what_changed": {
+  "app": "Notion",
+  "output": "notion-diff.txt",
+  "old": {
+   "version": "3.0.0",
+   "source": "https://desktop-release.notion-static.com/Notion-3.0.0.dmg",
+   "download_sha256": "e940b5d8ed4211177916059c2d91aa030cbcc880e768796089bf0173b476c962"
+  },
+  "new": "Notion in apps"
+ },
+ "hidden_company": {
+  "app": "Claude",
+  "version": "7.37095.0",
+  "option": "--app-cache",
+  "asked": "s-cdn.anthropic.com",
+  "leads_to": "b-0.hexagon-cdn.com",
+  "certificate": "Sift Science, Inc.",
+  "answers_in_cache": 29,
+  "output": "claude.txt",
+  "public_records": "claude-check.txt"
+ },
+ "telemetry": {
+  "app": "Antigravity",
+  "version": "2.43.1",
+  "file": "Contents/Resources/bin/language_server",
+  "file_sha256": "fe6d2adcf92165d09ac06f29d162daf8e2155f562f061e4b79e10e82d5aa0669",
+  "read_with": "the message formats (protocol descriptors) the program embeds, not exposure scan",
+  "rows": [
+   [
+    "play.googleapis.com/log",
+    "the log address in the program"
+   ],
+   [
+    "CortexTrajectoryStep",
+    "its record of one step of the agent"
+   ],
+   [
+    "CortexStepViewFile",
+    "the step where it reads a file"
+   ],
+   [
+    "absolute_path_uri",
+    "which file"
+   ],
+   [
+    "content",
+    "what the file says"
+   ]
+  ],
+  "chain": [
+   "devtools.jetski.telemetry.JetskiTelemetryExtension.cortex_trajectory_step: devtools.jetski.telemetry.extensions.CortexTrajectoryStep",
+   "CortexTrajectoryStep.step: gemini_coder.Step",
+   "gemini_coder.Step.view_file: exa.cortex_pb.CortexStepViewFile",
+   "CortexStepViewFile.absolute_path_uri and .content: string, both marked ST_USER_CONTENT"
+  ],
+  "google_says": "https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354",
+  "audit_with_telemetry_off": "https://github.com/google-antigravity/antigravity-cli/issues/3016"
+ },
+ "whole_mac": {
+  "command": "exposure scan",
+  "apps": 22,
+  "browser_extensions": 10,
+  "files": 4171,
+  "gigabytes": 7.9,
+  "seconds": 2.1,
+  "counted_companies": 5,
+  "apps_with_one": 6,
+  "abilities": 70,
+  "access": 157,
+  "proofs": 507
+ },
+ "counts": [
+  {
+   "count": 17,
+   "row": [
+    "17 of 22",
+    "can capture the screen",
+    "Zoom, Notion, Canva"
+   ]
+  },
+  {
+   "count": 17,
+   "row": [
+    "17 of 22",
+    "can list your running programs",
+    "Spotify, Signal, Cursor"
+   ]
+  },
+  {
+   "count": 16,
+   "row": [
+    "16 of 22",
+    "can list your open windows",
+    "Slack, Figma, Loom"
+   ]
+  },
+  {
+   "count": 15,
+   "row": [
+    "15 of 22",
+    "can read a hardware ID",
+    "VS Code, Miro, Dropbox"
+   ]
+  },
+  {
+   "count": 13,
+   "row": [
+    "13 of 22",
+    "hold another company's code",
+    "Segment in Arc, Braze in Canva"
+   ]
+  },
+  {
+   "count": 12,
+   "row": [
+    "12 of 22",
+    "can see input outside the app",
+    "Grammarly, Telegram, 1Password"
+   ]
+  }
+ ],
+ "set_aside": [
+  {
+   "id": "sdk/cloudflare-turnstile",
+   "name": "Cloudflare Turnstile",
+   "apps": [
+    "Arc",
+    "Canva",
+    "Claude",
+    "Dia"
+   ],
+   "why": "its address is one entry in a list: of hosts the app allows in Canva and Claude, and of captcha services Chromium counts in Arc and Dia. Turnstile's own code is not there"
+  },
+  {
+   "id": "sdk/capability-input-monitoring",
+   "name": "Input monitoring outside the app",
+   "apps": [
+    "Dropbox"
+   ],
+   "why": "the call is in PyObjC, a library that offers Python nearly every call of macOS. Nothing in the file shows that Dropbox's own code asks for it"
+  }
+ ],
+ "apps": [
+  {
+   "name": "1Password",
+   "platform": "macos",
+   "version": "8.12.50",
+   "source": "https://downloads.1password.com/mac/1Password-8.12.50-aarch64.zip",
+   "download_sha256": "718ad004bc9047e5f09b3e3ef0133ffb0ed0195f2504003f6324c9b80a2055f3",
+   "scanned_digest": "bd1:0842544975241ebd84c5fb99565533c8ba20b10f0315dc04c124b05669fbb247",
+   "permissions": 8,
+   "found": [
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "addGlobalMonitorForEventsMatchingMask:handler:",
+     "file": "Contents/Frameworks/index.node"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/Library/LoginItems/1Password Browser Helper.app/Contents/MacOS/1Password-BrowserSupport"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "desktopCapturer.getSources(",
+     "file": "Contents/Resources/app.asar > main.js"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Library/LoginItems/1Password Browser Helper.app/Contents/MacOS/1Password-BrowserSupport"
+    }
+   ]
+  },
+  {
+   "name": "Antigravity",
+   "platform": "macos",
+   "version": "2.43.1",
+   "source": "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.43.1-4643048328658944/darwin-arm/Antigravity.dmg",
+   "download_sha256": "4f7a344fe4c299d7faa0ce40a95874750e1f63b36078d4d958b68453877b2acb",
+   "scanned_digest": "bd1:593608c09ac330473097bf50298ed6d946cc200c1905d157c69187ad4affb366",
+   "permissions": 5,
+   "found": [
+    {
+     "id": "sdk/capability-bluetooth-lookup",
+     "name": "Bluetooth device lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "scanForPeripheralsWithServices:options:",
+     "file": "Contents/Resources/bin/cable_ble_scanner"
+    },
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformUUID",
+     "file": "Contents/Resources/bin/language_server"
+    },
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventTapCreate",
+     "file": "Contents/Resources/bin/agy-desktop-helper"
+    },
+    {
+     "id": "sdk/capability-key-state",
+     "name": "Key state lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventSourceKeyState",
+     "file": "Contents/Resources/bin/agy-desktop-helper"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/Resources/bin/agy-desktop-helper"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "SCShareableContent",
+     "file": "Contents/Resources/bin/agy-desktop-helper"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Resources/bin/hub_window_space.node"
+    }
+   ]
+  },
+  {
+   "name": "Arc",
+   "platform": "macos",
+   "version": "1.178.2",
+   "source": "https://releases.arc.net/release/Arc-1.178.2-93916.zip",
+   "download_sha256": "a170533dc8d01128e5bc89ccdcc8423067b47bc72047b1341ec55c9ac5d0ead8",
+   "scanned_digest": "bd1:e0c6769a30a369fe1f1d249e354627ba6bcc3b13f367abcbe8be00135e164906",
+   "permissions": 6,
+   "found": [
+    {
+     "id": "sdk/capability-bluetooth-lookup",
+     "name": "Bluetooth device lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOBluetoothDevice",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-environment-check",
+     "name": "Virtual machine check",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "kern.hv_vmm_present",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformSerialNumber",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "addGlobalMonitorForEventsMatchingMask:handler:",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-key-state",
+     "name": "Key state lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventSourceKeyState",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-local-network-discovery",
+     "name": "Local network discovery",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "NSNetServiceBrowser",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/MacOS/Arc"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "SCShareableContent",
+     "file": "Contents/MacOS/Arc"
+    },
+    {
+     "id": "sdk/capability-wifi-lookup",
+     "name": "Wi-Fi network lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "scanForNetworksWithName:error:",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/MacOS/Arc"
+    },
+    {
+     "id": "sdk/segment",
+     "name": "Segment",
+     "category": "analytics",
+     "confidence": "high",
+     "token": "SEGAnalytics",
+     "file": "Contents/MacOS/Arc"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "high",
+     "token": "SentrySDK",
+     "file": "Contents/MacOS/Arc"
+    }
+   ]
+  },
+  {
+   "name": "Canva",
+   "platform": "macos",
+   "version": "1.130.1",
+   "source": "https://desktop-release.canva.com/Canva-1.130.1-universal.dmg",
+   "download_sha256": "7ac5cda81aed3620b2d268be615fa36e746b93b1d69f62838a2b6024cdbcf780",
+   "scanned_digest": "bd1:1a88e0600b31334736de3b492f21178f0a961b28ae0919b04c885ada35686d14",
+   "permissions": 4,
+   "found": [
+    {
+     "id": "sdk/braze",
+     "name": "Braze",
+     "category": "profiling",
+     "confidence": "medium",
+     "token": "ab.storage.deviceId",
+     "file": "Contents/Resources/app.asar > dist/renderer/desktop_chrome_v2/6910556c16d4a7a0.vendor.js"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "desktopCapturer.getSources(",
+     "file": "Contents/Resources/app.asar > dist/main.js"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "medium",
+     "token": "sentry.javascript.",
+     "file": "Contents/Resources/app.asar > dist/main.js"
+    }
+   ]
+  },
+  {
+   "name": "Claude",
+   "platform": "macos",
+   "version": "7.37095.0",
+   "source": "installed copy on one Mac",
+   "download_sha256": "-",
+   "scanned_digest": "bd1:742356ea4118cfc7e28ffbea5bf0f1f6230b0ec633094cf239c75633253ec156",
+   "permissions": 13,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformSerialNumber",
+     "file": "Contents/Resources/app.asar.unpacked/resources/office365-mcp/libmsalruntime_arm64.dylib"
+    },
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "addGlobalMonitorForEventsMatchingMask:handler:",
+     "file": "Contents/Resources/app.asar.unpacked/node_modules/@ant/claude-swift/build/Release/swift_addon.node"
+    },
+    {
+     "id": "sdk/capability-network-interfaces",
+     "name": "Network interface listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "networkInterfaces",
+     "file": "Contents/Resources/app.asar > .vite/build/frame-local-worker/frameLocalWorker.js"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_proc_listallpids",
+     "file": "Contents/Helpers/post-update-check"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "desktopCapturer.getSources(",
+     "file": "Contents/Resources/app.asar > .vite/build/index.chunk-CpQBst6m.js"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Helpers/app-cu-helper"
+    },
+    {
+     "id": "sdk/datadog-rum",
+     "name": "Datadog RUM",
+     "category": "analytics",
+     "confidence": "medium",
+     "token": "browser-rum-sdk",
+     "file": "Contents/Resources/ion-dist.asar > assets/v1/vendor-datadog-CU3Fr6y8.js"
+    },
+    {
+     "id": "sdk/hcaptcha",
+     "name": "hCaptcha",
+     "category": "fraud_detection",
+     "confidence": "medium",
+     "token": "js.hcaptcha.com",
+     "file": "Contents/Resources/ion-dist.asar > assets/v1/c8a1c88e2-Cjjy-HEA.js"
+    },
+    {
+     "id": "sdk/intercom",
+     "name": "Intercom",
+     "category": "customer_messaging",
+     "confidence": "medium",
+     "token": "widget.intercom.io",
+     "file": "Contents/Resources/ion-dist.asar > assets/v1/shared-1-BOAJW6uH.js"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "medium",
+     "token": "sentry.javascript.",
+     "file": "Contents/Resources/app.asar > .vite/build/aboutWindow.js"
+    }
+   ]
+  },
+  {
+   "name": "Cursor",
+   "platform": "macos",
+   "version": "3.36.17",
+   "source": "installed copy on one Mac",
+   "download_sha256": "-",
+   "scanned_digest": "bd1:62c32fa1bc0998581d9836204e9770c7fa2f99bb91907e6d973f66d7d668dd37",
+   "permissions": 6,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformExpertDevice",
+     "file": "Contents/Resources/app > extensions/cursor-agent-worker/dist/main.js"
+    },
+    {
+     "id": "sdk/capability-network-interfaces",
+     "name": "Network interface listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "networkInterfaces",
+     "file": "Contents/Resources/app > extensions/cursor-agent-host/dist/agent-host-daemon/dist/bin/daemon.cjs"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_proc_listpids",
+     "file": "Contents/Resources/app/resources/helpers/cursor-update-supervisor"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Resources/app/resources/helpers/cursor-update-supervisor"
+    },
+    {
+     "id": "sdk/datadog-rum",
+     "name": "Datadog RUM",
+     "category": "analytics",
+     "confidence": "medium",
+     "token": "browser-rum-sdk",
+     "file": "Contents/Resources/app > molten/dist/renderer/assets/esm-BVGGovWm.js"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "high",
+     "token": "sentry.javascript.",
+     "file": "Contents/Resources/app > out/vs/platform/tracing/electron-main/sentryMainSdk.js"
+    },
+    {
+     "id": "sdk/statsig",
+     "name": "Statsig",
+     "category": "analytics",
+     "confidence": "medium",
+     "token": "statsigapi.net/v1",
+     "file": "Contents/Resources/app > out/vs/workbench/workbench.desktop.main.js"
+    }
+   ]
+  },
+  {
+   "name": "Dia",
+   "platform": "macos",
+   "version": "1.63.0",
+   "source": "installed copy on one Mac",
+   "download_sha256": "-",
+   "scanned_digest": "bd1:302f70e109c05d0311ba35d6529156dddbe6ae78ad3fceb8d2c3f20eb07a7fa9",
+   "permissions": 9,
+   "found": [
+    {
+     "id": "sdk/capability-bluetooth-lookup",
+     "name": "Bluetooth device lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "scanForPeripheralsWithServices:options:",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-environment-check",
+     "name": "Virtual machine check",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "kern.hv_vmm_present",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformUUID",
+     "file": "Contents/Resources/agent-server-resources/dist/claude"
+    },
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "addGlobalMonitorForEventsMatchingMask:handler:",
+     "file": "Contents/MacOS/Dia"
+    },
+    {
+     "id": "sdk/capability-key-state",
+     "name": "Key state lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventSourceKeyState",
+     "file": "Contents/MacOS/Dia"
+    },
+    {
+     "id": "sdk/capability-local-network-discovery",
+     "name": "Local network discovery",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "NSNetServiceBrowser",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-network-interfaces",
+     "name": "Network interface listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "networkInterfaces",
+     "file": "Contents/Resources/agent-server-resources/dist/claude"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/MacOS/Dia"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCreateImage",
+     "file": "Contents/MacOS/Dia"
+    },
+    {
+     "id": "sdk/capability-wifi-lookup",
+     "name": "Wi-Fi network lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "scanForNetworksWithName:error:",
+     "file": "Contents/Frameworks/ArcCore.framework/Versions/A/ArcCore"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/MacOS/Dia"
+    },
+    {
+     "id": "sdk/segment",
+     "name": "Segment",
+     "category": "analytics",
+     "confidence": "high",
+     "token": "SEGAnalytics",
+     "file": "Contents/MacOS/Dia"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "high",
+     "token": "sentry.javascript.",
+     "file": "Contents/Resources/agent-server-resources/dist/agent-server"
+    }
+   ]
+  },
+  {
+   "name": "Dropbox",
+   "platform": "macos",
+   "version": "283.4.6250",
+   "source": "https://edge.dropboxstatic.com/dbx-releng/client/Dropbox%20283.4.6250.arm64.dmg",
+   "download_sha256": "56c01b33f7f686cec5b3c496760801ce7e1ab8b6fbdc4d6bd39d3feda5582cff",
+   "scanned_digest": "bd1:6834343ac75765c32c173d3be363674b653fb4863ab90741552132be954a06d1",
+   "permissions": 12,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformSerialNumber",
+     "file": "Contents/Helpers/DropboxUpdater.app/Contents/MacOS/DropboxUpdater"
+    },
+    {
+     "id": "sdk/capability-local-network-discovery",
+     "name": "Local network discovery",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "NSNetServiceBrowser",
+     "file": "Contents/Resources/python-pyext/Foundation._Foundation.cpython-311-darwin.so"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/XPCServices/DropboxActivityProvider.xpc/Contents/MacOS/DropboxActivityProvider"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Resources/python-pyext/macinfinite_native.abi3.so"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "medium",
+     "token": "sentry.javascript.",
+     "file": "Contents/Resources/app.asar > 4312/renderer.js"
+    }
+   ]
+  },
+  {
+   "name": "Figma",
+   "platform": "macos",
+   "version": "126.13.7",
+   "source": "https://desktop.figma.com/mac-arm/Figma-126.13.7.zip",
+   "download_sha256": "1a79d5ba9ee81b4a5c0be6c0df990804f6b73a93e338b9eb305d55b357fb4f44",
+   "scanned_digest": "bd1:c59f1d26ebc9cdf08fa0590fe61beeac2af9968932464377a905ecf2aa1e34a0",
+   "permissions": 4,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformUUID",
+     "file": "Contents/Library/FigmaAgent.app/Contents/MacOS/figma_agent"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCreateImage",
+     "file": "Contents/Resources/app.asar.unpacked/bindings.node"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Resources/app.asar.unpacked/bindings.node"
+    }
+   ]
+  },
+  {
+   "name": "Firefox",
+   "platform": "macos",
+   "version": "162.0.2",
+   "source": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg",
+   "download_sha256": "ee89a010cdb8febbc9883fa48b690f5c301971a0ea40050920242a50bacb62e6",
+   "scanned_digest": "bd1:3f2a570e90bbbbae95e139bfc03311636adb89ccfaf3334d73f716074e69cfd1",
+   "permissions": 12,
+   "found": [
+    {
+     "id": "sdk/capability-environment-check",
+     "name": "Virtual machine check",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "kern.hv_vmm_present",
+     "file": "Contents/MacOS/XUL"
+    },
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformSerialNumber",
+     "file": "Contents/MacOS/XUL"
+    },
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "addGlobalMonitorForEventsMatchingMask:handler:",
+     "file": "Contents/MacOS/XUL"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_proc_listpids",
+     "file": "Contents/MacOS/XUL"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "SCShareableContent",
+     "file": "Contents/MacOS/XUL"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/MacOS/XUL"
+    }
+   ]
+  },
+  {
+   "name": "Grammarly",
+   "platform": "macos",
+   "version": "1.219.1",
+   "source": "https://download-mac.grammarly.com/versions/1.219.1.1/Grammarly.dmg",
+   "download_sha256": "71bb69c7475934f7dae0db7e569f7338ee008005eeab35242d0737c7b3c9bc05",
+   "scanned_digest": "bd1:aeb9c830b4a89c374c7e32d064f2015848ba120d0d79ca6e88989d74f038662d",
+   "permissions": 4,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformSerialNumber",
+     "file": "Contents/Frameworks/ProjectLlamaContent.framework/Versions/A/Frameworks/GRLlamaUtils.framework/Versions/A/GRLlamaUtils"
+    },
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "addGlobalMonitorForEventsMatchingMask:handler:",
+     "file": "Contents/Frameworks/ProjectLlamaContent.framework/Versions/A/Frameworks/GRLlamaUtils.framework/Versions/A/GRLlamaUtils"
+    },
+    {
+     "id": "sdk/capability-installed-app-lookup",
+     "name": "Installed app lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_LSCopyApplicationURLsForBundleIdentifier",
+     "file": "Contents/Frameworks/ProjectLlamaContent.framework/Versions/A/Frameworks/GRLlamaCore.framework/Versions/A/GRLlamaCore"
+    },
+    {
+     "id": "sdk/capability-key-state",
+     "name": "Key state lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventSourceKeyState",
+     "file": "Contents/Frameworks/ProjectLlamaContent.framework/Versions/A/ProjectLlamaContent"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/Library/LaunchAgents/Grammarly Desktop Uninstaller.app/Contents/MacOS/Grammarly Desktop Uninstaller"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "SCShareableContent",
+     "file": "Contents/Frameworks/ProjectLlamaContent.framework/Versions/A/Frameworks/GRLlamaCore.framework/Versions/A/GRLlamaCore"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Library/LaunchAgents/Grammarly Desktop Uninstaller.app/Contents/Frameworks/GRLlamaUtils.framework/Versions/A/GRLlamaUtils"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "high",
+     "token": "SentryHub",
+     "file": "Contents/Frameworks/ProjectLlamaContent.framework/Versions/A/Frameworks/Sentry.framework/Versions/A/Sentry"
+    }
+   ]
+  },
+  {
+   "name": "Loom",
+   "platform": "macos",
+   "version": "2.0.88",
+   "source": "https://packages.loom.com/mac/Loom-2.0.88.zip",
+   "download_sha256": "a3cedb92858ae784c6a7cda72079a94b108c420ae6f445be7aa0e2db7b8c8919",
+   "scanned_digest": "bd1:bcf602fe1600919107460b3585b90f8debf612c63475f6c148e537ac0ea4d217",
+   "permissions": 4,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformUUID",
+     "file": "Contents/MacOS/Loom"
+    },
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventTapCreate",
+     "file": "Contents/MacOS/Loom"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/MacOS/Loom"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGRequestScreenCaptureAccess",
+     "file": "Contents/MacOS/Loom"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/MacOS/Loom"
+    },
+    {
+     "id": "sdk/segment",
+     "name": "Segment",
+     "category": "analytics",
+     "confidence": "high",
+     "token": "api.segment.io",
+     "file": "Contents/MacOS/Loom"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "high",
+     "token": "SentrySDKInternal",
+     "file": "Contents/MacOS/Loom"
+    }
+   ]
+  },
+  {
+   "name": "Miro",
+   "platform": "macos",
+   "version": "0.11.215",
+   "source": "https://desktop.miro.com/platforms/darwin-arm64/Install-Miro.dmg",
+   "download_sha256": "7c1aa7484c32c412d8bab899232b349d2fec1cd0a445cd85bd93a81773f308da",
+   "scanned_digest": "bd1:1796b93dc602a43f7bcf32a39873cdd38cf92b06596a0d8d3e185b657d1517aa",
+   "permissions": 4,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformExpertDevice",
+     "file": "Contents/Resources/app.asar > app_bundle/main.js"
+    },
+    {
+     "id": "sdk/capability-network-interfaces",
+     "name": "Network interface listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "networkInterfaces",
+     "file": "Contents/Resources/app.asar > app_bundle/main.js"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "desktopCapturer.getSources(",
+     "file": "Contents/Resources/app.asar > app_bundle/main.js"
+    },
+    {
+     "id": "sdk/capability-system-profile",
+     "name": "System information library",
+     "category": "device_inspection",
+     "confidence": "high",
+     "token": "systeminformation",
+     "file": "Contents/Resources/app.asar"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "high",
+     "token": "sentry.javascript.",
+     "file": "Contents/Resources/app.asar > app_bundle/main.js"
+    }
+   ]
+  },
+  {
+   "name": "Notion",
+   "platform": "macos",
+   "version": "7.48.0",
+   "source": "https://desktop-release.notion-static.com/Notion-7.48.0-arm64.dmg",
+   "download_sha256": "d9138909b74e7c40666f714e0d7cd79e11129e77260c1246ae40b4314d871c8b",
+   "scanned_digest": "bd1:2bb4f2b54bdd59f7e651ad3f1966f93172f08cda8c3b7fde1d66b42b03ee3fdf",
+   "permissions": 7,
+   "found": [
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/Resources/app.asar.unpacked/node_modules/@notionhq/desktop-native/build/Release/mac_utils.node"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "desktopCapturer.getSources(",
+     "file": "Contents/Resources/app.asar > .webpack/main/index.js"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Resources/app.asar.unpacked/node_modules/@notionhq/desktop-native/build/Release/mac_utils.node"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "medium",
+     "token": "sentry.javascript.",
+     "file": "Contents/Resources/app.asar > .webpack/main/index.js"
+    },
+    {
+     "id": "sdk/statsig",
+     "name": "Statsig",
+     "category": "analytics",
+     "confidence": "medium",
+     "token": "statsigapi.net/v1",
+     "file": "Contents/Resources/app.asar > .webpack/main/index.js"
+    }
+   ]
+  },
+  {
+   "name": "Obsidian",
+   "platform": "macos",
+   "version": "1.16.2",
+   "source": "https://github.com/obsidianmd/obsidian-releases/releases/download/v1.16.2/Obsidian-1.16.2.dmg",
+   "download_sha256": "fbe15c03e21526a54c8a770de4abbb3fa8b9771bdb8db5a6084c6b0ec50ec81c",
+   "scanned_digest": "bd1:f9ffdea53e78edb8e66c6e235b48c74e6c20070a2678b12d4d3b070994ee226c",
+   "permissions": 8,
+   "found": []
+  },
+  {
+   "name": "Raycast",
+   "platform": "macos",
+   "version": "2.18.1.0",
+   "source": "https://x.raycast-releases.com/download?platform=macos&architecture=arm64&version=2.18.1.0",
+   "download_sha256": "8c6d8b8e03d3b66b9f1cad9bd9cb4ab9e16846ec3e17ddb1255762c2ba93369d",
+   "scanned_digest": "bd1:edc8a5f05b8ee7b6d76f38d1ac2dd0c262728c609df1e71fbc650ad7209d4cef",
+   "permissions": 17,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformSerialNumber",
+     "file": "Contents/MacOS/Raycast"
+    },
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventTapCreate",
+     "file": "Contents/XPCServices/Raycast Pasteboard.xpc/Contents/MacOS/com.raycast.macos.Pasteboard"
+    },
+    {
+     "id": "sdk/capability-key-state",
+     "name": "Key state lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventSourceKeyState",
+     "file": "Contents/Resources/Updater"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/MacOS/Raycast"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGRequestScreenCaptureAccess",
+     "file": "Contents/MacOS/Raycast"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Resources/Updater"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "high",
+     "token": "SentryHubInternal",
+     "file": "Contents/XPCServices/Raycast Pasteboard.xpc/Contents/MacOS/com.raycast.macos.Pasteboard"
+    }
+   ]
+  },
+  {
+   "name": "Signal",
+   "platform": "macos",
+   "version": "8.39.3",
+   "source": "https://updates.signal.org/desktop/signal-desktop-mac-arm64-8.39.3.zip",
+   "download_sha256": "e5becc905ee2072bdbe8150a175865575126d6337eadecbb4ca5deaa0238d9f0",
+   "scanned_digest": "bd1:36ce23420be96abf3329b151fa74b59cde0cd49a320c27dd6d269fd8a9ebd81c",
+   "permissions": 8,
+   "found": [
+    {
+     "id": "sdk/capability-key-state",
+     "name": "Key state lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventSourceKeyState",
+     "file": "Contents/Resources/app.asar.unpacked/node_modules/@signalapp/ringrtc/build/darwin/libringrtc-arm64.node"
+    },
+    {
+     "id": "sdk/capability-network-interfaces",
+     "name": "Network interface listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "networkInterfaces",
+     "file": "Contents/Resources/app.asar > bundles/main.js"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_proc_listallpids",
+     "file": "Contents/Resources/app.asar.unpacked/node_modules/@signalapp/ringrtc/build/darwin/libringrtc-arm64.node"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "desktopCapturer.getSources(",
+     "file": "Contents/Resources/app.asar > bundles/main.js"
+    }
+   ]
+  },
+  {
+   "name": "Slack",
+   "platform": "macos",
+   "version": "4.53.304",
+   "source": "installed copy on one Mac",
+   "download_sha256": "-",
+   "scanned_digest": "bd1:bb788d2f09f2db61169a7b8d92307fba78cec11e2225f7423de1ddca8ff84855",
+   "permissions": 10,
+   "found": [
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventTapCreate",
+     "file": "Contents/Resources/app-arm64.asar.unpacked/node_modules/@tinyspeck/slack-desktop-utils/lib/binding/napi-v8/slackdesktoputils.node"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "desktopCapturer.getSources(",
+     "file": "Contents/Resources/app-arm64.asar > dist/main.bundle.cjs"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Resources/app-arm64.asar.unpacked/node_modules/@tinyspeck/slack-desktop-utils/lib/binding/napi-v8/slackdesktoputils.node"
+    },
+    {
+     "id": "sdk/sentry",
+     "name": "Sentry",
+     "category": "crash_reporting",
+     "confidence": "medium",
+     "token": "sentry.javascript.",
+     "file": "Contents/Resources/app-x64.asar > dist/basic-auth-view.bundle.js"
+    }
+   ]
+  },
+  {
+   "name": "Spotify",
+   "platform": "macos",
+   "version": "1.3.14.3042",
+   "source": "https://download.scdn.co/SpotifyARM64.dmg",
+   "download_sha256": "c10c47ac8f1701a0375b6a20229b4cdae56467d86747771abbb5325a1d2684f2",
+   "scanned_digest": "bd1:7adfec344a052eb128293645527d9e26d4b9dac52a61543c83191b99af6fd6da",
+   "permissions": 6,
+   "found": [
+    {
+     "id": "sdk/branch",
+     "name": "Branch",
+     "category": "attribution",
+     "confidence": "high",
+     "token": "BranchUniversalObject",
+     "file": "Contents/MacOS/Spotify"
+    },
+    {
+     "id": "sdk/capability-bluetooth-lookup",
+     "name": "Bluetooth device lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "scanForPeripheralsWithServices:options:",
+     "file": "Contents/MacOS/Spotify"
+    },
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformSerialNumber",
+     "file": "Contents/MacOS/Spotify"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/Resources/SpotifyLauncher"
+    }
+   ]
+  },
+  {
+   "name": "Telegram",
+   "platform": "macos",
+   "version": "13.5.0",
+   "source": "https://osx.telegram.org/updates/Telegram-13.5.0.283726.app.zip",
+   "download_sha256": "22d3f1f6af7a04841829d4dc6ee3b05731d20d7d6d2bb412c9e58c4ba650e75a",
+   "scanned_digest": "bd1:5038f9e1dadda6348698e4d9ac8b6c65872f4c8968386dbc5ce19f44d15e8a5e",
+   "permissions": 6,
+   "found": [
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "addGlobalMonitorForEventsMatchingMask:handler:",
+     "file": "Contents/MacOS/Telegram"
+    },
+    {
+     "id": "sdk/capability-installed-app-lookup",
+     "name": "Installed app lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_LSCopyApplicationURLsForBundleIdentifier",
+     "file": "Contents/MacOS/Telegram"
+    },
+    {
+     "id": "sdk/capability-key-state",
+     "name": "Key state lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGEventSourceKeyState",
+     "file": "Contents/MacOS/Telegram"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_proc_listallpids",
+     "file": "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "SCShareableContent",
+     "file": "Contents/MacOS/Telegram"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/MacOS/Telegram"
+    }
+   ]
+  },
+  {
+   "name": "Telegram for Android",
+   "platform": "android",
+   "version": "13.5.0",
+   "source": "https://telegram.org/dl/android/apk",
+   "download_sha256": "6c14dc1eaea56bb7bd042ec89b97cec667a442caffb85225686c2e8be6e59be9",
+   "scanned_digest": "sha256:6c14dc1eaea56bb7bd042ec89b97cec667a442caffb85225686c2e8be6e59be9",
+   "permissions": 16,
+   "found": [
+    {
+     "id": "sdk/firebase-installations",
+     "name": "Firebase Installations",
+     "category": "identifiers",
+     "confidence": "high",
+     "token": "com.google.firebase.installations.",
+     "file": "classes.dex"
+    },
+    {
+     "id": "sdk/firebase-messaging",
+     "name": "Firebase Cloud Messaging",
+     "category": "push_messaging",
+     "confidence": "high",
+     "token": "com.google.firebase.messaging.FirebaseMessagingService",
+     "file": "AndroidManifest.xml"
+    },
+    {
+     "id": "sdk/google-analytics",
+     "name": "Google Analytics",
+     "category": "analytics",
+     "confidence": "high",
+     "token": "com.google.android.gms.measurement.AppMeasurementService",
+     "file": "AndroidManifest.xml"
+    },
+    {
+     "id": "sdk/google-datatransport",
+     "name": "Google DataTransport",
+     "category": "telemetry",
+     "confidence": "high",
+     "token": "com.google.android.datatransport.",
+     "file": "classes.dex"
+    },
+    {
+     "id": "sdk/play-billing",
+     "name": "Google Play Billing Library",
+     "category": "payments",
+     "confidence": "high",
+     "token": "com.android.billingclient.",
+     "file": "classes.dex"
+    },
+    {
+     "id": "sdk/recaptcha",
+     "name": "reCAPTCHA",
+     "category": "fraud_detection",
+     "confidence": "high",
+     "token": "www.recaptcha.net",
+     "file": "classes.dex"
+    }
+   ]
+  },
+  {
+   "name": "VS Code",
+   "platform": "macos",
+   "version": "1.151.1",
+   "source": "https://update.code.visualstudio.com/1.151.1/darwin-arm64/stable",
+   "download_sha256": "c802ae7f615d363eb5c1b7e69618b8abf5d7423be6cf513966054431a018e643",
+   "scanned_digest": "bd1:7b27f78bff2158dcb4f45763a02253064f7e60f13339daaf24bc18987e7f5ced",
+   "permissions": 6,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformUUID",
+     "file": "Contents/Resources/app > extensions/copilot/dist/extension.js"
+    },
+    {
+     "id": "sdk/capability-network-interfaces",
+     "name": "Network interface listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "networkInterfaces",
+     "file": "Contents/Resources/app > extensions/copilot/dist/extension.js"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_proc_listallpids",
+     "file": "Contents/Resources/app/node_modules.asar.unpacked/@microsoft/copilot-sdk-darwin-arm64/prebuilds/darwin-arm64/runtime.node"
+    }
+   ]
+  },
+  {
+   "name": "Zoom",
+   "platform": "macos",
+   "version": "7.3.0 (93366)",
+   "source": "https://cdn.zoom.us/prod/7.3.0.93366/arm64/zoomusInstallerFull.pkg",
+   "download_sha256": "af3b334d0c3f31c2d9eae9cf146ca1ec638257ab336eb17be359e5d67d09459e",
+   "scanned_digest": "bd1:b4d970ecbd4b5d5f4269d973ff432c221efbebe069d142199f03078e2fe35e4f",
+   "permissions": 8,
+   "found": [
+    {
+     "id": "sdk/capability-hardware-id",
+     "name": "Hardware identifier lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "IOPlatformUUID",
+     "file": "Contents/Frameworks/libzmbRecord.dylib"
+    },
+    {
+     "id": "sdk/capability-input-monitoring",
+     "name": "Input monitoring outside the app",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "addGlobalMonitorForEventsMatchingMask:handler:",
+     "file": "Contents/Frameworks/zChatComponent.framework/Versions/A/zChatComponent"
+    },
+    {
+     "id": "sdk/capability-installed-app-lookup",
+     "name": "Installed app lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_LSCopyApplicationURLsForBundleIdentifier",
+     "file": "Contents/Frameworks/zPreMeetingApp.framework/Versions/A/zPreMeetingApp"
+    },
+    {
+     "id": "sdk/capability-process-list",
+     "name": "Running program listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "runningApplications",
+     "file": "Contents/Library/LaunchAgents/ZoomUpdater.app/Contents/MacOS/ZoomUpdater"
+    },
+    {
+     "id": "sdk/capability-screen-capture",
+     "name": "Screen capture",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCreateImage",
+     "file": "Contents/Frameworks/ZoomMeetingBridge.framework/Versions/A/ZoomMeetingBridge"
+    },
+    {
+     "id": "sdk/capability-wifi-lookup",
+     "name": "Wi-Fi network lookup",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "scanForNetworksWithName:error:",
+     "file": "Contents/Frameworks/zSIPCallUI.bundle/Contents/MacOS/zSIPCallUI"
+    },
+    {
+     "id": "sdk/capability-window-list",
+     "name": "Open window listing",
+     "category": "device_inspection",
+     "confidence": "medium",
+     "token": "_CGWindowListCopyWindowInfo",
+     "file": "Contents/Frameworks/CptHost.app/Contents/MacOS/CptHost"
+    }
+   ]
+  }
+ ]
+}

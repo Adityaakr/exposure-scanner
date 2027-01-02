@@ -17,13 +17,15 @@ DIR is the folder `site/build.sh` wrote, or `site` itself. The check fails if
 `<pre data-output="claude.txt">` is a terminal: its first line is the command,
 and its other lines are whole lines of what that command printed, in their
 order, with `<span class="ln cut">` where lines are left out. The words of any
-element with `data-quote="claude.txt"` are in that file.
+element with `data-quote="claude.txt"` are in that file. Of a `.json` file, the
+words are those of its values, one after the other.
 
 It uses the standard library only.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from html.parser import HTMLParser
@@ -125,6 +127,20 @@ def kept(lines: list[str], shown: str) -> bool:
     return bool(runs)
 
 
+def words_of(path: Path) -> str:
+    """The words of a file: of a JSON file, those of its values in their order."""
+
+    def values(part: object) -> list[str]:
+        if isinstance(part, dict):
+            part = list(part.values())
+        if isinstance(part, list):
+            return [word for item in part for word in values(item)]
+        return [str(part)]
+
+    text = path.read_text("utf-8")
+    return " ".join((" ".join(values(json.loads(text))) if path.suffix == ".json" else text).split())
+
+
 def check_shown(page: str, source: str) -> list[str]:
     shown = Shown()
     shown.feed(source)
@@ -136,7 +152,7 @@ def check_shown(page: str, source: str) -> list[str]:
             problems.append(f"{page}: a terminal is not what docs/images/{name} has: {text.strip()[:90]!r}")
     for name, text in shown.quotes:
         words = " ".join(text.split())
-        if not (OUTPUTS / name).is_file() or words not in " ".join((OUTPUTS / name).read_text("utf-8").split()):
+        if not (OUTPUTS / name).is_file() or words not in words_of(OUTPUTS / name):
             problems.append(f"{page}: docs/images/{name} does not say {words[:90]!r}")
     if page == "index.html":
         if not shown.outputs:

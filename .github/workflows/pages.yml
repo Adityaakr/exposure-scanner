@@ -14,6 +14,7 @@ on:
     paths:
       - "site/**"
       - "docs/images/*.txt"
+      - "docs/images/*.json"
       - "crates/**"
       - "rules/**"
       - "tests/fixtures/**"
@@ -24,6 +25,7 @@ on:
     paths:
       - "site/**"
       - "docs/images/*.txt"
+      - "docs/images/*.json"
       - "crates/**"
       - "rules/**"
       - "tests/fixtures/**"

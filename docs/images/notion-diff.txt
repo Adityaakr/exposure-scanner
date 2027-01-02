@@ -1,0 +1,12 @@
+# Notion 3.0.0 and 7.48.0 for macOS, both from desktop-release.notion-static.com, scanned on 2 January 2027 with a build of main after 0.3.0 (rule pack 10)
+$ exposure diff notion-3.0.0.json notion-7.48.0.json
+Notion (macOS, notion.id), 3.0.0 → 7.48.0
+  + Open window listing (Code that can inspect the device): contains
+  + Running program listing (Code that can inspect the device): contains
+  + Screen capture (Code that can inspect the device): contains
+  + Sentry (Crash reporting, Functional Software, Inc. (Sentry)): contains
+  + Statsig (Analytics, OpenAI OpCo, counted in the headline): contains
+  + Automation of other apps (Control of other apps and the system): requested
+  + System audio (Camera, microphone and screen): requested
+
+7 findings added, 0 findings removed, 0 findings changed grade, in 1 of 1 app.

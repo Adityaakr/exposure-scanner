@@ -17,7 +17,7 @@ word is there from the start, and the terrain is one still frame.
 
 | Path | What it is |
 |---|---|
-| `index.html` | The landing page. It opens with a real scan of Claude, then goes through it part by part: what each part says, why a person would not normally see it, and what it does not prove. After that, what other tools show, three more known apps, and how to run it. Its steps show the commands for the system picked above them: macOS, Linux, Windows (not supported, and it says so) or Android packages |
+| `index.html` | The landing page. It opens with what 22 known apps hold, then shows three more findings: what an update added, the company behind an address, and what telemetry has room for. They are the README's four pictures as HTML. After that, what other tools show and how to run it. Its steps show the commands for the system picked above them: macOS, Linux, Windows (not supported, and it says so) or Android packages |
 | `sample/index.html` | The sample report page, which frames the report below |
 | `sample/report.html`, `sample/report.json` | The report `exposure` writes for the synthetic fixtures in `tests/fixtures`. Generated, never edited by hand |
 | `docs/index.html` | Install and docs |
@@ -26,7 +26,7 @@ word is there from the start, and the terrain is one still frame.
 | `assets/site.js` | The theme switch, copy buttons on commands, a guess at the visitor's system for the steps, section headings that type as they come into view, and figures that settle in. A terminal is whole from the first paint, and never waits for a script |
 | `assets/terrain.js` | Draws the wireframe terrain on a canvas behind the column, in the theme's colour |
 | `assets/fonts/` | Geist and Geist Mono (`Geist-OFL.txt`) and Departure Mono (`DepartureMono-OFL.txt`), all under the SIL Open Font License |
-| `assets/og.png` | The image shown when a link to the site is shared. `docs/images/make.mjs` makes it from the saved scan of Claude |
+| `assets/og.png` | The image shown when a link to the site is shared. `docs/images/make.mjs` makes it from the counts in `docs/images/findings.json` |
 | `build.sh` | Builds the site into a folder, writing the sample report afresh |
 | `check.py` | Checks a built site before it is published |
 | `vercel.json` | Turns off Vercel's Git deployments for every branch; the site is served from Cloudflare (`docs/deploy.md`) |
@@ -69,12 +69,13 @@ terminal output; update them in the same change if they move.
 
 Every terminal block is what a command printed, copied and not retyped.
 
-- **Real apps.** The landing page shows Claude, Dia, Cursor, Slack and
-  Bitwarden. What each command printed is kept as text in `docs/images`, with
+- **Real apps.** What each command printed is kept as text in `docs/images`, with
   the version of the app, the build of the scanner and the date in its first
   line. A block names its file in `data-output`, and a sentence taken from one
   names it in `data-quote`. `<span class="ln cut"></span>` marks lines that
-  are left out. `check.py` compares the page with the files.
+  are left out. Figures laid out from reports quote `docs/images/findings.json`
+  in the same way, and are not shown as output. `check.py` compares the page
+  with the files.
 - **The sample page** shows the made-up apps in `tests/fixtures` and says so.
   The command on it is the one `build.sh` runs, from the repository root.
 
@@ -140,9 +141,8 @@ it is marked **Next release** (merged on `main` and listed as unreleased in
 the changelog) or **Planned** (not built). A command that does not work in
 the current release is faded and has no copy button. Terminal output on the
 pages is real. Where a scan of a visitor's own Mac is shown, only its shape
-is, with placeholders. Findings are about the
-synthetic fixtures, a made-up app, or are company-level counts; the site
-names no third-party app as a finding. Wording states graded facts, as the
+is, with placeholders. A finding about a real app is in `docs/images`, with
+the version and the source of the app, and says what it does not show. Wording states graded facts, as the
 report does: "ships", "may access", never "spies".
 
 ## Next release: how it is marked, and what to change at a release

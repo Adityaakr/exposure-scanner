@@ -802,9 +802,10 @@ Rules a change must keep, most of them enforced by CI:
   fixed budgets.
 - **Fixtures are synthetic only.** Nothing under `tests/fixtures` is a real
   program, and no real app, and no report of a real machine, is ever
-  committed. The one exception is the text of a few scans of well-known apps
-  in [`docs/images`](docs/images), which the README and the website show. The
-  owner chose the apps, and each text is read in full before it is committed:
+  committed. The one exception is [`docs/images`](docs/images): the text of a few
+  scans of well-known apps, and the facts taken from the scans of 23, which the
+  README, [`docs/findings.md`](docs/findings.md) and the website show. The
+  owner chose the apps, and each file is read in full before it is committed:
   it names no account, title, folder or other app of a person. Real apps that
   tests need are pinned by URL and SHA-256 and read from a folder outside the
   repository ([`tests/fixtures/README.md`](tests/fixtures/README.md)).
@@ -838,6 +839,7 @@ Rules a change must keep, most of them enforced by CI:
 | `rules/dist` | The compiled, signed pack built into the binary |
 | `tests/fixtures` | Synthetic apps and their committed reports |
 | `README.md`, `docs/guide.md`, `docs/commands.md`, `docs/install.md`, `docs/privacy.md` | For people: the short start, every way to use it with real output, every option, how to install and check a download, what is never read and the limits |
+| `docs/findings.md`, `docs/images` | What is inside known apps, with proof; the pictures and the facts they are made from |
 | `docs/report.md` | Claims, grades, the headline, the table, the HTML page |
 | `docs/scanning.md` | What each collector reads, coverage notes, the results cache, the rule pack |
 | `docs/architecture.md`, `docs/threat-model.md`, `docs/testing.md` | How it is built, what it protects, how it is tested |

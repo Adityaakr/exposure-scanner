@@ -1,80 +1,69 @@
 # exposure-scanner
 
-**See which companies are inside the apps you use, and who answers when an app
-contacts its own address. With proof for each finding, and nothing sent
-anywhere.**
+**See what is inside the apps on your Mac: whose code they hold, what that code
+is able to do, and who answers behind an app's own address. With proof for each
+finding, and nothing sent anywhere.**
 
 [![ci](https://github.com/Adityaakr/exposure-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/Adityaakr/exposure-scanner/actions/workflows/ci.yml)
 [![nightly](https://github.com/Adityaakr/exposure-scanner/actions/workflows/nightly.yml/badge.svg)](https://github.com/Adityaakr/exposure-scanner/actions/workflows/nightly.yml)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
-This is a real scan of the Claude app for Mac:
+## Inside 22 apps you know
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/claude-dark.webp">
-  <img src="docs/images/claude-light.webp" width="579" alt="Terminal output of a scan of Claude 7.37095.0. Datadog RUM, analytics, contains, medium. hCaptcha, fraud and bot detection, contacts, high. Sift, fraud and bot detection, contacts, high. Cloudflare Turnstile, fraud and bot detection, contains, medium. Sentry, crash reporting, contains, medium. Intercom, customer messaging, contains, medium. Behind a first-party name: s-cdn.anthropic.com, contacts, high. Code that can inspect the device: hardware identifier lookup, input monitoring outside the app, network interface listing, open window listing, running program listing and screen capture, each contains, medium.">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/apps-you-know-narrow-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/images/apps-you-know-narrow-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/apps-you-know-wide-dark.webp">
+  <img src="docs/images/apps-you-know-wide-light.webp" width="979" alt="What is inside 22 apps people use every day. 17 of 22 can capture the screen, such as Zoom, Notion and Canva. 17 can list your running programs, such as Spotify, Signal and Cursor. 16 can list your open windows, such as Slack, Figma and Loom. 15 can read a hardware ID, such as VS Code, Miro and Dropbox. 13 hold another company's code, such as Segment in Arc and Braze in Canva. 12 can see input outside the app, such as Grammarly, Telegram and 1Password. Able to is not doing, and many of these apps need it. To look inside yours: exposure scan.">
 </picture>
 
-Six companies besides Anthropic. `contacts` means the app's own cache on this
-Mac holds an answer from that company's server. `contains` means the company's
-code is in the app's files, which does not show that it runs.
+Your Mac has no screen that shows this. One command reads all your apps in
+seconds.
 
-<sub>Claude 7.37095.0, scanned on 2 January 2027, on one Mac. Cut at the dashed
-lines; [the whole output](docs/images/claude.txt). v0.3.0 finds the same
-companies. The names under "Code that can inspect the device" are from the next
-release.</sub>
-
-## Anthropic's address, Sift's server
+## What an update added
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/claude-address-dark.webp">
-  <img src="docs/images/claude-address-light.webp" width="677" alt="Terminal output. Behind a first-party name: s-cdn.anthropic.com, contacts, high. Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a certificate for b-0.hexagon-cdn.com, Sift Science, Inc.">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/what-changed-narrow-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/images/what-changed-narrow-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/what-changed-wide-dark.webp">
+  <img src="docs/images/what-changed-wide-light.webp" width="806" alt="Output of exposure diff for Notion 3.0.0 and 7.48.0. Seven findings added: open window listing, running program listing and screen capture, each contains. Sentry, crash reporting, contains. Statsig, analytics, OpenAI OpCo, contains. Automation of other apps and system audio, each requested. None removed.">
 </picture>
 
-`s-cdn.anthropic.com` looks like Anthropic's own server. The server that
-answered is Sift's, a fraud-check company, and the certificate is issued to
-Sift. A block list with only Sift's own names does not match this address,
-because it ends in `anthropic.com`.
+Save a scan today and compare it after the next update. `requested` means the
+app may ask for it, not that you allowed it.
 
-A fraud check can protect your account. It works by collecting what tells one
-device from another.
-
-Check it yourself. This asks public DNS where the address leads:
-
-```console
-$ dig +short s-cdn.anthropic.com CNAME
-b-0.hexagon-cdn.com.
-```
-
-The [public record of the certificate](https://crt.sh/?id=29084785139) names
-Sift Science, Inc. and lists `s-cdn.anthropic.com`. Both were checked on
-2 January 2027. They show who answers, not why Anthropic uses Sift.
-
-## What the requests carried
-
-**Next release.** With the same command, `exposure` will also count which kinds
-of data the cached requests carried:
+## The company behind the address
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/claude-carried-dark.webp">
-  <img src="docs/images/claude-carried-light.webp" width="579" alt="Terminal output. Sift, fraud and bot detection, contacts, high. The 28 requests of this kind in the cache carried: account ID in 4 of 28, partner's user ID in 0, address of the page before in 10, and in 28 of 28 each: session ID, browser ID, page title, page address, page's host name, browser name and version, plugins and file types, language, time zone, screen and window, display and accessibility settings, operating system, processor and memory, touch support, graphics card, drawing, sound and arithmetic tests, storage and cookies allowed, privacy settings, browser state, signs of automation or disguise, the app's own key at the service, and about the request itself.">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/hidden-company-narrow-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/images/hidden-company-narrow-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hidden-company-wide-dark.webp">
+  <img src="docs/images/hidden-company-wide-light.webp" width="806" alt="From exposure scan of Claude with its cache. The app asks for s-cdn.anthropic.com. That name leads to b-0.hexagon-cdn.com. The certificate belongs to Sift Science, Inc., which answers. To look it up yourself: dig +short s-cdn.anthropic.com CNAME. 29 answers from it in the cache of one Mac. Sift checks for fraud, which can protect an account. This shows who answers, not why.">
 </picture>
 
-These 28 requests to Sift are from 9 September to 28 November 2026. All 28 had
-a page title filled in. Four had an account ID.
+It ends in `anthropic.com`, so a block list with only Sift's names does not
+match it. The [public record of the certificate](https://crt.sh/?id=29084785139)
+names Sift too.
 
-`exposure` only checks whether a field was filled in, and keeps no value. So
-this does not say what the titles were. A cache also keeps only some requests,
-and this is the cache of one Mac.
+## What telemetry has room for
 
-To try it today, build it from `main`. This takes a minute or two:
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/telemetry-narrow-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/images/telemetry-narrow-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/telemetry-wide-dark.webp">
+  <img src="docs/images/telemetry-wide-light.webp" width="815" alt="What the telemetry of Antigravity 2.43.1 is able to carry. The program holds the log address play.googleapis.com/log. Its record of one step of the agent, CortexTrajectoryStep, holds the step where it reads a file, CortexStepViewFile, with absolute_path_uri, which file, and content, what the file says. So it has a place for the text of a file the agent reads, a .env included. Read from the program itself, not output of exposure scan. It does not show that a file was sent. Google says content is removed when telemetry is off. The next release has a live test, exposure-live, to find out what leaves your Mac.">
+</picture>
 
-```sh
-brew uninstall exposure
-brew install --HEAD adityaakr/exposure-scanner/exposure
-```
+This shows a place for a file's text, not that it was filled or sent. A
+collaborator on Google's repository says such content
+[is removed before upload](https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354)
+when telemetry is off.
 
-To go back to the release, run the two lines again without `--HEAD`.
+**[All the findings, each with its proof](docs/findings.md)**: the 22 apps one by
+one, what Claude's requests to Sift carried, an Android app and a whole Mac.
+
+More than a script: 89 rules that each cite a source, every app at once, a grade
+and a file for each finding, and a comparison over time.
 
 ## What other tools miss
 
@@ -87,18 +76,6 @@ To go back to the release, run the two lines again without `--HEAD`.
 
 It works the other way too. A network monitor sees live traffic, and `exposure`
 does not. They go well together.
-
-## Found in other apps
-
-| App | What its files hold | Proof |
-|---|---|---|
-| **Dia** 1.63.0 | Segment, analytics | The class `SEGAnalytics` and `api.segment.io` in the app's main program. [Output](docs/images/dia.txt) |
-| **Cursor** 3.36.17 | Statsig and Datadog RUM, both analytics | `api.statsigcdn.com` and `browser-rum-sdk` in its scripts. [Output](docs/images/cursor.txt) |
-| **Slack** 4.53.304 | Sentry, crash reporting, and code able to capture the screen | `sentry.javascript.` and the macOS screen capture calls. [Output](docs/images/slack.txt) |
-
-Files only, scanned on 2 January 2027. All of this is `contains`: the code is
-there, and a scan does not show that it runs. Slack has screen sharing, so
-screen capture code is no surprise.
 
 ## Install
 
@@ -127,7 +104,7 @@ the disk image.
 exposure scan /Applications/Slack.app
 ```
 
-**Scan an app and its cache.** This is how the findings about Claude were made.
+**Scan an app and its cache.** This is how the finding about Claude was made.
 It is off by default, because a cache says what you did with the app.
 
 ```sh
@@ -234,6 +211,7 @@ A report lists the apps you use, so keep it private.
 
 | Page | What is in it |
 |---|---|
+| [Findings](docs/findings.md) | What is inside 22 known apps, with proof |
 | [Guide](docs/guide.md) | Every way to use it, with real output |
 | [Install](docs/install.md) | All ways to install, and how to check a download |
 | [Commands](docs/commands.md) | Every option and exit status |

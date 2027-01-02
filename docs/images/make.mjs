@@ -2,20 +2,17 @@
 //
 //   node docs/images/make.mjs
 //
-// The pictures of Claude are made from claude.txt, the whole text one real
-// scan printed, on one Mac, with the command it was. Its first line says which
-// version of the app was scanned, when, and with what. A picture is
-// that text cropped: whole lines of it, in their order, with the colours the
-// terminal gives them, and a dashed line where lines are left out. Nothing is
-// added to it or changed in it. To show a newer version of the app, scan it
-// again with that command, replace the text, and read it before you commit it:
-// it must hold no title, account, user name or folder of yours.
+// The four pictures of the README are drawn from findings.json, which holds the
+// facts with the version, the source and the fingerprint of every app, and from
+// notion-diff.txt, which is the whole output of one command. Each is made wide,
+// for a computer, and narrow, for a phone, in light and dark. What a command did
+// not print says so in the picture. facts.mjs writes the counts.
 //
 // finding-*.webp is the HTML report of the made-up app of the tests, scanned
 // by `exposure` built from this checkout in a temporary home folder.
 //
-// site/assets/og.png, the picture a shared link shows, has the same finding
-// from claude.txt, in the look of the website.
+// site/assets/og.png, the picture a shared link shows, has the counts of the
+// first picture, in the look of the website.
 //
 // Needs Node 22 or later, a Rust toolchain, and Chrome or Chromium: set
 // CHROME to its program when it is not found. Uses no package.
@@ -50,73 +47,119 @@ function run(program, args, options = {}) {
 }
 const home = { ...process.env, HOME: join(machine, "home") };
 
-/** One line of the output, with the colours `exposure` gives it in a terminal. */
-function coloured(line) {
-  const text = line.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  if (/^(App|  Company|    What was found .*confidence)$/.test(line)) return `<span class="c2">${text}</span>`;
-  if (/^  (Behind a first-party name|Code that can inspect the device)$/.test(line)) return `<span class="c33">${text}</span>`;
-  return text
-    .replace(/^(\S.*) (\([^()]* app\))$/, '<span class="c1">$1</span> <span class="c2">$2</span>')
-    .replace(/  contacts(?=, (high|medium|low)$)/, '  <span class="c33">contacts</span>');
+// A date stays on one line.
+const facts = JSON.parse(readFileSync(join(here, "findings.json"), "utf8"));
+const escaped = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const bold = (text) => `<b>${escaped(text)}</b>`;
+const key = (text) => `<b class="key">${escaped(text)}</b>`;
+const soft = (text) => `<span class="soft">${escaped(text)}</span>`;
+
+/** `text` in lines of at most `width`, the later ones indented by `hang`. */
+function wrapped(text, width, hang = "") {
+  const lines = [""];
+  for (const word of text.replace(facts.scanned_on, (day) => day.replaceAll(" ", "\u00a0")).match(/^ *[^ ]+|[^ ]+/g)) {
+    const line = lines.at(-1);
+    if (line && line.length + 1 + word.length > width) lines.push(hang + word);
+    else lines[lines.length - 1] = line ? `${line} ${word}` : word;
+  }
+  return lines;
 }
 
-/**
- * Whole lines of a saved output, as a page. `parts` are the pieces to show,
- * each from the line that starts with its first text to the one that starts
- * with its second.
- */
-function terminalPage(saved, parts) {
-  const [, command, ...lines] = readFileSync(join(here, saved), "utf8").trimEnd().split("\n");
-  let from = 0;
-  const shown = parts.map(([first, last]) => {
-    const start = lines.findIndex((line, at) => at >= from && line.startsWith(first));
-    const end = lines.findIndex((line, at) => at >= start && line.startsWith(last));
-    if (start < 0 || end < 0) throw new Error(`${saved} has no lines from "${first}" to "${last}"`);
-    from = end + 1;
-    return `<pre>${lines.slice(start, end + 1).map(coloured).join("\n")}</pre>`;
-  });
+/** The four pictures: lines of markup, for a computer or for a phone. */
+const WIDE = 90;
+const NARROW = 42;
+const boards = {
+  "apps-you-know": (narrow) => {
+    const of = Math.max(...facts.counts.map(({ row }) => Number(row[0].split(" of ")[1])));
+    return [
+      bold(`What is inside ${of} apps people use every day`), "",
+      ...facts.counts.flatMap(({ count, row: [share, text, examples] }) => {
+        const [number, ...rest] = share.split(" ");
+        const start = key(number.padStart(2)) + soft(` ${rest.join(" ")}  `) + key("█".repeat(count)) + soft("░".repeat(of - count));
+        return narrow ? [start, bold(text), soft(examples), ""] : [`${start}  ${bold(text.padEnd(32))}${soft(examples)}`];
+      }),
+      ...(narrow ? [] : [""]),
+      ...wrapped(`Able to is not doing, and many of these apps need it. Read from each app's files on ${facts.scanned_on}, and laid out from the reports.`, narrow ? NARROW : WIDE).map(soft),
+      "", soft("Now look inside yours:"), `${soft("$")} ${bold("exposure scan")}`,
+    ];
+  },
+  "what-changed": (narrow) => {
+    const [, command, ...lines] = readFileSync(join(here, "notion-diff.txt"), "utf8").trimEnd().split("\n");
+    const width = narrow ? NARROW : 200;
+    const shown = lines.flatMap((line) => {
+      const paint = line.startsWith("  + ") ? key : line.includes("→") ? bold : soft;
+      return line ? wrapped(line, width, line.startsWith("  + ") ? "    " : "").map(paint) : [""];
+    });
+    return [
+      ...wrapped(command.slice(2), width, "  ").map((line, at) => (at ? "" : `${soft("$")} `) + bold(line)), "",
+      ...shown, "",
+      ...wrapped(`The whole output, from a build of the next release. Both versions are from Notion's own download site.`, narrow ? NARROW : 76).map(soft),
+    ];
+  },
+  "hidden-company": (narrow) => {
+    const { asked, leads_to, certificate, answers_in_cache } = facts.hidden_company;
+    const steps = [["", asked, "the address the app asks for"], ["  └─ ", leads_to, "where that name leads"],
+      ["       └─ ", certificate, narrow ? "who answers" : "who holds the certificate, and answers"]];
+    return [
+      `${soft("$")} ${bold("exposure scan /Applications/Claude.app")}${narrow ? `\n  ${bold("--app-cache")}` : bold(" --app-cache")}`, "",
+      ...wrapped("An address of Anthropic's, answered by another company", narrow ? NARROW : WIDE).map(bold), "",
+      ...steps.flatMap(([lead, name, says], at) => {
+        const shown = key(lead) + (at === 2 ? key(name) : bold(name));
+        return narrow ? [shown, " ".repeat(lead.length) + soft(says)] : [shown + " ".repeat(34 - lead.length - name.length) + soft(says)];
+      }), "",
+      soft("Look it up yourself:") + (narrow ? "\n" : " ") + escaped(`dig +short ${asked} CNAME`), "",
+      ...wrapped(`${answers_in_cache} answers from it in the app's cache on one Mac, ${facts.scanned_on}. Sift checks for fraud, which can protect an account. This shows who answers, not why. Laid out from the report.`, narrow ? NARROW : 80).map(soft),
+    ];
+  },
+  telemetry: (narrow) => {
+    const { app, version, rows } = facts.telemetry;
+    const lead = ["", "└─ ", "   └─ ", "      ├─ ", "      └─ "];
+    return [
+      ...wrapped(`What the telemetry of ${app} ${version} is able to carry`, narrow ? NARROW : WIDE).map(bold), "",
+      ...rows.flatMap(([name, says], at) => {
+        const shown = key(lead[at]) + (at > 2 ? key(name) : bold(name));
+        return narrow ? [shown, soft((at === 3 ? "      │  " : " ".repeat(lead[at].length)) + says)]
+          : [shown + " ".repeat(32 - lead[at].length - name.length) + soft(says)];
+      }), "",
+      ...wrapped("So it has a place for the text of a file the agent reads, a .env included.", narrow ? NARROW : 80).map(bold), "",
+      ...wrapped("Read from the program itself, and not output of exposure scan. It does not show that a file was sent. Google says content is removed when telemetry is off. To find out what leaves your Mac, the next release has a live test: exposure-live.", narrow ? NARROW : 80).map(soft),
+    ];
+  },
+};
+
+function boardPage(lines) {
   return `<!doctype html><meta charset="utf-8"><style>
-:root { --back: #ffffff; --ink: #1f2328; --soft: #59636e; --line: #d1d9e0; --c33: #8a5a00; }
+:root { --back: #ffffff; --ink: #1f2328; --soft: #59636e; --line: #d1d9e0; --key: #8a5a00; }
 @media (prefers-color-scheme: dark) { :root { --back: #0d1117; --ink: #e6edf3; --soft: #9198a1;
-  --line: #3d444d; --c33: #d29922; } }
+  --line: #3d444d; --key: #e3a72f; } }
 body { margin: 0; background: var(--back); }
-#picture { box-sizing: border-box; width: max-content; padding: 14px 16px; background: var(--back);
+#picture { box-sizing: border-box; width: max-content; padding: 22px 26px; background: var(--back);
   border: 1px solid var(--line); border-radius: 8px; }
-pre { margin: 0; color: var(--ink); font: 13.5px/1.5 ui-monospace, Menlo, "DejaVu Sans Mono", monospace; }
-pre + pre { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--soft); }
-pre.command + pre { margin-top: 12px; padding-top: 0; border: 0; }
-.c1 { font-weight: 700; } .c2 { color: var(--soft); } .c33 { color: var(--c33); }
-</style><div id="picture"><pre class="command"><span class="c2">$</span> <span class="c1">${command.replace(/^\$ /, "")}</span></pre>${shown.join("")}</div>`;
+pre { margin: 0; color: var(--ink); font: 16px/1.6 ui-monospace, Menlo, "DejaVu Sans Mono", monospace; }
+.soft { color: var(--soft); } .key { color: var(--key); }
+</style><div id="picture"><pre>${lines.join("\n")}</pre></div>`;
 }
 
 /** The picture of a shared link: 1200 by 630, with the site's own styles. */
 function linkPage() {
-  const lines = readFileSync(join(here, "claude.txt"), "utf8").split("\n");
-  const line = (start) => lines.find((text) => text.startsWith(start));
-  const address = line("    s-cdn.anthropic.com").trim().split(/ {2,}/);
-  const answer = lines.indexOf(line("      Answered by")); // and the line after it
-  const sentence = `${lines[answer]} ${lines[answer + 1]}`.trim().replace(/ +/g, " ");
-  const [, app, version, day] = lines[0].match(/^# (\w+) (\S+) for macOS, scanned on ([^,]+?) on one Mac/);
   const site = pathToFileURL(join(root, "site/assets")).href;
+  const rows = facts.counts.map(({ count, row: [share, text] }) =>
+    `<p><b>${share.split(" ")[0]}</b><i>${"<u></u>".repeat(count)}${"<s></s>".repeat(Number(share.split(" of ")[1]) - count)}</i>${escaped(text)}</p>`);
   return `<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8">
 <link rel="stylesheet" href="${site}/site.css"><style>
 html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
-main { position: absolute; inset: 0; z-index: 1; box-sizing: border-box; padding: 54px 72px; }
-.name { display: flex; align-items: center; gap: 16px; font: 36px/1 var(--pixel); color: var(--ink); }
-.name img { width: 40px; }
-h1 { margin: 44px 0 0; font: 62px/1.14 var(--pixel); color: var(--ink); max-width: none; }
-.card { margin-top: 40px; border: 1px solid var(--green); border-radius: 4px; background: #000; }
-.card p { margin: 0; max-width: none; }
-.card .top { display: flex; justify-content: space-between; padding: 14px 24px; border-bottom: 1px solid var(--line);
-  font: 19px/1.3 var(--mono); color: var(--muted); }
-.card .host { padding: 20px 24px 0; font: 600 32px/1.3 var(--mono); color: var(--ink); }
-.card .host span { color: var(--green); font-size: 22px; margin-left: 14px; }
-.card .says { padding: 10px 24px 22px; font: 23px/1.5 var(--mono); color: var(--prose); }
+main { position: absolute; inset: 0; z-index: 1; box-sizing: border-box; padding: 50px 72px; }
+.name { display: flex; align-items: center; gap: 16px; font: 34px/1 var(--pixel); color: var(--ink); }
+.name img { width: 38px; }
+h1 { margin: 34px 0 0; font: 55px/1.14 var(--pixel); color: var(--ink); max-width: none; }
+.card { margin-top: 32px; padding: 20px 28px; border: 1px solid var(--green); border-radius: 4px; background: #000; }
+.card p { display: flex; align-items: center; gap: 24px; margin: 0; max-width: none; font: 25px/44px var(--mono); color: var(--ink); }
+.card b { width: 36px; color: var(--green); font-weight: 600; } .card i { display: flex; gap: 3px; }
+.card u, .card s { width: 13px; height: 24px; background: var(--green); } .card s { background: #12331f; }
 </style><body><div class="backdrop"><canvas id="terrain"></canvas></div><main>
 <div class="name"><img src="${site}/icon.svg" alt="">exposure</div>
-<h1>See which companies are<br>inside your apps.</h1>
-<div class="card"><p class="top"><span>Behind a first-party name</span><span>${app} ${version}, ${day}</span></p>
-<p class="host">${address[0]}<span>${address[1]}</span></p><p class="says">${sentence}</p></div>
+<h1>What is inside ${facts.counts[0].row[0].split(" of ")[1]} apps<br>people use every day.</h1>
+<div class="card">${rows.join("")}</div>
 </main><script src="${site}/terrain.js"></script></body></html>`;
 }
 
@@ -203,14 +246,12 @@ try {
     env: { ...process.env, EXPOSURE_MACHINE: machine },
   });
 
-  // The first picture leaves out what the other two are about.
-  const pages = {
-    claude: [["Claude ", "    Sift "], ["  Cloudflare", "    s-cdn.anthropic.com"], ["  Code that can", "    Screen capture"]],
-    "claude-address": [["  Behind a first-party name", "      certificate for"]],
-    "claude-carried": [["  Sift Science", "        About the request"]],
-  };
-  for (const [name, parts] of Object.entries(pages)) {
-    writeFileSync(join(work, `${name}.html`), terminalPage("claude.txt", parts));
+  const names = [];
+  for (const [name, lines] of Object.entries(boards)) {
+    for (const size of ["wide", "narrow"]) {
+      names.push(`${name}-${size}`);
+      writeFileSync(join(work, `${name}-${size}.html`), boardPage(lines(size === "narrow")));
+    }
   }
 
   writeFileSync(join(work, "link.html"), linkPage());
@@ -222,7 +263,7 @@ try {
 
   const { send, close } = await browser();
   try {
-    for (const name of Object.keys(pages)) {
+    for (const name of names) {
       await picture(send, name, join(work, `${name}.html`), () => {
         const { width, height } = document.querySelector("#picture").getBoundingClientRect();
         return { x: 0, y: 0, width: Math.ceil(width), height: Math.ceil(height) };

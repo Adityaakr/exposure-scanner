@@ -1410,23 +1410,33 @@ td.wrap-code code { white-space: normal; }
 .walk-step h3::before { content: counter(walk) "."; margin-right: 0.6rem; color: var(--green); font-family: var(--mono); }
 .walk-step .term, .walk-step .carried, .walk-step .reads { margin-top: 0.9rem; }
 .walk-more { margin-top: 0.9rem; font-size: 1rem; line-height: 1.65; }
-.reads { display: grid; gap: 0.75rem; }
-.reads dt { font-family: var(--mono); font-size: 0.76rem; color: var(--muted); }
-.reads dd { margin: 0.15rem 0 0; line-height: 1.6; color: var(--prose); }
-.carried { display: grid; gap: 0.75rem; }
-@media (min-width: 40rem) { .carried { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.carried section, .app-card { padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); min-width: 0; }
-.carried h4, .app-card h3 { font-family: var(--mono); font-size: 0.92rem; font-weight: 600; color: var(--ink); }
-.carried dl { margin-top: 0.5rem; }
-.carried dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; border-top: 1px solid var(--line); font-size: 0.9rem; line-height: 1.45; }
-.carried dd { margin: 0; flex: none; font-family: var(--mono); font-size: 0.82rem; color: var(--ink); }
-.app-cards { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
-@media (min-width: 46rem) { .app-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.app-card ul { list-style: none; margin-top: 0.6rem; }
-.app-card li { padding: 0.45rem 0; border-top: 1px solid var(--line); font-size: 0.9rem; line-height: 1.4; }
-.app-card li strong { display: block; color: var(--ink); }
-.app-card li .soft { white-space: nowrap; }
-.app-card p { margin-top: 0.6rem; font-size: 0.88rem; line-height: 1.5; }
+
+/* What 22 apps hold, as bars, and a chain of names, each leading to the next.
+   Both sit in a terminal, and hold the words of docs/images/findings.json. */
+.chart, .chain { list-style: none; margin: 0; padding: 1rem 1.1rem 0.4rem; font-family: var(--mono); font-size: 0.78rem; line-height: 1.5; color: var(--muted); }
+.chart li { display: grid; grid-template-columns: 8ch minmax(0, 1fr); gap: 0.1rem 1ch; align-items: center; padding: 0.45rem 0; }
+.chart .share { white-space: nowrap; }
+.chart b { color: var(--green); font-weight: 600; }
+.chart svg { width: 100%; height: 0.8rem; fill: color-mix(in srgb, var(--green) 16%, transparent); }
+.chart .on { fill: var(--green); }
+.chart strong { grid-column: 2; color: var(--ink); font-weight: 600; }
+.chart .soft { grid-column: 2; color: var(--muted); }
+@media (min-width: 40rem) {
+  .chart li { grid-template-columns: 8ch minmax(0, 1fr) minmax(0, 1fr); }
+  .chart strong { grid-column: 2; grid-row: 1; }
+  .chart .soft { grid-column: 2 / -1; grid-row: 2; }
+  .chart svg { grid-column: 3; grid-row: 1; }
+}
+.chain { padding-bottom: 1rem; }
+.chain li { display: grid; gap: 0 2ch; padding: 0.3rem 0 0.3rem 2.5ch; position: relative; }
+.chain li::before { content: ">"; position: absolute; left: 0; top: 0.3rem; color: var(--green); }
+.chain .part::before { content: "-"; left: 2.5ch; }
+.chain .part { padding-left: 5ch; }
+.chain li:first-child::before { content: "$"; visibility: hidden; }
+.chain code { padding: 0; border: 0; background: none; color: var(--ink); font-size: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.chain .end code { color: var(--green); }
+@media (min-width: 40rem) { .chain li { grid-template-columns: 24ch minmax(0, 1fr); } .chain .part { grid-template-columns: 21.5ch minmax(0, 1fr); } }
+.term pre.lines .h4 { --h: 4ch; }
 
 /* Lines left out of a real output. */
 .term pre.lines .cut { height: 0; margin: 0.6em 0; border-top: 1px dashed var(--muted); }

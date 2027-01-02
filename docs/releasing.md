@@ -76,12 +76,12 @@ Between steps 1 and 2 the formula names a tag that does not exist yet, so
 tag as soon as the pull request is merged. Between steps 2 and 4 Homebrew
 builds the new tag from source, as it did for every release up to v0.2.0.
 
-The pictures in the README show a real scan. They are made from the text that
-scan printed, which is kept in `docs/images/claude.txt`, and the one in the
-guide from the code, by one command that needs Node 22 and Chrome. Run it when
-the text or the report page has changed, and look at each picture before you
-commit it. To change the text, scan the app again with the command on its
-second line, and read all of it first: it is published.
+The pictures in the README show real scans. They are drawn from
+`docs/images/findings.json` and `docs/images/notion-diff.txt`, and the one in
+the guide from the code, by one command that needs Node 22 and Chrome. Run it
+when those files or the report page have changed, and look at each picture
+before you commit it. To scan the apps again, see `docs/images/facts.mjs`. Read
+all of a file before you commit it: it is published.
 
 ```sh
 node docs/images/make.mjs
