@@ -23,7 +23,7 @@ word is there from the start, and the terrain is one still frame.
 | `docs/index.html` | Install and docs |
 | `assets/site.css` | The one stylesheet, with both themes. Green only, in either: a grade is told apart by fill and outline, `contains` filled and `declares` outlined |
 | `assets/boot.js` | Runs before the page paints, to mark that script runs and whether motion is welcome, and to apply the theme the visitor picked |
-| `assets/site.js` | The theme switch, copy buttons on commands, a guess at the visitor's system for the steps, the typing, and figures that settle in as they scroll into view |
+| `assets/site.js` | The theme switch, copy buttons on commands, a guess at the visitor's system for the steps, section headings that type as they come into view, and figures that settle in. A terminal is whole from the first paint, and never waits for a script |
 | `assets/terrain.js` | Draws the wireframe terrain on a canvas behind the column, in the theme's colour |
 | `assets/fonts/` | Geist and Geist Mono (`Geist-OFL.txt`) and Departure Mono (`DepartureMono-OFL.txt`), all under the SIL Open Font License |
 | `assets/og.png` | The image shown when a link to the site is shared. `docs/images/make.mjs` makes it from the saved scan of Claude |
@@ -83,7 +83,9 @@ title, account, user name, folder or list of someone's apps. Name the app's
 version, the date and that it was one Mac, and say what was not looked at.
 
 A table the scanner prints is in a `<pre class="lines table">`, which keeps
-its columns and scrolls sideways on a narrow screen. In a terminal the table
+its columns and scrolls sideways on a narrow screen. With `rows` as well, and
+each column in its own element, a phone shows the same words in its own width,
+at 12 px or more. In a terminal the table
 is coloured; the pages are green only, so dim text is `.dim`, bold is `.b`
 and the terminal's yellow is `.hi`.
 

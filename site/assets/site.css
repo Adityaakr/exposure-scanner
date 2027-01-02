@@ -563,7 +563,7 @@ code.is-planned { color: var(--muted); background: none; box-shadow: inset 0 0 0
 .term pre {
   margin: 0;
   padding: 1rem 1.1rem 1.2rem;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   line-height: 1.65;
   color: var(--prose);
   white-space: pre-wrap;
@@ -642,16 +642,11 @@ code.is-planned { color: var(--muted); background: none; box-shadow: inset 0 0 0
 .typed .caret { margin-right: -0.59em; }
 /* Hidden until the script takes over. If it never does, they show anyway
    after three seconds; once it has (is-armed), it shows them in turn. */
-.motion [data-type]:not(.is-typing):not(.is-typed),
-.motion [data-play]:not(.is-playing):not(.is-played) .cmd,
-.motion [data-play]:not(.is-playing):not(.is-played) pre.lines .ln:not(:first-child) {
+.motion [data-type]:not(.is-typing):not(.is-typed) {
   opacity: 0;
   animation: unhide-line 0s 3s forwards;
 }
-.motion [data-type].is-armed:not(.is-typing):not(.is-typed),
-.motion [data-play].is-armed:not(.is-playing):not(.is-played) .cmd,
-.motion [data-play].is-armed:not(.is-playing):not(.is-played) pre.lines .ln { animation: none; }
-.motion [data-play].is-playing pre.lines .ln.wait { opacity: 0; }
+.motion [data-type].is-armed:not(.is-typing):not(.is-typed) { animation: none; }
 
 /* ---------- Hero ---------- */
 
@@ -1433,11 +1428,29 @@ td.wrap-code code { white-space: normal; }
 .app-card li .soft { white-space: nowrap; }
 .app-card p { margin-top: 0.6rem; font-size: 0.88rem; line-height: 1.5; }
 
-/* Lines left out of a real output, and a table sized to fit a phone. */
+/* Lines left out of a real output. */
 .term pre.lines .cut { height: 0; margin: 0.6em 0; border-top: 1px dashed var(--muted); }
+
+/* A scan's table on a phone: the same words, in the phone's width. What was
+   found has a line of its own, with its category and grade under it, and a
+   sentence flows. The spaces that line up the columns are not shown. */
 @media (max-width: 40rem) {
-  .term pre.fit { padding-inline: 0.7rem; font-size: clamp(0.44rem, 2.06vw, 0.8rem); overflow-x: hidden; }
-  .term pre.fit-wide { font-size: clamp(0.4rem, 1.86vw, 0.8rem); }
-  .term:has(pre.fit)::after { content: none; }
+  .term pre, .code pre { font-size: 0.78rem; }
+  .term pre.rows { padding-inline: 0.8rem; overflow-x: hidden; }
+  .term:has(pre.rows)::after { content: none; }
+  .rows .ln, .term pre.rows .ln { white-space: pre-wrap; }
+  .rows .gap { display: none; }
+  .term pre.rows .row { display: flex; flex-wrap: wrap; column-gap: 1.5ch; padding-left: 3ch; color: var(--muted); }
+  .rows .row .nm { flex: 0 0 100%; color: var(--ink); }
+  .rows .para { display: block; padding-left: 2ch; }
+  .rows .para.deep { padding-left: 3ch; }
+  .term pre.rows .para .ln { display: inline; white-space: normal; }
 }
+
+/* The hero's finding, pointed out once. The scan itself never waits. */
+@keyframes point-out { 30%, 70% { background: color-mix(in srgb, var(--green) 30%, transparent); } }
+.motion .hero .mark { animation: point-out 1.8s ease-in-out 1.2s 1; }
 .hero-run .trace { margin-top: 1.75rem; }
+
+/* A terminal between two paragraphs of the docs. */
+p + .term, .term + p { margin-top: 0.9rem; }

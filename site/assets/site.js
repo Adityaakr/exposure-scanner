@@ -1,9 +1,9 @@
 // The site's conveniences, and nothing else: the theme switch, copy buttons
-// on commands, a guess at the visitor's system for the steps, headings and
-// commands typed out as they come into view, and figures that settle in. It
+// on commands, a guess at the visitor's system for the steps, headings
+// typed out as they come into view, and figures that settle in. It
 // makes no request. The one thing it stores is the theme a visitor picks,
-// in this browser's local storage, and nothing else. Typing and playback
-// run only when boot.js found that motion is welcome; otherwise the page
+// in this browser's local storage, and nothing else. Typing
+// runs only when boot.js found that motion is welcome; otherwise the page
 // stays as it was written.
 (function () {
   "use strict";
@@ -182,35 +182,6 @@
     });
   }
 
-  // A terminal plays back: the lines before the command, the command typed,
-  // then its output a line at a time.
-  function play(term, done) {
-    var lines = term.querySelectorAll("pre.lines .ln");
-    var cmd = term.querySelector(".cmd");
-    var line = cmd ? cmd.closest(".ln") : null;
-    var after = false;
-    each(lines, function (ln) {
-      if (after) ln.classList.add("wait");
-      if (ln === line) after = true;
-    });
-    term.classList.add("is-playing");
-    var waiting = term.querySelectorAll(".ln.wait");
-    var n = 0;
-    function output() {
-      if (n >= waiting.length) {
-        term.classList.remove("is-playing");
-        term.classList.add("is-played");
-        if (done) done();
-        return;
-      }
-      waiting[n].classList.remove("wait");
-      n += 1;
-      later(output, n === 1 ? 320 : 38);
-    }
-    if (cmd && line) typeOver(line, cmd, 34, function () { later(output, 120); });
-    else output();
-  }
-
   var watch = function (nodes, start, margin) {
     if (!("IntersectionObserver" in window)) {
       each(nodes, start);
@@ -230,25 +201,11 @@
   // Arm everything first: from here the script shows them, not the timer
   // in the stylesheet.
   var headings = document.querySelectorAll("[data-type]");
-  var terms = document.querySelectorAll("[data-play]");
   each(headings, function (el) { el.classList.add("is-armed"); });
-  each(terms, function (el) { el.classList.add("is-armed"); });
 
-  // The first heading types at once; the hero's terminal waits for it.
-  var first = document.querySelector("h1[data-type]");
-  var heroTerm = document.querySelector(".hero [data-play]");
-  var rest = Array.prototype.filter.call(terms, function (t) { return t !== heroTerm; });
-  if (first) {
-    later(function () {
-      typeHeading(first, 42, function () { if (heroTerm) watch([heroTerm], function (t) { play(t); }); });
-    }, 250);
-  } else if (heroTerm) {
-    watch([heroTerm], function (t) { play(t); });
-  }
-  watch(Array.prototype.filter.call(headings, function (h) { return h !== first; }), function (h) {
-    typeHeading(h, 16);
-  });
-  watch(rest, function (t) { play(t); });
+  // The headings further down. The top of a page and every terminal are there
+  // whole from the first paint, and never wait for this.
+  watch(headings, function (h) { typeHeading(h, 16); });
 
   // Figures settle in once, the first time they come into view.
   watch(document.querySelectorAll(".reveal"), function (node) { node.classList.add("is-in"); }, "0px 0px -10% 0px");
