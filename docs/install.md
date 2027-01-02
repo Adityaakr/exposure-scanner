@@ -163,7 +163,7 @@ commands check.
 
 The binary is kept small on purpose. `cargo xtask weight`, which CI runs on
 every change, fails when the release binary is over 4.4 MB; today it is
-3.5 MB on Apple silicon and at most 4.1 MB on the other machines a release
+3.6 MB on Apple silicon and at most 4.2 MB on the other machines a release
 is built for. The size on each machine, and how many crates the binary is
 built from, are in
 [docs/testing.md](testing.md#light-to-get-and-to-run).

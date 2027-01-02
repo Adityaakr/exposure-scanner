@@ -129,6 +129,10 @@ version that was tried on made-up apps only.
 - Findings at low confidence no longer count in the headline.
 - `Your report:` and the line about the results cache print `~` for the home
   folder.
+- The release binaries are built with full link-time optimisation, which
+  leaves out more code that was in them twice. They are 3.6 MB on Apple
+  silicon and at most 4.2 MB elsewhere, and would be up to 0.3 MB more
+  without it. The limit stays 4.4 MB.
 - The core rule pack is version 13.
 
 ### Fixed

@@ -21,7 +21,7 @@ use crate::{Result, cargo, repo_root};
 
 /// The most a release binary of `exposure` may weigh, whatever it is built
 /// for. The largest today is the one for Linux on x86-64, linked statically,
-/// at 4.08 MB; on macOS on Apple silicon it is 3.49 MB.
+/// at 4.22 MB; on macOS on Apple silicon it is 3.56 MB.
 pub(crate) const MAX_BINARY_BYTES: u64 = 4_400_000;
 
 /// The machines a release is built for. Each has a dependency graph of its

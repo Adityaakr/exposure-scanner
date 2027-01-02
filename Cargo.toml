@@ -93,7 +93,10 @@ print_stderr = "deny"
 
 [profile.release]
 opt-level = 3
-lto = "thin"
+# The whole program at once. With "thin" the largest binary is 0.3 MB bigger: it
+# keeps more second copies of code that two crates both ask for, such as what
+# reads a report.
+lto = "fat"
 codegen-units = 1
 panic = "abort"
 # Debug information and the names of the binary's own functions. The names

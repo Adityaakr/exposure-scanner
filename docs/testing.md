@@ -94,7 +94,7 @@ raising it is a change a reviewer sees.
 
 | Budget | Limit | Today |
 |---|---|---|
-| The release binary | 4.4 MB | 3.5 MB for macOS on Apple silicon, 3.8 MB for macOS on Intel, 3.6 MB and 4.1 MB for Linux on arm64 and x86-64 (static) |
+| The release binary | 4.4 MB | 3.6 MB for macOS on Apple silicon, 4.0 MB for macOS on Intel, 3.7 MB and 4.2 MB for Linux on arm64 and x86-64 (static) |
 
 `cargo xtask weight` also prints how many crates from crates.io the binary
 is built from on the machines a release is built for. Today it is 48: 43
