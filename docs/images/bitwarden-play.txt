@@ -1,0 +1,17 @@
+# Bitwarden 2026.9.1 for Android, the Google Play build, scanned on 2 January 2027 on one Mac, with a build of main after 0.3.0 (rule pack 10)
+$ exposure scan bitwarden-play.apk --table-only
+App
+  Company
+    What was found               Category                  Grade, confidence
+
+Bitwarden 2026.9.1 (Android app)
+  Google LLC
+    Firebase Cloud Messaging     Push messaging            contains, high
+    Firebase Crashlytics         Crash reporting           contains, high
+    Firebase Installations       Installation identifiers  contains, high
+    Google DataTransport         Telemetry transport       contains, high
+    Google Play Billing Library  Payments                  contains, high
+  Permissions: 5 (Camera, Face or fingerprint unlock, Local network and 2 more)
+
+contains: the app ships the code; that does not show that it runs.
+Confidence is how direct the evidence is: high, medium or low.

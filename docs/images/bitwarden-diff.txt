@@ -1,0 +1,28 @@
+# Bitwarden 2026.9.1 for Android, the F-Droid build and the Google Play build, scanned on 2 January 2027 on one Mac, with a build of main after 0.3.0 (rule pack 10)
+$ exposure diff fdroid.json play.json
+Bitwarden (Android, com.x8bit.bitwarden), 2026.9.1
+  + Firebase Cloud Messaging (Push messaging, Google LLC): contains
+  + Firebase Crashlytics (Crash reporting, Google LLC): contains
+  + Firebase Installations (Installation identifiers, Google LLC): contains
+  + Google DataTransport (Telemetry transport, Google LLC): contains
+  + Google Play Billing Library (Payments, Google LLC): contains
+
+5 findings added, 0 findings removed, 0 findings changed grade, in 1 of 1 app.
+$ exposure diff fdroid.json play.json --fail-on company:google
+Bitwarden (Android, com.x8bit.bitwarden), 2026.9.1
+  + Firebase Cloud Messaging (Push messaging, Google LLC): contains
+  + Firebase Crashlytics (Crash reporting, Google LLC): contains
+  + Firebase Installations (Installation identifiers, Google LLC): contains
+  + Google DataTransport (Telemetry transport, Google LLC): contains
+  + Google Play Billing Library (Payments, Google LLC): contains
+
+5 findings added, 0 findings removed, 0 findings changed grade, in 1 of 1 app.
+exposure: fail-on company:google: met by 5 new findings in 1 app
+exposure: fail-on company:google:   Firebase Cloud Messaging (Push messaging, Google LLC) in Bitwarden (Android, com.x8bit.bitwarden): added
+exposure: fail-on company:google:   Firebase Crashlytics (Crash reporting, Google LLC) in Bitwarden (Android, com.x8bit.bitwarden): added
+exposure: fail-on company:google:   Firebase Installations (Installation identifiers, Google LLC) in Bitwarden (Android, com.x8bit.bitwarden): added
+exposure: fail-on company:google:   Google DataTransport (Telemetry transport, Google LLC) in Bitwarden (Android, com.x8bit.bitwarden): added
+exposure: fail-on company:google:   Google Play Billing Library (Payments, Google LLC) in Bitwarden (Android, com.x8bit.bitwarden): added
+exposure: fail-on: a condition was met, so the exit status is 3
+$ echo $?
+3

@@ -1,0 +1,254 @@
+# Claude 7.37095.0 for macOS, scanned on 2 January 2027 on one Mac, with a build of main after 0.3.0 (rule pack 10)
+# The text of the HTML report, from "What needs your attention" to the end of "What you can do"
+What needs your attention
+27 findings in 1 of 1 app scanned.
+Start with these 5. What you can do has every step, for all 17 entries: 1 high, 9 medium and 7 low priority.
+High Datadog RUM
+Analytics by Datadog, Inc., in Claude. Found as text in the app's code (one kind of evidence), not as a name read from a table the app declares.
+First step: Block browser-intake-ap1-datadoghq.com, browser-intake-ap2-datadoghq.com, browser-intake-datadoghq.com and 6 more hosts the report lists with an outbound firewall such as LuLu (free) or Little Snitch. Every step
+Medium Cloudflare Turnstile
+Fraud and bot detection by Cloudflare, Inc., in Claude. Found as text in the app's code (one kind of evidence), not as a name read from a table the app declares.
+First step: Block challenges.cloudflare-cn.com and challenges.cloudflare.com with an outbound firewall such as LuLu (free) or Little Snitch. Every step
+Medium hCaptcha
+Fraud and bot detection by Intuition Machines, Inc., in Claude.
+First step: Block api.hcaptcha.com, hcaptcha.com, js.hcaptcha.com and newassets.hcaptcha.com with an outbound firewall such as LuLu (free) or Little Snitch. Every step
+Medium hexagon-cdn.com
+Third party behind a first-party name by Sift Science, Inc., in Claude.
+First step: Block s-cdn.anthropic.com with an outbound firewall such as LuLu (free) or Little Snitch. Every step
+Medium Sift
+Fraud and bot detection by Sift Science, Inc., in Claude.
+First step: Block api3.siftscience.com, cdn.sift.com, hexagon-analytics.com and hexagon-cdn.com with an outbound firewall such as LuLu (free) or Little Snitch. Every step
+The three headline counts: 0 companies with a recorded connection, 1 company whose code the apps ship and 1 app with a third-party channel. Beside them, a connection was recorded to 2 companies in other categories.
+The three headline counts
+These three numbers do not count every finding. They count the findings that name a company in the categories Advertising, Analytics, Attribution, Profiling and Session replay. Every other finding, such as crash reporting or an update feed, is in the list of what was found and in the findings below, and in none of these numbers. There is no score.
+0
+companies with a recorded connection
+Grade contacts or above: a connection to the company was recorded.
+1
+company whose code the scanned apps ship
+Strongest grade contains: the code is present. Presence is not use.
+1
+app with a third-party channel
+A counted finding names a company that is not the app's own publisher.
+Beside these counts, a connection was recorded to 2 companies in categories the counts leave out: Intuition Machines, Inc. (hCaptcha); Sift Science, Inc. (hexagon-cdn.com and Sift). They are in the list of what was found and in the findings below.
+1 app scanned
+27 findings
+6 companies named
+1 coverage note
+56 evidence records
+Everything the scan found: 27 things, each with the apps it is in
+What was found
+Each entry is one thing the scan found and the apps it is in, with what is in the most apps first. An app's name links to its finding further down, which shows the evidence.
+Automation of other apps Control of other apps and the system
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Bluetooth Nearby devices
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Camera Camera, microphone and screen
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Cloudflare Turnstile Fraud and bot detection
+Cloudflare, Inc.
+contains ships in 1 of 1 app
+In Claude
+not counted
+Datadog RUM Analytics
+Datadog, Inc.
+contains ships in 1 of 1 app
+In Claude
+counted
+Desktop folder Files and folders
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Documents folder Files and folders
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Downloads folder Files and folders
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Hardware identifier lookup Code that can inspect the device
+No company named: this is about what the app's own code is able to do.
+contains ships in 1 of 1 app
+In Claude
+not counted
+hCaptcha Fraud and bot detection
+Intuition Machines, Inc.
+contacts contacted by 1 of 1 app
+In Claude
+not counted
+hexagon-cdn.com Third party behind a first-party name
+Sift Science, Inc.
+contacts contacted by 1 of 1 app
+In Claude
+not counted
+Input monitoring outside the app Code that can inspect the device
+No company named: this is about what the app's own code is able to do.
+contains ships in 1 of 1 app
+In Claude
+not counted
+Intercom Customer messaging
+Intercom, Inc.
+contains ships in 1 of 1 app
+In Claude
+not counted
+Local network Nearby devices
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Location Location
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Microphone Camera, microphone and screen
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Network interface listing Code that can inspect the device
+No company named: this is about what the app's own code is able to do.
+contains ships in 1 of 1 app
+In Claude
+not counted
+Open window listing Code that can inspect the device
+No company named: this is about what the app's own code is able to do.
+contains ships in 1 of 1 app
+In Claude
+not counted
+Photos Personal data
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Running program listing Code that can inspect the device
+No company named: this is about what the app's own code is able to do.
+contains ships in 1 of 1 app
+In Claude
+not counted
+Screen capture Code that can inspect the device
+No company named: this is about what the app's own code is able to do.
+contains ships in 1 of 1 app
+In Claude
+not counted
+Sentry Crash reporting
+Functional Software, Inc. (Sentry)
+contains ships in 1 of 1 app
+In Claude
+not counted
+Sift Fraud and bot detection
+Sift Science, Inc.
+contacts contacted by 1 of 1 app
+In Claude
+not counted
+Speech recognition Camera, microphone and screen
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+Squirrel Component
+No company named: a component, with no network side of its own.
+contains ships in 1 of 1 app
+In Claude
+not counted
+System audio Camera, microphone and screen
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+USB devices Nearby devices
+No company named: this is about what the apps may access.
+requested 1 of 1 app may access it
+In Claude
+not counted
+What you can do
+Every step for what was found, with what exposes the most first. Nothing here is done for you: the scanner changes nothing on this device. Each entry links to the findings it is about, which show the evidence.
+What High, Medium and Low mean
+High Code of a company that does advertising, analytics, attribution, profiling or session replay, in an app that company does not publish; and a browser extension that may read the pages you visit or what you do in the browser.
+Medium What apps may reach of you and your surroundings: camera, microphone, screen, location and personal data; a domain an app declares for tracking; a fraud or bot-detection service of another company; and another company that answers under a name of an app's own publisher.
+Low Other services of a company in an app, such as crash reporting, and access to files, nearby devices and other apps.
+High Datadog RUM Analytics
+Datadog, Inc. · 1 app
+Found as text in the app's code (one kind of evidence), not as a name read from a table the app declares.
+Block these 9 hosts for Claude with an outbound firewall such as LuLu (free) or Little Snitch. Blocking can stop features that rely on the service, and does not reach what the app sends through its own servers.
+The 9 hosts
+browser-intake-ap1-datadoghq.com, browser-intake-ap2-datadoghq.com, browser-intake-datadoghq.com, browser-intake-datadoghq.eu, browser-intake-ddog-gov.com, browser-intake-uk1-datadoghq.com, browser-intake-us2-ddog-gov.com, browser-intake-us3-datadoghq.com, browser-intake-us5-datadoghq.com
+In Claude: Anthropic documents switches for the app's crash reports and product analytics only as managed settings for administrators, not as a setting in the app. Its setting Settings > Privacy > Help improve our AI models is about training on your chats, not about this.
+Or remove the apps you can do without.
+Medium Cloudflare Turnstile Fraud and bot detection
+Cloudflare, Inc. · 1 app
+Found as text in the app's code (one kind of evidence), not as a name read from a table the app declares.
+Block these hosts for Claude with an outbound firewall such as LuLu (free) or Little Snitch: challenges.cloudflare-cn.com, challenges.cloudflare.com. Blocking can stop you from signing in or paying: a service that checks devices for fraud may refuse one it cannot check. It does not reach what the app sends through its own servers.
+No setting that turns it off is on record for Claude.
+Or remove the apps you can do without.
+Medium hCaptcha Fraud and bot detection
+Intuition Machines, Inc. · 1 app
+Block these hosts for Claude with an outbound firewall such as LuLu (free) or Little Snitch: api.hcaptcha.com, hcaptcha.com, js.hcaptcha.com, newassets.hcaptcha.com. Blocking can stop you from signing in or paying: a service that checks devices for fraud may refuse one it cannot check. It does not reach what the app sends through its own servers.
+No setting that turns it off is on record for Claude.
+Or remove the apps you can do without.
+Medium hexagon-cdn.com Third party behind a first-party name
+Sift Science, Inc. · 1 app
+Block this host for Claude with an outbound firewall such as LuLu (free) or Little Snitch: s-cdn.anthropic.com. This is the name the app itself asks for: a block list that names only the other domain does not match it, unless the blocker follows DNS aliases. Blocking can stop features that rely on the service, such as signing in.
+No setting that turns it off is on record for Claude.
+Or remove the apps you can do without.
+Medium Sift Fraud and bot detection
+Sift Science, Inc. · 1 app
+Block these hosts for Claude with an outbound firewall such as LuLu (free) or Little Snitch: api3.siftscience.com, cdn.sift.com, hexagon-analytics.com, hexagon-cdn.com. Blocking can stop you from signing in or paying: a service that checks devices for fraud may refuse one it cannot check. It does not reach what the app sends through its own servers.
+No setting that turns it off is on record for Claude.
+Or remove the apps you can do without.
+Medium Camera
+Camera · 1 app may ask
+Open System Settings > Privacy & Security > Camera and turn off the apps that do not need it: Claude. An app that is not in the list has not been allowed yet: macOS asks before it is.
+Medium Location Services
+Location · 1 app may ask
+Open System Settings > Privacy & Security > Location Services and turn off the apps that do not need it: Claude. Location Services also has a switch for all apps at once.
+Medium Microphone
+Microphone · 1 app may ask
+Open System Settings > Privacy & Security > Microphone and turn off the apps that do not need it: Claude. An app that is not in the list has not been allowed yet: macOS asks before it is.
+Medium Photos
+Photos · 1 app may ask
+Open System Settings > Privacy & Security > Photos and turn off the apps that do not need it: Claude. An app that is not in the list has not been allowed yet: macOS asks before it is.
+Medium Speech Recognition
+Speech recognition · 1 app may ask
+Open System Settings > Privacy & Security > Speech Recognition and turn off the apps that do not need it: Claude. An app that is not in the list has not been allowed yet: macOS asks before it is.
+7 lower-priority entries: Intercom, Sentry, Automation, Bluetooth, Files & Folders, Local Network and Screen & System Audio Recording
+Low Intercom Customer messaging
+Intercom, Inc. · 1 app
+Found as text in the app's code (one kind of evidence), not as a name read from a table the app declares.
+No setting that turns it off is on record for Claude.
+Or remove the apps you can do without.
+Low Sentry Crash reporting
+Functional Software, Inc. (Sentry) · 1 app
+Found as text in the app's code (one kind of evidence), not as a name read from a table the app declares.
+In Claude: Anthropic documents switches for the app's crash reports and product analytics only as managed settings for administrators, not as a setting in the app. Its setting Settings > Privacy > Help improve our AI models is about training on your chats, not about this.
+Or remove the apps you can do without.
+Low Automation
+Automation of other apps · 1 app may ask
+Open System Settings > Privacy & Security > Automation and turn off the apps that do not need it: Claude. Each app is listed with the apps it may control; turn off any pair you do not use.
+Low Bluetooth
+Bluetooth · 1 app may ask
+Open System Settings > Privacy & Security > Bluetooth and turn off the apps that do not need it: Claude. An app that is not in the list has not been allowed yet: macOS asks before it is.
+Low Files & Folders
+Desktop folder, Documents folder and Downloads folder · 1 app may ask
+Open System Settings > Privacy & Security > Files & Folders and turn off the apps that do not need it: Claude. An app that is not in the list was not allowed through this pane: an app in the App Sandbox may hold a folder by its signature, which has no switch.
+Low Local Network
+Local network · 1 app may ask
+Open System Settings > Privacy & Security > Local Network and turn off the apps that do not need it: Claude. An app that is not in the list has not been allowed yet: macOS asks before it is.
+Low Screen & System Audio Recording
+System audio · 1 app may ask
+It states only Electron's default purpose, such as "This app needs access to the camera". Electron writes it into every app built with it unless the app states its own, so it says nothing about what the app does with the permission, and this entry is ranked by the other apps alone.
+Open System Settings > Privacy & Security > Screen & System Audio Recording and turn off the apps that do not need it: Claude. An app that is not in the list has not been allowed yet: macOS asks before it is.
+The steps name menus as the publishers and the operating systems name them. A setting can move between versions of an app, and what a setting covers is what its publisher documents: a scan of files cannot show what an app sends once it is turned off. Block lists name only hosts of advertising, analytics, attribution, profiling, session replay and fraud or bot detection, domains an app declares for tracking, and hosts of an app's own that another company answers for: blocking a crash reporter or an app's own servers breaks more than it protects.

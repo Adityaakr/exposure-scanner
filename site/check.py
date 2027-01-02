@@ -10,7 +10,14 @@ DIR is the folder `site/build.sh` wrote, or `site` itself. The check fails if
 - anything a page or the stylesheet loads comes from another server: the
   site makes no third-party request at all;
 - a link inside the site points to a file or an anchor that does not exist;
+- a real scan a page shows is not, word for word, in the text of that scan
+  kept in `docs/images`, or the landing page shows a made-up app;
 - the sample report is missing, or is not the inert page the scanner writes.
+
+`<pre data-output="claude.txt">` is a terminal: its first line is the command,
+and its other lines are whole lines of what that command printed, in their
+order, with `<span class="ln cut">` where lines are left out. The words of any
+element with `data-quote="claude.txt"` are in that file.
 
 It uses the standard library only.
 """
@@ -43,6 +50,100 @@ LOADS = {
     "object": ("data",),
     "input": ("src",),
 }
+
+
+OUTPUTS = Path(__file__).resolve().parent.parent / "docs/images"
+# The apps of the tests. The landing page shows real ones.
+MADE_UP = ("Skeleton", "Notes 3.", "Notes.app", "example.com", "example.org")
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+
+class Shown(HTMLParser):
+    """What a page says it took from a real scan."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.open: list[tuple[str, dict[str, str], list[str]]] = []
+        self.outputs: list[tuple[str, str]] = []
+        self.quotes: list[tuple[str, str]] = []
+        self.text: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in VOID:
+            return
+        values = {name: value or "" for name, value in attrs}
+        classes = values.get("class", "").split()
+        if "ln" in classes:
+            # A line starts here. A cut is a line of its own.
+            self.handle_data("\n\0" if "cut" in classes else "\n")
+        self.open.append((tag, values, []))
+
+    def handle_data(self, data: str) -> None:
+        self.text.append(data)
+        for _, _, words in self.open:
+            words.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        while self.open:
+            name, values, words = self.open.pop()
+            if "data-output" in values:
+                self.outputs.append((values["data-output"], "".join(words)))
+            if "data-quote" in values:
+                self.quotes.append((values["data-quote"], "".join(words)))
+            if name == tag:
+                return
+
+
+def kept(lines: list[str], shown: str) -> bool:
+    """Whether `shown` is a command in `lines` and whole lines of its output."""
+    runs: list[list[str]] = []
+    for line in shown.strip("\n").split("\n"):
+        if line.startswith("$ "):
+            runs.append([line])
+        elif runs:
+            runs[-1].append(line)
+        else:
+            return False
+    at = 0
+    for command, *rest in runs:
+        if command not in lines[at:]:
+            return False
+        at = lines.index(command, at) + 1
+        cut = True
+        for line in rest:
+            line = line.rstrip()
+            if line == "\0":
+                cut = True
+                continue
+            if cut:
+                while at < len(lines) and lines[at].rstrip() != line and not lines[at].startswith("$ "):
+                    at += 1
+            if at >= len(lines) or lines[at].rstrip() != line:
+                return False
+            at += 1
+            cut = False
+    return bool(runs)
+
+
+def check_shown(page: str, source: str) -> list[str]:
+    shown = Shown()
+    shown.feed(source)
+    problems = []
+    for name, text in shown.outputs:
+        if not (OUTPUTS / name).is_file():
+            problems.append(f"{page}: shows the output {name}, which docs/images does not have")
+        elif not kept((OUTPUTS / name).read_text("utf-8").splitlines(), text):
+            problems.append(f"{page}: a terminal is not what docs/images/{name} has: {text.strip()[:90]!r}")
+    for name, text in shown.quotes:
+        words = " ".join(text.split())
+        if not (OUTPUTS / name).is_file() or words not in " ".join((OUTPUTS / name).read_text("utf-8").split()):
+            problems.append(f"{page}: docs/images/{name} does not say {words[:90]!r}")
+    if page == "index.html":
+        if not shown.outputs:
+            problems.append(f"{page}: shows no real scan")
+        words = "".join(shown.text)
+        problems += [f"{page}: shows a made-up app: {name}" for name in MADE_UP if name in words]
+    return problems
 
 
 class Page(HTMLParser):
@@ -124,6 +225,7 @@ def main() -> int:
             if page.inline_scripts or page.loads:
                 problems.append(f"{name}: the report must load nothing and run no script")
         else:
+            problems += check_shown(str(name), path.read_text(encoding="utf-8"))
             if page.policy != POLICY:
                 problems.append(f"{name}: the content security policy is missing or differs")
             if page.inline_scripts:

@@ -17,7 +17,7 @@ word is there from the start, and the terrain is one still frame.
 
 | Path | What it is |
 |---|---|
-| `index.html` | The landing page. It opens with the claim and the table a real scan prints, then "Start here", the same in plain words for anyone who uses a Mac, with three steps, and "What it finds", the kinds of finding. Developer and CI use (`diff`, `--fail-on`, JSON) has its own section further down. Its "How to use it" steps show the commands for the system picked above them: macOS, Linux, Windows (not supported, and it says so) or Android packages |
+| `index.html` | The landing page. It opens with a real scan of Claude, then goes through it part by part: what each part says, why a person would not normally see it, and what it does not prove. After that, what other tools show, three more known apps, and how to run it. Its steps show the commands for the system picked above them: macOS, Linux, Windows (not supported, and it says so) or Android packages |
 | `sample/index.html` | The sample report page, which frames the report below |
 | `sample/report.html`, `sample/report.json` | The report `exposure` writes for the synthetic fixtures in `tests/fixtures`. Generated, never edited by hand |
 | `docs/index.html` | Install and docs |
@@ -26,7 +26,7 @@ word is there from the start, and the terrain is one still frame.
 | `assets/site.js` | The theme switch, copy buttons on commands, a guess at the visitor's system for the steps, the typing, and figures that settle in as they scroll into view |
 | `assets/terrain.js` | Draws the wireframe terrain on a canvas behind the column, in the theme's colour |
 | `assets/fonts/` | Geist and Geist Mono (`Geist-OFL.txt`) and Departure Mono (`DepartureMono-OFL.txt`), all under the SIL Open Font License |
-| `assets/og.png` | The image shown when a link to the site is shared |
+| `assets/og.png` | The image shown when a link to the site is shared. `docs/images/make.mjs` makes it from the saved scan of Claude |
 | `build.sh` | Builds the site into a folder, writing the sample report afresh |
 | `check.py` | Checks a built site before it is published |
 | `vercel.json` | Turns off Vercel's Git deployments for every branch; the site is served from Cloudflare (`docs/deploy.md`) |
@@ -69,18 +69,18 @@ terminal output; update them in the same change if they move.
 
 Every terminal block is what a command printed, copied and not retyped.
 
-- The blocks tagged `exposure 0.3.0` are what that release prints, most of
-  them for the apps in `tests/fixtures`; a `…` stands for lines left out.
-  The one on the
-  sample page is the command `build.sh` runs, from the repository root. The
-  one at the top of the landing page is
-  `exposure scan Applications/Notes.app --app-cache --installed-items --table-only`
-  for *Notes*, the made-up app on a made-up account that
-  `crates/xs-cli/tests/hidden.rs` builds in a temporary folder: run with the
-  folder that holds `Applications` as the current folder and its `home` as
-  `HOME`. That option reads the system's own `Library` too, so one of the
-  two coverage notes it counts is about the Mac it ran on: a folder there
-  that macOS keeps from a scan.
+- **Real apps.** The landing page shows Claude, Dia, Cursor, Slack and
+  Bitwarden. What each command printed is kept as text in `docs/images`, with
+  the version of the app, the build of the scanner and the date in its first
+  line. A block names its file in `data-output`, and a sentence taken from one
+  names it in `data-quote`. `<span class="ln cut"></span>` marks lines that
+  are left out. `check.py` compares the page with the files.
+- **The sample page** shows the made-up apps in `tests/fixtures` and says so.
+  The command on it is the one `build.sh` runs, from the repository root.
+
+A scan of a real app is published only after a person has read all of it: no
+title, account, user name, folder or list of someone's apps. Name the app's
+version, the date and that it was one Mac, and say what was not looked at.
 
 A table the scanner prints is in a `<pre class="lines table">`, which keeps
 its columns and scrolls sideways on a narrow screen. In a terminal the table
@@ -96,8 +96,10 @@ $ python3 -I site/check.py /tmp/exposure-site
 
 `check.py` fails when a page lacks the content security policy or carries
 an inline script or style, when anything would load from another server,
-when a link inside the site points to a missing file or anchor, or when the
-sample report is missing or not the inert page the scanner writes.
+when a link inside the site points to a missing file or anchor, when a real
+scan on a page is not what its file in `docs/images` says, when the landing
+page shows a made-up app, or when the sample report is missing or not the
+inert page the scanner writes.
 
 ## Deploying
 
@@ -135,9 +137,8 @@ Every sentence must be true of exposure 0.3.0, the current release, unless
 it is marked **Next release** (merged on `main` and listed as unreleased in
 the changelog) or **Planned** (not built). A command that does not work in
 the current release is faded and has no copy button. Terminal output on the
-pages is real: what 0.3.0 prints for the fixtures, or, for a command marked
-**Next release**, what `main` prints, and said so; where a scan of your own
-Mac is shown, only its shape is, with placeholders. Findings are about the
+pages is real. Where a scan of a visitor's own Mac is shown, only its shape
+is, with placeholders. Findings are about the
 synthetic fixtures, a made-up app, or are company-level counts; the site
 names no third-party app as a finding. Wording states graded facts, as the
 report does: "ships", "may access", never "spies".

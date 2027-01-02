@@ -12,7 +12,7 @@
 <meta name="description" content="Install exposure, run your first scan, and read the report: commands, options, where files go, the grades, what a scan reads, and the 63 SDKs and services the built-in rule pack knows.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Install and use exposure">
-<meta property="og:description" content="Install exposure, run your first scan, and read the report.">
+<meta property="og:description" content="Install exposure, run your first scan, and see which companies are inside your apps, and behind their own addresses.">
 <meta property="og:image" content="https://adityaakr.github.io/exposure-scanner/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -37,7 +37,7 @@
     </a>
     <nav aria-label="Main">
       <ul class="nav">
-        <li class="wider"><a href="../#start">Start here</a></li>
+        <li class="wider"><a href="../#what">What it finds</a></li>
         <li><a href="../#install">Steps</a></li>
         <li class="wide"><a href="../#how">How it works</a></li>
         <li class="wide"><a href="../#trust">Privacy</a></li>
@@ -84,7 +84,7 @@
         <p>On macOS or Linux. The repository is its own Homebrew tap. The formula downloads the release's binary for your machine, in seconds and with no compiler:</p>
         <div class="code" data-copy><pre><span class="p">$ </span>brew tap Adityaakr/exposure-scanner https://github.com/Adityaakr/exposure-scanner
 <span class="p">$ </span>brew install adityaakr/exposure-scanner/exposure</pre></div>
-        <p class="code-note"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><code>brew upgrade</code> installs a new release once the formula names it; <code>brew install --HEAD adityaakr/exposure-scanner/exposure</code> builds the latest commit on main. When it builds from source on a Mac, Homebrew needs up-to-date Command Line Tools.</p>
+        <p class="code-note"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span><code>brew upgrade</code> installs a new release once the formula names it; <code>brew install --HEAD adityaakr/exposure-scanner/exposure</code> builds the latest commit on main. When it builds from source on a Mac, Homebrew needs up-to-date Command Line Tools.</span></p>
 
         <h3>Without Homebrew <span class="planned today">Works today</span></h3>
         <p>On macOS or Linux. The installer is a short script, so that you can read it before you run it:</p>
@@ -127,31 +127,13 @@
         <p>That is all. On macOS it reads the apps in <code>/Applications</code> and <code>~/Applications</code> and the extensions in your browser profiles. It writes the report to a folder only you can read, opens it in your browser, and prints what to do first. Apple's own apps in <code>/System/Applications</code> are not scanned unless you name that folder.</p>
         <p>To scan something else, name it. When you name any path, only what you name is scanned:</p>
         <div class="code" data-copy><pre><span class="p">$ </span>exposure scan /Applications/Some.app app-release.apk</pre></div>
-        <p>This is what a scan of two of the repository's test apps prints:</p>
-        <div class="code"><pre><span class="p">$ </span>exposure scan android/Skeleton.apk macos/ElectronSkeleton.app
-<span class="o">…
-Your report: /Users/you/Library/Application Support/exposure/report.html
-It is open in your browser.
-
-Scanned 2 apps.
-
-What needs your attention first (1 of 2 things you can do):
-
-  1. [High] PostHog
-       Analytics by PostHog Inc., in ElectronSkeleton and Skeleton. In
-       ElectronSkeleton: found as text in the app's code (one kind of evidence),
-       not as a name read from a table the app declares.
-       Block app.posthog.com, eu.i.posthog.com, i.posthog.com and
-       us.i.posthog.com with an outbound firewall such as LuLu (free) or Little
-       Snitch.
-
-1 more entry in the report, under What you can do.
-
-The headline counts:
-  1 company whose code the scanned apps ship, in advertising, analytics and the like
-  2 apps with code or an endpoint of a company other than their publisher
-  …</span></pre></div>
-        <p>Before these lines a scan prints a table of what it found, app by app: each company, what was found of it, its category, its grade and its confidence, then what the scan did not read. <code>--table-only</code> prints the whole table and nothing else, and <code>--no-table</code> leaves it out. <a href="../#table">See one</a>.</p>
+        <p>With <code>--app-cache</code> a scan also reads the cache an app keeps. This is a real scan of Claude:</p>
+        <div class="term" role="group" aria-label="Terminal: what a scan of the Claude app for Mac found">
+        <div class="term-bar"><span class="term-title">a real scan of Claude</span></div>
+<pre class="lines table fit fit-wide" data-output="claude.txt" tabindex="0"><span class="ln w h2"><span class="p">$ </span><span class="cmd">exposure scan /Applications/Claude.app --app-cache --table-only</span></span><span class="ln"><span class="b">Claude 7.37095.0</span> <span class="dim">(macOS app)</span></span><span class="ln">  Datadog, Inc.</span><span class="ln">    Datadog RUM           Analytics                contains, medium</span><span class="ln">  Intuition Machines, Inc.</span><span class="ln">    hCaptcha              Fraud and bot detection  <span class="hi">contacts</span>, high</span><span class="ln">  Sift Science, Inc.</span><span class="ln">    Sift                  Fraud and bot detection  <span class="hi">contacts</span>, high</span><span class="ln cut"></span><span class="ln">  Cloudflare, Inc.</span><span class="ln">    Cloudflare Turnstile  Fraud and bot detection  contains, medium</span><span class="ln">  Functional Software, Inc. (Sentry)</span><span class="ln">    Sentry                Crash reporting          contains, medium</span><span class="ln">  Intercom, Inc.</span><span class="ln">    Intercom              Customer messaging       contains, medium</span><span class="ln"><span class="hi">  Behind a first-party name</span></span><span class="ln">    s-cdn.anthropic.com                            <span class="hi">contacts</span>, high</span><span class="ln w">      Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a</span><span class="ln">      certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).</span><span class="ln cut"></span><span class="ln"><span class="hi">  Code that can inspect the device</span></span><span class="ln">    Hardware identifier lookup                     contains, medium</span><span class="ln">    Input monitoring outside the app               contains, medium</span><span class="ln">    Network interface listing                      contains, medium</span><span class="ln">    Open window listing                            contains, medium</span><span class="ln">    Running program listing                        contains, medium</span><span class="ln">    Screen capture                                 contains, medium</span><span class="ln cut"></span><span class="ln">  Permissions: 13 (Automation of other apps, Bluetooth, Camera and 10 more)</span></pre>
+      </div>
+        <p class="small"><span data-quote="claude.txt">Claude 7.37095.0 for macOS, scanned on 2 January 2027 on one Mac</span>. Lines are left out where it is dashed. <a href="../#what">Each part, explained</a>.</p>
+        <p>Without <code>--table-only</code> a scan also writes the report, and prints where it is and what to do first. For a whole Mac the table is cut to the five apps with the most to look at. <code>--no-table</code> leaves it out.</p>
         <p>Nothing is sent anywhere and nothing on your Mac is changed: the report says what you can do, and you decide. <a href="../sample/">See the whole report</a>.</p>
       </section>
 
@@ -281,7 +263,7 @@ exposure --help | --version</pre></div>
 
       <section id="rules" aria-labelledby="rules-title">
         <h2 id="rules-title">The 63 SDKs and services it knows</h2>
-        <p>The built-in rule pack, version 9, has 89 rules: these, and the delivery networks and kinds of code below. Every token in a rule cites a source that shows the literal in the SDK's own code or its vendor's documentation. <code>exposure rules show</code> lists the pack your build carries. An SDK without a rule is not reported, so <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/CONTRIBUTING.md#adding-or-changing-a-rule">suggest one</a> if you miss it.</p>
+        <p>The built-in rule pack of 0.3.0 has 89 rules: these, and the delivery networks and kinds of code below. Every token in a rule cites a source that shows the literal in the SDK's own code or its vendor's documentation. <code>exposure rules show</code> lists the pack your build carries. An SDK without a rule is not reported, so <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/CONTRIBUTING.md#adding-or-changing-a-rule">suggest one</a> if you miss it.</p>
         <div class="sdk-cats">
           <div class="sdk-cat">
             <h3>Analytics <span class="tag counted">counted</span></h3>
@@ -388,7 +370,7 @@ exposure --help | --version</pre></div>
             </ul>
           </div>
         </div>
-        <p>The pack also names eighteen delivery networks and hosting platforms, so that an app's own server behind one is named as that, and eight kinds of code that can inspect the device. None of them counts in the headline. <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/scanning.md#the-built-in-rule-pack">The full list</a>.</p>
+        <p>The pack also names eighteen delivery networks and hosting platforms, so that an app's own server behind one is named as that, and eight kinds of code that can inspect the device. None of them counts in the headline. <span class="planned next">Next release</span> The eight become fourteen, one name for each ability. <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/scanning.md#the-built-in-rule-pack">The full list</a>.</p>
       </section>
 
       <section id="verify" aria-labelledby="verify-title">
