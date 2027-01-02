@@ -1,0 +1,39 @@
+# Dia 1.63.0 for macOS, scanned on 2 January 2027 on one Mac, with a build of main after 0.3.0 (rule pack 10)
+$ exposure scan /Applications/Dia.app --table-only
+App
+  Company
+    What was found           Category                 Grade, confidence
+
+Dia 1.63.0 (macOS app)
+  Twilio Inc.
+    Segment                  Analytics                contains, high
+  Cloudflare, Inc.
+    Cloudflare Turnstile     Fraud and bot detection  contains, medium
+  Functional Software, Inc. (Sentry)
+    Sentry                   Crash reporting          contains, high
+  Code that can inspect the device
+    Bluetooth device lookup                           contains, medium
+    Hardware identifier lookup                        contains, medium
+    Input monitoring outside the app                  contains, medium
+    Key state lookup                                  contains, medium
+    Local network discovery                           contains, medium
+    Network interface listing                         contains, medium
+    Open window listing                               contains, medium
+    Running program listing                           contains, medium
+    Screen capture                                    contains, medium
+    Virtual machine check                             contains, medium
+    Wi-Fi network lookup                              contains, medium
+  No company named
+    Sparkle                  Component                contains, high
+    releases.diabrowser.com  Update feed              declares, high
+  Permissions: 9 (Bluetooth, Camera, Data of other apps and 6 more)
+
+declares: the app's own files name it; no connection was observed.
+contains: the app ships the code; that does not show that it runs.
+Confidence is how direct the evidence is: high, medium or low.
+
+Not read
+  - what the scanned apps set up outside their bundles to be started without
+    being opened (--installed-items reads it)
+  - the HTTP cache each scanned app keeps in your home folder (--app-cache reads
+    it)

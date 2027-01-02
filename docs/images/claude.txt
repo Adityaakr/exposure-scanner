@@ -1,0 +1,73 @@
+# Claude 7.37095.0 for macOS, scanned on 2 January 2027 on one Mac, with a build of main after 0.3.0 (rule pack 10)
+$ exposure scan /Applications/Claude.app --app-cache --table-only
+App
+  Company
+    What was found        Category                 Grade, confidence
+
+Claude 7.37095.0 (macOS app)
+  Datadog, Inc.
+    Datadog RUM           Analytics                contains, medium
+  Intuition Machines, Inc.
+    hCaptcha              Fraud and bot detection  contacts, high
+  Sift Science, Inc.
+    Sift                  Fraud and bot detection  contacts, high
+      The 28 requests of this kind in the cache carried:
+        Account ID                           4 of 28
+        Partner's user ID                    0 of 28
+        Session ID                           28 of 28
+        Browser ID                           28 of 28
+        Page title                           28 of 28
+        Page address                         28 of 28
+        Page's host name                     28 of 28
+        Address of the page before           10 of 28
+        Browser name and version             28 of 28
+        Plugins and file types               28 of 28
+        Language                             28 of 28
+        Time zone                            28 of 28
+        Screen and window                    28 of 28
+        Display and accessibility settings   28 of 28
+        Operating system                     28 of 28
+        Processor and memory                 28 of 28
+        Touch support                        28 of 28
+        Graphics card                        28 of 28
+        Drawing, sound and arithmetic tests  28 of 28
+        Storage and cookies allowed          28 of 28
+        Privacy settings                     28 of 28
+        Browser state                        28 of 28
+        Signs of automation or disguise      28 of 28
+        The app's own key at the service     28 of 28
+        About the request itself             28 of 28
+      First request: 2026-09-09. Last request: 2026-11-28 (days in UTC).
+      Not explained by the rule: up to 2 fields of a request.
+      A cache keeps only some of the requests an app made, so none found here
+      does not prove that none was sent.
+  Cloudflare, Inc.
+    Cloudflare Turnstile  Fraud and bot detection  contains, medium
+  Functional Software, Inc. (Sentry)
+    Sentry                Crash reporting          contains, medium
+  Intercom, Inc.
+    Intercom              Customer messaging       contains, medium
+  Behind a first-party name
+    s-cdn.anthropic.com                            contacts, high
+      Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a
+      certificate for b-0.hexagon-cdn.com (Sift Science, Inc.).
+  Code that can inspect the device
+    Hardware identifier lookup                     contains, medium
+    Input monitoring outside the app               contains, medium
+    Network interface listing                      contains, medium
+    Open window listing                            contains, medium
+    Running program listing                        contains, medium
+    Screen capture                                 contains, medium
+  No company named
+    Squirrel              Component                contains, high
+  Permissions: 13 (Automation of other apps, Bluetooth, Camera and 10 more)
+
+contains: the app ships the code; that does not show that it runs.
+contacts: the app's cache has an answer from there; by itself not what was sent.
+Confidence is how direct the evidence is: high, medium or low.
+
+Not read
+  - what the scanned apps set up outside their bundles to be started without
+    being opened (--installed-items reads it)
+  - 1 coverage note: what the scan set aside or could not interpret, each in the
+    report with its reason

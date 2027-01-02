@@ -1,13 +1,18 @@
-// Makes the pictures of the README from the code of this checkout:
+// Makes the pictures of the README and the guide:
 //
 //   node docs/images/make.mjs
 //
-// It builds `exposure`, scans the synthetic apps of the tests with it, and
-// takes pictures of what came out: the HTML report as it is, and the output
-// in a terminal with its own text and colours. Nothing in a picture is
-// written here but the command line above the output, which is the one that
-// was run. The home folder is a temporary one, so no picture can hold
-// anything of the person who makes it.
+// The pictures of Claude are made from claude.txt, the whole text one real
+// scan printed, on one Mac, with the command it was. Its first line says which
+// version of the app was scanned, when, and with what. A picture is
+// that text cropped: whole lines of it, in their order, with the colours the
+// terminal gives them, and a dashed line where lines are left out. Nothing is
+// added to it or changed in it. To show a newer version of the app, scan it
+// again with that command, replace the text, and read it before you commit it:
+// it must hold no title, account, user name or folder of yours.
+//
+// finding-*.webp is the HTML report of the made-up app of the tests, scanned
+// by `exposure` built from this checkout in a temporary home folder.
 //
 // Needs Node 22 or later, a Rust toolchain, and Chrome or Chromium: set
 // CHROME to its program when it is not found. Uses no package.
@@ -24,7 +29,7 @@ const machine = join(work, "machine");
 const target = process.env.CARGO_TARGET_DIR ?? join(root, "target");
 const exposure = join(target, "release/exposure");
 
-// As wide as a phone can still show readably, and as sharp as its screen.
+// The report as a phone shows it, and as sharp as its screen.
 const WIDTH = 480;
 const SCALE = 2;
 
@@ -40,53 +45,45 @@ if (!chrome) throw new Error("no Chrome found: set CHROME to its program");
 function run(program, args, options = {}) {
   return execFileSync(program, args, { cwd: root, stdio: ["ignore", "pipe", "inherit"], ...options });
 }
-const home = { ...process.env, HOME: join(machine, "home"), TERM: "xterm-256color" };
-delete home.NO_COLOR;
+const home = { ...process.env, HOME: join(machine, "home") };
 
-/** What `exposure` prints in a terminal, colours included. */
-function inTerminal(args) {
-  const command = [exposure, ...args];
-  const script =
-    process.platform === "darwin"
-      ? ["-q", "/dev/null", ...command]
-      : ["-qec", command.map((word) => `'${word}'`).join(" "), "/dev/null"];
-  const printed = run("script", script, { env: home }).toString();
-  return printed.replace(/\r/g, "").replace(/^\^D[\b]+|^\x04?[\b]+/, "");
+/** One line of the output, with the colours `exposure` gives it in a terminal. */
+function coloured(line) {
+  const text = line.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  if (/^(App|  Company|    What was found .*confidence)$/.test(line)) return `<span class="c2">${text}</span>`;
+  if (/^  (Behind a first-party name|Code that can inspect the device)$/.test(line)) return `<span class="c33">${text}</span>`;
+  return text
+    .replace(/^(\S.*) (\([^()]* app\))$/, '<span class="c1">$1</span> <span class="c2">$2</span>')
+    .replace(/  contacts(?=, (high|medium|low)$)/, '  <span class="c33">contacts</span>');
 }
 
-/** The output as a page: its text and its colours, in a frame. */
-function terminalPage(command, output) {
-  const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  let open = 0;
-  const body = output
-    .split(/(\x1b\[[\d;]*m)/)
-    .map((part) => {
-      const code = part.match(/^\x1b\[([\d;]*)m$/);
-      if (!code) return escape(part);
-      if (code[1] === "" || code[1] === "0") {
-        const close = "</span>".repeat(open);
-        open = 0;
-        return close;
-      }
-      open += 1;
-      return `<span class="${code[1].split(";").map((n) => `c${n}`).join(" ")}">`;
-    })
-    .join("");
+/**
+ * Whole lines of a saved output, as a page. `parts` are the pieces to show,
+ * each from the line that starts with its first text to the one that starts
+ * with its second.
+ */
+function terminalPage(saved, parts) {
+  const [, command, ...lines] = readFileSync(join(here, saved), "utf8").trimEnd().split("\n");
+  let from = 0;
+  const shown = parts.map(([first, last]) => {
+    const start = lines.findIndex((line, at) => at >= from && line.startsWith(first));
+    const end = lines.findIndex((line, at) => at >= start && line.startsWith(last));
+    if (start < 0 || end < 0) throw new Error(`${saved} has no lines from "${first}" to "${last}"`);
+    from = end + 1;
+    return `<pre>${lines.slice(start, end + 1).map(coloured).join("\n")}</pre>`;
+  });
   return `<!doctype html><meta charset="utf-8"><style>
-:root { --back: #ffffff; --ink: #1f2328; --soft: #59636e; --line: #d1d9e0;
-  --c31: #b3261e; --c32: #1a7f37; --c33: #8a5a00; --c34: #0969da; --c35: #8250df; --c36: #0a7480; }
+:root { --back: #ffffff; --ink: #1f2328; --soft: #59636e; --line: #d1d9e0; --c33: #8a5a00; }
 @media (prefers-color-scheme: dark) { :root { --back: #0d1117; --ink: #e6edf3; --soft: #9198a1;
-  --line: #3d444d; --c31: #ff7b72; --c32: #3fb950; --c33: #d29922; --c34: #4493f8; --c35: #ab7df8; --c36: #39c5cf; } }
+  --line: #3d444d; --c33: #d29922; } }
 body { margin: 0; background: var(--back); }
-#picture { box-sizing: border-box; width: ${WIDTH}px; margin-bottom: 2px; padding: 16px; background: var(--back);
+#picture { box-sizing: border-box; width: max-content; padding: 14px 16px; background: var(--back);
   border: 1px solid var(--line); border-radius: 8px; }
 pre { margin: 0; color: var(--ink); font: 13.5px/1.5 ui-monospace, Menlo, "DejaVu Sans Mono", monospace; }
-.c1 { font-weight: 700; } .c2 { color: var(--soft); }
-.c31 { color: var(--c31); } .c32 { color: var(--c32); } .c33 { color: var(--c33); }
-.c34 { color: var(--c34); } .c35 { color: var(--c35); } .c36 { color: var(--c36); }
-</style><div id="picture"><pre><span class="c2">$</span> <span class="c1">${escape(command)}</span>
-
-${body}${"</span>".repeat(open)}</pre></div>`;
+pre + pre { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--soft); }
+pre.command + pre { margin-top: 12px; padding-top: 0; border: 0; }
+.c1 { font-weight: 700; } .c2 { color: var(--soft); } .c33 { color: var(--c33); }
+</style><div id="picture"><pre class="command"><span class="c2">$</span> <span class="c1">${command.replace(/^\$ /, "")}</span></pre>${shown.join("")}</div>`;
 }
 
 /** A browser without a window, driven over its debugging port. */
@@ -135,10 +132,10 @@ async function browser() {
  * Pictures of `file`, light and dark. `find` runs in the page and returns
  * the part to show: {x, y, width, height}.
  */
-async function picture(send, name, file, find) {
+async function picture(send, name, file, find, wide = 900) {
   for (const scheme of ["light", "dark"]) {
     await send("Emulation.setDeviceMetricsOverride", {
-      width: WIDTH, height: 900, deviceScaleFactor: SCALE, mobile: false,
+      width: wide, height: 900, deviceScaleFactor: SCALE, mobile: false,
     });
     await send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: scheme }],
@@ -172,40 +169,29 @@ try {
     env: { ...process.env, EXPOSURE_MACHINE: machine },
   });
 
-  const words = ["scan", "--table-only", "tests/fixtures/macos"];
-  const printed = inTerminal(words);
-  // The findings, without the notes below them: the README says what the
-  // grades mean, and their lines would make the text too small for a phone.
-  const table = printed.slice(0, printed.indexOf("contains: the app ships")).replace(/(\s|\x1b\[[\d;]*m)+$/, "");
-  if (!table.includes("contains, high")) throw new Error(`no table in: ${printed}`);
-  const terminal = join(work, "terminal.html");
-  writeFileSync(terminal, terminalPage(`exposure ${words.join(" ")}`, table));
-
-  const report = join(work, "report.html");
-  const fixtures = ["macos/Skeleton.app", "macos/ElectronSkeleton.app", "android/Skeleton.apk",
-    "browser/Extensions", "browser/addon@example.org.xpi"];
-  run(exposure, ["scan", "--no-open", "--no-cache", "--no-table", "--html", report,
-    ...fixtures.map((path) => `tests/fixtures/${path}`)], { env: home, stdio: "ignore" });
+  // The first picture leaves out what the other two are about.
+  const pages = {
+    claude: [["Claude ", "    Sift "], ["  Cloudflare", "    s-cdn.anthropic.com"], ["  Code that can", "    Screen capture"]],
+    "claude-address": [["  Behind a first-party name", "      certificate for"]],
+    "claude-carried": [["  Sift Science", "        About the request"]],
+  };
+  for (const [name, parts] of Object.entries(pages)) {
+    writeFileSync(join(work, `${name}.html`), terminalPage("claude.txt", parts));
+  }
 
   const notes = join(work, "notes.html");
   run(exposure, ["scan", "--no-open", "--no-cache", "--no-table", "--app-cache", "--html", notes,
     "Applications/Notes.app"], { cwd: machine, env: home, stdio: "ignore" });
-  for (const page of [terminal, report, notes]) {
-    if (readFileSync(page, "utf8").includes(work)) throw new Error(`${page} holds a path of this machine`);
-  }
+  if (readFileSync(notes, "utf8").includes(work)) throw new Error(`${notes} holds a path of this machine`);
 
   const { send, close } = await browser();
   try {
-    await picture(send, "terminal", terminal, () => {
-      const { width, height } = document.querySelector("#picture").getBoundingClientRect();
-      return { x: 0, y: 0, width, height: Math.ceil(height) };
-    });
-    // The report from "What needs your attention" to its second entry.
-    await picture(send, "report", report, () => {
-      const top = document.querySelector("#summary h2").getBoundingClientRect().top + scrollY - 20;
-      const end = document.querySelector("#summary ol.first > li:nth-child(2)").getBoundingClientRect().bottom + scrollY + 4;
-      return { x: 0, y: top, width: innerWidth, height: end - top };
-    });
+    for (const name of Object.keys(pages)) {
+      await picture(send, name, join(work, `${name}.html`), () => {
+        const { width, height } = document.querySelector("#picture").getBoundingClientRect();
+        return { x: 0, y: 0, width: Math.ceil(width), height: Math.ceil(height) };
+      });
+    }
     // The proof of the finding about the app's own host another company
     // answers for, opened as a reader opens it: its first record.
     await picture(send, "finding", notes, () => {
@@ -220,7 +206,7 @@ try {
       const first = record.matches("ol, ul") ? record.firstElementChild : record;
       const end = first.getBoundingClientRect().bottom + scrollY + 4;
       return { x: card.left + 2, y: top, width: card.width - 4, height: end - top };
-    });
+    }, WIDTH);
   } finally {
     await close();
   }

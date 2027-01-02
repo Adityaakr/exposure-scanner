@@ -1,21 +1,104 @@
 # exposure-scanner
 
-**See which companies' code is inside your apps, and what each app may access.**
-
-It reads the apps on your computer, shows the proof for everything it finds,
-and sends nothing anywhere.
+**See which companies are inside the apps you use, and who answers when an app
+contacts its own address. With proof for each finding, and nothing sent
+anywhere.**
 
 [![ci](https://github.com/Adityaakr/exposure-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/Adityaakr/exposure-scanner/actions/workflows/ci.yml)
 [![nightly](https://github.com/Adityaakr/exposure-scanner/actions/workflows/nightly.yml/badge.svg)](https://github.com/Adityaakr/exposure-scanner/actions/workflows/nightly.yml)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
+This is a real scan of the Claude app for Mac:
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.webp">
-  <img src="docs/images/report-light.webp" width="480" alt="The top of an exposure report: 14 findings in 5 of 6 apps scanned. The first entry is PostHog, analytics code found in two apps, and the second is a browser extension that may read and change data on every website. Each has a first step to take.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/claude-dark.webp">
+  <img src="docs/images/claude-light.webp" width="579" alt="Terminal output of a scan of Claude 7.37095.0. Datadog RUM, analytics, contains, medium. hCaptcha, fraud and bot detection, contacts, high. Sift, fraud and bot detection, contacts, high. Cloudflare Turnstile, fraud and bot detection, contains, medium. Sentry, crash reporting, contains, medium. Intercom, customer messaging, contains, medium. Behind a first-party name: s-cdn.anthropic.com, contacts, high. Code that can inspect the device: hardware identifier lookup, input monitoring outside the app, network interface listing, open window listing, running program listing and screen capture, each contains, medium.">
 </picture>
 
-<sub>A real report, for the made-up test apps in this repository.
-[Open the whole report](https://adityaakr.github.io/exposure-scanner/sample/).</sub>
+Six companies besides Anthropic. `contacts` means the app's own cache on this
+Mac holds an answer from that company's server. `contains` means the company's
+code is in the app's files, which does not show that it runs.
+
+<sub>Claude 7.37095.0, scanned on 2 January 2027, on one Mac. Cut at the dashed
+lines; [the whole output](docs/images/claude.txt). v0.3.0 finds the same
+companies. The names under "Code that can inspect the device" are from the next
+release.</sub>
+
+## Anthropic's address, Sift's server
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/claude-address-dark.webp">
+  <img src="docs/images/claude-address-light.webp" width="677" alt="Terminal output. Behind a first-party name: s-cdn.anthropic.com, contacts, high. Answered by Sift Science, Inc. under the name b-0.hexagon-cdn.com, with a certificate for b-0.hexagon-cdn.com, Sift Science, Inc.">
+</picture>
+
+`s-cdn.anthropic.com` looks like Anthropic's own server. The server that
+answered is Sift's, a fraud-check company, and the certificate is issued to
+Sift. A block list with only Sift's own names does not match this address,
+because it ends in `anthropic.com`.
+
+A fraud check can protect your account. It works by collecting what tells one
+device from another.
+
+Check it yourself. This asks public DNS where the address leads:
+
+```console
+$ dig +short s-cdn.anthropic.com CNAME
+b-0.hexagon-cdn.com.
+```
+
+The [public record of the certificate](https://crt.sh/?id=29084785139) names
+Sift Science, Inc. and lists `s-cdn.anthropic.com`. Both were checked on
+2 January 2027. They show who answers, not why Anthropic uses Sift.
+
+## What the requests carried
+
+**Next release.** With the same command, `exposure` will also count which kinds
+of data the cached requests carried:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/claude-carried-dark.webp">
+  <img src="docs/images/claude-carried-light.webp" width="579" alt="Terminal output. Sift, fraud and bot detection, contacts, high. The 28 requests of this kind in the cache carried: account ID in 4 of 28, partner's user ID in 0, address of the page before in 10, and in 28 of 28 each: session ID, browser ID, page title, page address, page's host name, browser name and version, plugins and file types, language, time zone, screen and window, display and accessibility settings, operating system, processor and memory, touch support, graphics card, drawing, sound and arithmetic tests, storage and cookies allowed, privacy settings, browser state, signs of automation or disguise, the app's own key at the service, and about the request itself.">
+</picture>
+
+These 28 requests to Sift are from 9 September to 28 November 2026. All 28 had
+a page title filled in. Four had an account ID.
+
+`exposure` only checks whether a field was filled in, and keeps no value. So
+this does not say what the titles were. A cache also keeps only some requests,
+and this is the cache of one Mac.
+
+To try it today, build it from `main`. This takes a minute or two:
+
+```sh
+brew uninstall exposure
+brew install --HEAD adityaakr/exposure-scanner/exposure
+```
+
+To go back to the release, run the two lines again without `--HEAD`.
+
+## What other tools miss
+
+| You look with | It shows you | `exposure` adds |
+|---|---|---|
+| A network monitor or firewall | The server an app connects to, while it connects. Little Snitch, for one, [does not open encrypted traffic](https://help.obdev.at/littlesnitch6/adv-server-names) | The company behind an app's own address, code that has not connected yet, and the kinds of data in cached requests |
+| A block list | The addresses on the list. Another company under the publisher's own address is missed until the list knows that address ([CNAME cloaking](https://adguard.com/en/blog/cname-tracking.html)) | The name that address leads to, and who holds the certificate |
+| The App Store's privacy label | Kinds of data and what they are for, [as the developer states them](https://developer.apple.com/app-store/app-privacy-details/) | The names of the companies, and the file that proves each one |
+| The App Privacy Report of an iPhone | [Domains contacted in the past 7 days](https://support.apple.com/en-us/102188) | What is in the app's files, for Mac and Android apps |
+
+It works the other way too. A network monitor sees live traffic, and `exposure`
+does not. They go well together.
+
+## Found in other apps
+
+| App | What its files hold | Proof |
+|---|---|---|
+| **Dia** 1.63.0 | Segment, analytics | The class `SEGAnalytics` and `api.segment.io` in the app's main program. [Output](docs/images/dia.txt) |
+| **Cursor** 3.36.17 | Statsig and Datadog RUM, both analytics | `api.statsigcdn.com` and `browser-rum-sdk` in its scripts. [Output](docs/images/cursor.txt) |
+| **Slack** 4.53.304 | Sentry, crash reporting, and code able to capture the screen | `sentry.javascript.` and the macOS screen capture calls. [Output](docs/images/slack.txt) |
+
+Files only, scanned on 2 January 2027. All of this is `contains`: the code is
+there, and a scan does not show that it runs. Slack has screen sharing, so
+screen capture code is no surprise.
 
 ## Install
 
@@ -26,76 +109,32 @@ brew install adityaakr/exposure-scanner/exposure
 
 No Homebrew? See [other ways to install](docs/install.md).
 
-## What's new in v0.3.0
+## Use it
 
-| New | What it means for you |
-|---|---|
-| **Ready-made downloads** | No compiler needed. There is a file for Apple silicon and Intel Macs, and for Linux |
-| **Results in the terminal** | Every scan prints a short table of what it found, before it opens the report |
-| **App cache scan** (`--app-cache`) | For Electron and similar apps: see which known services answered the app on this Mac |
-| **Companies behind an app's own address** | `s-cdn.example.com` can be another company's server. The cache scan names the company, if it is on the list |
-| **Fraud and device-check services** | Sift, Fingerprint, hCaptcha and 12 more are now recognised |
-| **Code that can inspect your device** | See if an app's code is able to capture the screen, watch the keyboard or read a hardware id |
-| **Background items** | See what an app set up to start by itself, and which browser extensions can start it |
+You need a Mac and the Terminal app, in **Applications > Utilities**. Paste one
+line and press Return.
 
-The full list is in the [changelog](CHANGELOG.md). To update, run `brew upgrade`.
-
-## How to use it
-
-You need a Mac and the Terminal app. It is in **Applications > Utilities**.
-Paste one line at a time and press Return.
-
-**1. Install it.** Run the two lines under [Install](#install). They need
-[Homebrew](https://brew.sh).
-
-**2. Scan your Mac.** It reads your apps and browser extensions, then opens a
-report in your browser.
+**Scan every app and browser extension.** A report opens in your browser.
 
 ```sh
 exposure scan
 ```
 
-**3. Read the result.** Each app has the companies found in it, what they do,
-and how strong the proof is.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/terminal-dark.webp">
-  <img src="docs/images/terminal-light.webp" width="480" alt="The table exposure prints in a terminal. ElectronSkeleton ships PostHog, analytics, graded contains with medium confidence, and Sentry, crash reporting, graded contains with high confidence. Skeleton ships Sentry.">
-</picture>
-
-<sub>What a scan of two made-up test apps prints.</sub>
-
-The first app ships PostHog's analytics code. That does not show that the code
-runs. [What the words mean](#what-the-grades-mean) is below.
-
-**4. Scan one app.** Give its path. It also works before you install an app:
-name the app inside the disk image.
+**Scan one app.** This also works before you install it: name the app inside
+the disk image.
 
 ```sh
-exposure scan /Applications/Logseq.app
+exposure scan /Applications/Slack.app
 ```
 
-**5. Scan an app's cache.** This shows which known services answered the app.
+**Scan an app and its cache.** This is how the findings about Claude were made.
 It is off by default, because a cache says what you did with the app.
 
 ```sh
-exposure scan /Applications/Logseq.app --app-cache
+exposure scan /Applications/Claude.app --app-cache
 ```
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/finding-dark.webp">
-  <img src="docs/images/finding-light.webp" width="480" alt="The evidence of one finding. The app's own host is s-cdn.example.com. It answered with a certificate for b-0.hexagon-cdn.com, issued to Sift Science, Inc., in 2 cached answers.">
-</picture>
-
-<sub>The proof of one finding, from a made-up app: its own address answered with
-another company's certificate.</sub>
-
-**Next release:** for Sift, this scan also counts which kinds of data the
-requests carried, such as an account ID or a page title. `--show-titles` shows
-the titles too, on your own screen only.
-
-**6. Compare two scans.** Save one now and one after an update, then see what
-changed.
+**See what an update changed.**
 
 ```sh
 exposure scan --json before.json
@@ -103,8 +142,19 @@ exposure scan --json after.json
 exposure diff before.json after.json
 ```
 
-**7. Do something about a finding.** The report has steps under **What you can
-do**. `exposure` never changes anything itself.
+**Scan an Android app**, on a Mac or on Linux.
+
+```sh
+exposure scan app.apk
+```
+
+There is more in [the guide](docs/guide.md), with real output, and every option
+is in [commands](docs/commands.md). Asking an AI agent to run it? Point it at
+[AGENTS.md](AGENTS.md).
+
+### What you can do about a finding
+
+`exposure` never changes anything itself. The report has steps for each app.
 
 | You see | You can |
 |---|---|
@@ -114,21 +164,19 @@ do**. `exposure` never changes anything itself.
 | A browser extension that can read every site | Limit its sites, or remove it, on the browser's extensions page |
 | Something that starts by itself | Open **System Settings > General > Login Items & Extensions** |
 
-### More you can do
+## What's new in v0.3.0
 
-| To | Run |
-|---|---|
-| Scan an Android app, on any system | `exposure scan app.apk` |
-| Scan a folder of apps | `exposure scan ~/Downloads` |
-| See what one app set up to start by itself | `exposure scan /Applications/Logseq.app --installed-items` |
-| Print every finding and write no report | `exposure scan --table-only` |
-| Get JSON for a script | `exposure scan --json report.json` |
-| Fail a CI build that ships a tracker | `exposure scan app.apk --fail-on headline` |
+- **Ready-made downloads** for Mac and Linux. No compiler needed.
+- **Results in the terminal**, before the report opens.
+- **App cache scan**, `--app-cache`: which known services answered an app.
+- **Companies behind an app's own address**, like the one above.
+- **15 fraud and bot-detection services**, such as Sift and hCaptcha.
+- **Code that can inspect your device**, such as screen capture.
+- **Background items**, `--installed-items`: what an app set up to start by
+  itself.
 
-Each one, with its real output: [the guide](docs/guide.md). Every option:
-[commands](docs/commands.md).
-
-Asking an AI agent to run it? Point it at [AGENTS.md](AGENTS.md).
+To update, run `brew upgrade`. The [changelog](CHANGELOG.md) has the full list,
+and what is coming in the next release.
 
 ## What the grades mean
 
@@ -162,8 +210,8 @@ A report lists the apps you use, so keep it private.
 ## What it cannot see
 
 - **Whether code runs.** It reads files. It does not watch apps.
-- **What is sent.** It sees no network traffic. A cache keeps only
-  some requests, so none found does not prove that none was sent.
+- **Live traffic.** From a cache it sees only the requests the cache kept, so
+  none found does not prove that none was sent.
 - **Companies not on its list.** It knows 63 SDKs and services, and some code
   hides its name. An empty result does not mean an app is clean.
 - **What happens on a company's servers**, such as passing data on.

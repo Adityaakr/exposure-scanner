@@ -1,0 +1,23 @@
+# Slack 4.53.304 for macOS, scanned on 2 January 2027 on one Mac, with a build of main after 0.3.0 (rule pack 10)
+$ exposure scan /Applications/Slack.app --table-only
+App
+  Company
+    What was found  Category          Grade, confidence
+
+Slack 4.53.304 (macOS app)
+  Functional Software, Inc. (Sentry)
+    Sentry          Crash reporting   contains, medium
+  Code that can inspect the device
+    Input monitoring outside the app  contains, medium
+    Open window listing               contains, medium
+    Screen capture                    contains, medium
+  Permissions: 10 (Bluetooth, Camera, Downloads folder and 7 more)
+
+contains: the app ships the code; that does not show that it runs.
+Confidence is how direct the evidence is: high, medium or low.
+
+Not read
+  - what the scanned apps set up outside their bundles to be started without
+    being opened (--installed-items reads it)
+  - the HTTP cache each scanned app keeps in your home folder (--app-cache reads
+    it)

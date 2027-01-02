@@ -1,0 +1,9 @@
+# Public records about s-cdn.anthropic.com, looked up on 2 January 2027
+$ dig +short s-cdn.anthropic.com CNAME
+b-0.hexagon-cdn.com.
+$ curl -s 'https://crt.sh/?d=29084785139' | openssl x509 -noout -subject -dates
+subject= /C=US/ST=California/L=San Francisco/O=Sift Science, Inc./CN=b-0.hexagon-cdn.com
+notBefore=Aug 27 00:00:00 2026 GMT
+notAfter=Mar  6 23:59:59 2027 GMT
+$ curl -s 'https://crt.sh/?d=29084785139' | openssl x509 -noout -text | grep -o DNS:s-cdn.anthropic.com
+DNS:s-cdn.anthropic.com

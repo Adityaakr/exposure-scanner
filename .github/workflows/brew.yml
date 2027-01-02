@@ -83,3 +83,13 @@ jobs:
             echo "poured: $got"
             [ "$got" = "exposure ${tag#v}" ] || { echo "::error::expected 'exposure ${tag#v}', got '$got'"; exit 1; }
           fi
+
+      # The lines the README gives to try what is on main.
+      - name: Install the latest commit on main
+        if: github.event_name != 'pull_request'
+        run: |
+          brew uninstall exposure
+          brew install --HEAD adityaakr/exposure-scanner/exposure
+          exposure --version
+          brew info --json=v2 adityaakr/exposure-scanner/exposure |
+            jq --exit-status '.formulae[0].installed[0].version | startswith("HEAD-")'

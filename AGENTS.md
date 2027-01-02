@@ -797,9 +797,12 @@ Rules a change must keep, most of them enforced by CI:
   fixed budgets.
 - **Fixtures are synthetic only.** Nothing under `tests/fixtures` is a real
   program, and no real app, and no report of a real machine, is ever
-  committed. Real apps that tests need are pinned by URL and SHA-256 and read
-  from a folder outside the repository
-  ([`tests/fixtures/README.md`](tests/fixtures/README.md)).
+  committed. The one exception is the text of a few scans of well-known apps
+  in [`docs/images`](docs/images), which the README and the website show. The
+  owner chose the apps, and each text is read in full before it is committed:
+  it names no account, title, folder or other app of a person. Real apps that
+  tests need are pinned by URL and SHA-256 and read from a folder outside the
+  repository ([`tests/fixtures/README.md`](tests/fixtures/README.md)).
 - **Every rule cites its source.** A rule is a literal and a boundary, no
   regular expression. Every token needs an `https://` source that shows the
   literal in the SDK's own code or its vendor's documentation. Do not copy
