@@ -1409,6 +1409,44 @@ fn coverage_lists_every_app_and_everything_that_was_set_aside() {
     }
 }
 
+/// Something outside the app that no record can name is not the app: only
+/// the note that no cache was found is about the app and no place.
+#[test]
+fn what_lies_outside_the_app_and_cannot_be_named_is_not_called_the_app() {
+    let pack = pack();
+    let row = |collector, reason| {
+        let app = subject(Platform::Macos, "org.example.notes", 1);
+        let note = Record::Coverage(CoverageRecord {
+            v: V1,
+            collector,
+            subject: app.clone(),
+            status: CoverageStatus::Skipped,
+            reason,
+            location: None,
+            bytes: None,
+            count: 1,
+        });
+        let evidence = set([artifact(&app, "Notes", None), note]);
+        let root = render(&[], &evidence, &meta(&pack), &pack);
+        let table = section(&root, "coverage").named("table")[1];
+        let cells = table.named("tbody")[0].named("td");
+        (cells[1].text(), cells[3].text())
+    };
+    let outside = "a file or folder outside the app";
+    for collector in [Collector::MacosInstalledItems, Collector::MacosHttpCache] {
+        let (place, why) = row(collector, CoverageReason::Unreadable);
+        assert_eq!(place, outside);
+        assert!(why.starts_with("Its name holds characters a report does not carry"), "{why}");
+    }
+    let (place, why) = row(Collector::MacosHttpCache, CoverageReason::Link);
+    assert_eq!(place, outside);
+    assert!(why.starts_with("It is a link"), "{why}");
+
+    let (place, why) = row(Collector::MacosHttpCache, CoverageReason::Missing);
+    assert_eq!(place, "the app as a whole");
+    assert!(why.starts_with("No HTTP cache of this app was found"), "{why}");
+}
+
 /// Security review S3: a main executable that is not there says so, and
 /// compiled JavaScript is counted in files, with what not searching it
 /// means.

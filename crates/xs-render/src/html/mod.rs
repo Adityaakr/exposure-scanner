@@ -1440,6 +1440,13 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
             code(page, location.as_str());
         }
         None if folders => page.text(&plural(note.count.into(), "folder there", "folders there")),
+        None if matches!(
+            note.collector,
+            Collector::MacosHttpCache | Collector::MacosInstalledItems
+        ) && note.reason != CoverageReason::Missing =>
+        {
+            page.raw("a file or folder outside the app");
+        }
         None => page.raw("the app as a whole"),
     }
     page.close();
