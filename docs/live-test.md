@@ -104,34 +104,46 @@ hosts the app sent to, and what was not read.
 
 It looks through gzip, deflate, brotli, zstd, base64, hex, percent-encoding,
 text escapes as in JSON, UTF-16, and bytes written as letters or as a list of
-numbers, one inside the other, in HTTP/1.1, HTTP/2, gRPC and WebSocket, and in the bytes of other protocols. A part that
-looks encrypted or is in a format it does not know is listed under "Not read",
-also when the rest of the request could be read. Parts shorter than 257 bytes
-are not listed: almost every request has an id, a key or a signature that
-looks the same.
+numbers, one inside the other, in HTTP/1.1, HTTP/2, gRPC and WebSocket, and in
+the bytes of other protocols.
+
+A part whose bytes look random, as encrypted or compressed ones do, is listed
+under "Not read", also when the rest of the request could be read. Two things
+are neither read nor listed one by one:
+
+- **Text in an encoding not named above**, such as base32 or base85. It looks
+  like any other text. The report says so in a general line.
+- **Random-looking parts shorter than 257 bytes.** Almost every request has an
+  id, a key or a signature that looks the same.
 
 ## What it can never show
 
 - **That something was not sent.** "Not seen" covers only what could be
   read, in this run, for what you did in it. A secret that the app encrypted,
-  hashed or cut into small pieces is not recognised.
+  hashed, cut into small pieces or wrote in an encoding not named above is not
+  recognised.
 - **What a program built with Go 1.26 or older sends, on a Mac.** Such a
   program refuses the run's certificate, always. Its hosts are listed as not
   readable. That does not mean that nothing is sent there: without the test
   it may well send.
 - **What was in traffic it lists under "Not read"**: a connection whose app
-  refused the run's certificate, a body in an unknown format, one too large
+  refused the run's certificate, a body that looks encrypted, one too large
   to search whole, a connection that went around the proxy.
 - **What the run changed.** An app can notice a proxy and behave otherwise.
   Where it refuses the certificate the request is never made, though it
   would be without the test.
-- **Every connection around the proxy.** The app's connections are listed
-  once a second, by asking the system. A shorter one is missed. Looking up
-  a name is not seen at all.
+- **Every connection around the proxy.** Those of the app and of the helpers
+  it started itself are listed once a second, by asking the system. A shorter
+  one is missed. Looking up a name is not seen at all.
+- **What macOS does for the app in processes of its own**, however long it
+  lasts: the connections of a WebKit window, transfers in the background, and
+  programs the app had macOS open. They are not listed by address. The report
+  says so in a general line.
 - **What is sent after the run.** Recording ends five seconds after the app
   has quit, or at once with Ctrl-C. The report says so when the app or a
-  helper was still running then. A helper that had cut itself loose unseen may
-  send later, and only the general line under "Not read" stands for it.
+  helper it knows of was still running then. A helper that had cut itself
+  loose unseen, or a program that macOS started for the app, may send later,
+  and only the general lines under "Not read" stand for it.
 - **What the company does with it**, or what it passes on.
 
 ## Which apps it can read
@@ -146,7 +158,8 @@ the app takes such advice:
 | Go, built with Go 1.27 or later | Yes |
 | Go, built with Go 1.26 or older, on macOS | **No.** It trusts the keychain alone and refuses the certificate. Listed as not readable |
 | Programs that follow `HTTPS_PROXY` and `SSL_CERT_FILE`, such as most of those in Python or that use OpenSSL | Yes |
-| Apps that use Apple's own networking | No: it takes the proxy from the system's settings, which are left alone. Listed as around the proxy when a connection lasts |
+| Apps that use Apple's own networking | No: it takes the proxy from the system's settings, which are left alone. A connection that lasts is listed as around the proxy, but only when the app or a helper it started holds it |
+| A WebKit window, as in apps built with Tauri, and transfers in the background | **No, and not listed.** macOS makes these connections in processes of its own |
 | Apps that accept only their own certificate | No. Listed as not readable |
 
 The first four rows were each checked with a made-up app on macOS. Many
@@ -167,7 +180,7 @@ would trust it.
 | **The app gets an empty profile** | A home folder and, for Electron and Chromium, a data folder of the run. Variables of your terminal that may hold keys are not handed on. An app can still find your real home folder if it looks for it |
 | **Nothing of what is sent is kept** | Headers and bodies are searched in memory. No file, no message and no report holds a cookie, a token, an account or a piece of a body |
 | **Everything is in one folder**, `/tmp/exposure-live-…`, that only you can open | It is removed at the end, after Ctrl-C, and when `exposure-live` is killed. If its helper is killed as well, the next run removes it |
-| **The app and its helpers are stopped** when the run ends | Helpers are looked for once a second. One that cuts itself loose from the app sooner than that may go on running. What it sends within five seconds of the app quitting is recorded, what it sends later is not |
+| **The app and its helpers are stopped** when the run ends | Helpers are looked for once a second. One that cuts itself loose from the app sooner than that may go on running, and so may a program it had macOS open. What it sends within five seconds of the app quitting is recorded, what it sends later is not |
 | **No `sudo`** | Nothing here needs it |
 
 The report names the hosts an app talked to. Treat it as private, like a

@@ -253,12 +253,12 @@ struct NotRead {
     silent: BTreeMap<String, u64>,
     /// Connections to servers that did not answer, by host.
     unreachable: BTreeMap<String, u64>,
-    /// Addresses the app was connected to without the proxy. `None` when it
-    /// could not be checked.
+    /// Addresses the app, or a helper it started itself, was connected to
+    /// without the proxy. `None` when it could not be checked.
     around: Option<Vec<String>>,
     /// The recorder failed on a part, or ended before the run did.
     incomplete: bool,
-    /// The app or a helper of it still ran when the run ended.
+    /// The app or a helper it started itself still ran when the run ended.
     cut_short: bool,
     /// The app ended with an error, so it may not have done what it does.
     app_failed: bool,
@@ -494,7 +494,8 @@ impl Report {
         out.push_str(
             "\nBytes are those of bodies and messages as they were sent, without headers.\n\
              A secret that was not seen may still have been sent: in something listed under\n\
-             \"Not read\", encrypted or hashed, later, or by another way of using the app.\n",
+             \"Not read\", encrypted, hashed or written in another encoding, later, or by another\n\
+             way of using the app.\n",
         );
         out
     }
@@ -562,11 +563,20 @@ impl Report {
                     ));
                 }
                 lines.push(String::from(
-                    "connections without the proxy are looked for once a second: a shorter one \
-                     is missed",
+                    "connections without the proxy are looked for once a second, in the app and \
+                     the helpers it started itself: a shorter one is missed",
                 ));
             }
         }
+        lines.push(String::from(
+            "what macOS does for the app in processes of its own is not seen, however long it \
+             lasts: the connections of a WebKit window, transfers in the background, and \
+             programs the app had macOS open. They may have sent data, and may still be running",
+        ));
+        lines.push(String::from(
+            "text in an encoding this program does not know is not recognised and not listed: a \
+             secret written that way is missed",
+        ));
         lines
     }
 
@@ -736,8 +746,13 @@ mod tests {
 
     #[test]
     fn what_was_not_seen_is_never_said_to_be_unsent_or_safe() {
-        let (on, off) = (report("on", ON), report("off", ""));
+        let (mut on, off) = (report("on", ON), report("off", ""));
+        on.not_read.around = Some(Vec::new());
         let compared = compare(&on, &off);
+        for limit in ["WebKit window", "text in an encoding this program does not know"] {
+            assert!(on.to_text().contains(limit) && off.to_text().contains(limit), "{limit}");
+            assert_eq!(compared.matches(limit).count(), 2, "{limit}: {compared}");
+        }
         assert!(compared.contains("us.i.posthog.com: seen once, then not seen"), "{compared}");
         assert!(compared.contains("us.i.posthog.com: 90 in 1, then none seen"), "{compared}");
         assert!(off.to_text().contains("not seen in what could be read"));
