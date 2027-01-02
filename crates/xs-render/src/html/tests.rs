@@ -343,6 +343,8 @@ fn a_file_that_only_names_the_app_is_given_as_the_reason_for_medium_confidence()
     let (_, reason) = text.split_once("Confidencemedium: ").unwrap_or_else(|| panic!("{text}"));
     let (reason, _) = reason.split_once("Kinds of evidence").unwrap_or((reason, ""));
     assert!(reason.contains("a file outside the app that only names it"), "{reason}");
+    // It is no file of the app, so the page gives it no kind of one.
+    assert!(!text.contains("Kind of file"), "{text}");
 
     let terms = root.descendants().into_iter().find(|e| e.has_class("terms")).unwrap().text();
     assert!(terms.contains("or for a file outside the app that only names it, low"), "{terms}");
@@ -1442,6 +1444,9 @@ fn what_lies_outside_the_app_and_cannot_be_named_is_not_called_the_app() {
     let (place, why) = row(Collector::MacosHttpCache, CoverageReason::Link);
     assert_eq!(place, outside);
     assert!(why.starts_with("It is a link"), "{why}");
+
+    let (place, _) = row(Collector::MacosHttpCache, CoverageReason::UnlistedHost);
+    assert_eq!(place, "the app's cache, in your home folder");
 
     let (place, why) = row(Collector::MacosHttpCache, CoverageReason::Missing);
     assert_eq!(place, "the app as a whole");

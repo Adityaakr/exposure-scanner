@@ -1255,7 +1255,11 @@ fn evidence_item(page: &mut Markup, id: &RecordId, edge: &EdgeRecord) {
         fact(page, "On this Mac", |page| page.raw(words::state_words(state)));
     }
     fact(page, "Count", |page| page.text(&words::count_words(proof.region, proof.count)));
-    fact(page, "Kind of file", |page| page.raw(words::scope_words(proof.scope)));
+    // The kind tells the app's own code from a library's. What is outside the
+    // app is neither.
+    if !matches!(edge.collector, Collector::MacosHttpCache | Collector::MacosInstalledItems) {
+        fact(page, "Kind of file", |page| page.raw(words::scope_words(proof.scope)));
+    }
     fact(page, "Grade", |page| grade_badge(page, edge.grade));
     fact(page, "Record", |page| record_link(page, id));
     page.raw("</dl>\n");
@@ -1440,6 +1444,9 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
             code(page, location.as_str());
         }
         None if folders => page.text(&plural(note.count.into(), "folder there", "folders there")),
+        None if note.reason == CoverageReason::UnlistedHost => {
+            page.raw("the app's cache, in your home folder");
+        }
         None if matches!(
             note.collector,
             Collector::MacosHttpCache | Collector::MacosInstalledItems
