@@ -1,6 +1,6 @@
 # Releasing
 
-A release is a tagged commit of `main`. From the release after v0.2.0 it
+A release is a tagged commit of `main`. From v0.3.0 on it
 also carries ready-made binaries, which the `release` workflow
 ([`.github/workflows/release.yml`](../.github/workflows/release.yml)) builds
 from the tag and attaches. Nobody builds or uploads a binary by hand.
@@ -76,6 +76,10 @@ Between steps 1 and 2 the formula names a tag that does not exist yet, so
 tag as soon as the pull request is merged. Between steps 2 and 4 Homebrew
 builds the new tag from source, as it did for every release up to v0.2.0.
 
+The website describes the current release: `site/README.md` says what to
+change there in step 1, and [deploy.md](deploy.md) how to publish it after
+step 3.
+
 ## What the workflow checks before it attaches anything
 
 - **One result.** `cargo xtask dist` exports the tagged commit twice, to
@@ -95,10 +99,12 @@ builds the new tag from source, as it did for every release up to v0.2.0.
   the bottle from a formula written for those files, on macOS and on Linux
   where the runner has Homebrew.
 
-On a pull request that changes the workflow, `xtask/`, `install.sh`, the
-formula, `Cargo.toml`, `Cargo.lock` or the toolchain, and on demand, all of
-that runs on the commit at hand and the job that attaches files does not: a
-dry run. What it built is kept for a week as the run's `release` artifact.
+On a pull request that changes the workflow, `xtask/src/dist.rs`,
+`xtask/src/formula.rs`, `install.sh`, `Cargo.toml` or the toolchain, every
+night on `main`, and on demand, all of that runs on the commit at hand and
+the job that attaches files does not: a dry run. What it built is kept for a
+week as the run's `release` artifact. A nightly dry run that fails opens an
+issue.
 
 ## Building a release again
 

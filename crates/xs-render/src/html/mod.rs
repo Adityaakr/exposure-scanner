@@ -1229,7 +1229,9 @@ fn scope(page: &mut Markup, meta: &ReportMeta, evidence: &EvidenceSet) {
             page.text(&scope.words(&unread));
             page.raw(".");
             for also in &meta.also_read {
-                page.raw(" It also read ");
+                page.raw(" It ");
+                page.text(also.verb());
+                page.raw(" ");
                 page.text(also.words());
                 page.raw(".");
             }
@@ -1351,7 +1353,10 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
     page.close();
     page.element("td", &[], words::status_words(note.status));
     page.open("td", &[]);
-    page.raw(words::reason_words(note.reason));
+    page.raw(match (note.collector, note.reason) {
+        (Collector::MacosHttpCache, CoverageReason::Missing) => words::NO_CACHE_FOUND,
+        (_, reason) => words::reason_words(reason),
+    });
     if let Some(bytes) = note.bytes {
         page.raw(" Size: ");
         page.text(&words::size_words(bytes));

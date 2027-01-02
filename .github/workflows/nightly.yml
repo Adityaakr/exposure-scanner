@@ -2,11 +2,12 @@ name: nightly
 
 # What is too slow or too costly for every change: the whole negative-control
 # corpus, and the reproducible-build check on both platforms (design report,
-# section 9, tasks 13 and 14). It runs nightly, on merges and on demand, and
-# on pull requests that change this workflow, the corpus or the build.
+# section 9, tasks 13 and 14). It runs nightly and on demand, and on pull
+# requests that change this workflow, the corpus or the build. The long
+# fuzzing is the nightly run of ci.yml, and the dry run of a release the
+# nightly run of release.yml. nightly-report.yml opens an issue when one of
+# them fails.
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "41 2 * * *"
   workflow_dispatch:
@@ -28,6 +29,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   negative-corpus:
@@ -40,15 +42,6 @@ jobs:
 
       - name: Install the pinned toolchain
         run: rustup toolchain install || rustup show
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: linux-
 
       # Apps are pinned by hash and never stored in the repository. The
       # cache spares their publishers a download on every run.

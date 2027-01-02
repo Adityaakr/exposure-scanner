@@ -476,7 +476,7 @@ fn collect<'c>(
             }
         }
         for (app, folders) in apps.iter().zip(assigned) {
-            let read = webcache::read(app, &folders, matchers);
+            let read = webcache::read(app, &folders, refused.is_none(), matchers);
             stats.cached_apps += u64::from(read.found);
             stats.cache_entries += read.entries;
             for record in read.records {

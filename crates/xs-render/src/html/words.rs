@@ -274,6 +274,11 @@ pub(crate) const fn example_label(matcher: MatcherKind) -> &'static str {
     }
 }
 
+/// What is said of an app whose HTTP cache was looked for and not found.
+pub(crate) const NO_CACHE_FOUND: &str = "No HTTP cache of this app was found where the scan looks \
+     for one, so this report does not show who the app contacted. An app that is not built on \
+     Chromium keeps its cache elsewhere.";
+
 /// Why something was not covered, in plain words.
 pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
     match reason {

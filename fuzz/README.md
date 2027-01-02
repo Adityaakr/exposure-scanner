@@ -31,7 +31,8 @@ entry point for bytes in memory.
 
 ```console
 $ cargo install cargo-fuzz --version 0.13.2 --locked
-$ fuzz/run.sh 60        # every target for 60 s
+$ fuzz/run.sh 60        # every target for 60 s, one after the other
+$ fuzz/run.sh 60 4      # the same, four side by side
 ```
 
 `run.sh` seeds each target from the committed fixture package and app
@@ -52,4 +53,6 @@ repository root. This package is a workspace of its own, so neither the
 nightly toolchain nor the libFuzzer runtime can reach the scanner's lock
 file or its dependency checks.
 
-CI runs `fuzz/run.sh 60` on every change.
+CI runs `fuzz/run.sh 30 4` on every pull request and `fuzz/run.sh 300 4`
+every night. When a target fails there, the input that made it fail is in the
+run's `fuzz-artifacts` artifact.

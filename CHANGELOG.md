@@ -4,7 +4,7 @@ All notable changes to `exposure` are listed here. The project follows
 [Semantic Versioning](https://semver.org); while the version is 0.x, a minor
 version can change commands, the report format or the evidence format.
 
-## Unreleased
+## 0.3.0 (2027-01-02)
 
 What a scan misses when it only asks which SDKs an app ships: code that
 inspects the device, services that score a device for fraud, and third
@@ -13,7 +13,13 @@ its sources and what is still not covered, is
 [docs/hidden-modules.md](docs/hidden-modules.md).
 
 And getting the scanner without building it: this is the first release with
-ready-made binaries.
+ready-made binaries. Install with Homebrew, or with `install.sh` from the
+release ([Install](https://github.com/Adityaakr/exposure-scanner#install)).
+
+What a grade proves is unchanged. `contains` is code in an app's files: it
+does not show that the code runs. `contacts`, which this release reports for
+the first time, is an answer the app's own cache holds from a host: it shows
+that the service was reached, and not what was sent, when or how often.
 
 ### Added
 
@@ -58,10 +64,15 @@ ready-made binaries.
   the query parameters, the DNS aliases and the name and organization on the
   certificate; never a page, a cookie, a header or the value of a parameter.
   A host is kept only if a rule names it or it is under the app's own domain.
+  The name of a partition, which can be an account name or an email address,
+  is never kept: a report says `<partition>`. An app no cache was found for
+  has a coverage note that says so.
   This is the first evidence graded `contacts`.
 - **A third party behind a first-party name** (`cloaked_host`): a host under
   the app's own domain that a name under another domain answers for, by a DNS
-  alias or by its certificate. The report names the app's host, the domain
+  alias, or by its certificate when an alias or a rule agrees with it: a
+  certificate shared by the customers of a hosting platform is named after any
+  one of them, and that one is not named. The report names the app's host, the domain
   that answers, the company when the rule pack lists one, and the proof; when
   it lists none it does not call the domain a third party: it says that who
   runs it is not known and that it may be the publisher's own. Eighteen rules for
@@ -79,7 +90,9 @@ ready-made binaries.
   `/Library/LaunchDaemons`, helper tools in `/Library/PrivilegedHelperTools`,
   and Native Messaging manifests in the folders of browsers, with the
   extension ids each lets in and whether that browser and that extension are
-  there; and the login items, jobs and helper tools a bundle ships. Each is an
+  there; and the login items, jobs and helper tools a bundle ships. A folder
+  that is no known browser's is written as `<folder>`, since a person may have
+  named it. Each is an
   access claim in the new category `background`. Read by a scan without a
   `PATH`, and for a `PATH` with `--installed-items`. A file is reported for an
   app only when it names that app. A folder there that the system keeps

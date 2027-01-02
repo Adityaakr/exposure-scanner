@@ -23,6 +23,9 @@ use xs_model::report::AlsoRead;
 use xs_model::{EvidenceSet, MatcherKind, Pack, Sha256Digest};
 
 const CACHE: &str = "Library/Application Support/Example/Cache/Cache_Data";
+/// The place a record names for the cache of any partition.
+const PARTITION_CACHE: &str =
+    "Library/Application Support/Example/Partitions/<partition>/Cache/Cache_Data";
 const ID_A: &str = "abcdefghijklmnopabcdefghijklmnop";
 const ID_B: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
 
@@ -497,32 +500,83 @@ fn one_cached_answer_counts_once_however_many_of_its_names_say_the_same() {
     );
 }
 
+/// By the alias, which says who answers, and by the certificate because the
+/// alias agrees with it: the next test has the certificate alone.
 #[test]
 fn a_host_answered_by_a_party_nobody_lists_is_still_reported() {
     let mut machine = Machine::new();
-    let certificate = x509::build::certificate(None, Some("*.unlisted-vendor.example"));
-    machine.entry(&answered("1/0/https://t.example.com/collect", &[&certificate], None));
+    let certificate = x509::build::certificate(None, Some("*.unlisted.example.org"));
+    machine.entry(&answered(
+        "1/0/https://t.example.com/collect",
+        &[&certificate],
+        Some(&["t.example.com", "edge-7.unlisted.example.org"]),
+    ));
     let evidence = machine.cache();
     let found = edges(&evidence, Collector::MacosHttpCache);
-    assert_eq!(found.len(), 1);
-    let edge = found[0];
+    for edge in &found {
+        assert_eq!((edge.object.kind, edge.object.id.as_str()), (ObjectKind::Host, "example.org"));
+        assert_eq!(edge.proof.token, "t.example.com");
+    }
+    let mut names: Vec<_> =
+        found.iter().map(|edge| (edge.proof.matcher, edge.proof.example.as_deref())).collect();
+    names.sort();
     assert_eq!(
-        (edge.object.kind, edge.object.id.as_str()),
-        (ObjectKind::Host, "unlisted-vendor.example")
+        names,
+        [
+            (MatcherKind::CacheAlias, Some("edge-7.unlisted.example.org")),
+            (MatcherKind::CacheCertificate, Some("unlisted.example.org")),
+        ]
     );
-    assert_eq!(edge.proof.matcher, MatcherKind::CacheCertificate);
-    assert_eq!(edge.proof.token, "t.example.com");
-    assert_eq!(edge.proof.example.as_deref(), Some("unlisted-vendor.example"));
+}
+
+/// A hosting platform puts many customers on one certificate and names it
+/// after one of them, so the name alone does not say who answers. Seen in
+/// public on 2027-01-02: a status page of one company with a certificate
+/// named after another company's.
+#[test]
+fn a_certificate_alone_does_not_say_who_answers() {
+    let other = x509::build::certificate(None, Some("status.other-customer.example"));
+    // A name the rule of the service holds, as a shared certificate has it
+    // when the service is a customer of the platform too.
+    let service =
+        x509::build::certificate(Some("Riskcheck, Inc."), Some("status.riskcheck.example.net"));
+    let platform = ["status.example.com", "z5s8.pages.example.org"];
+    let page = "1/0/https://status.example.com/";
+
+    for (certificate, aliases, expected) in [
+        (&other, None, &[][..]),
+        (&other, Some(&["status.example.com"][..]), &[]),
+        (&other, Some(&platform[..]), &[(MatcherKind::CacheAlias, "example.org")]),
+        (&service, Some(&platform[..]), &[(MatcherKind::CacheAlias, "example.org")]),
+        // No alias leads anywhere else, and the rule says that the service
+        // answers from there: a host that is the service's by its address.
+        (&service, None, &[(MatcherKind::CacheCertificate, "example.net")]),
+        (
+            &service,
+            Some(&["status.example.com"][..]),
+            &[(MatcherKind::CacheCertificate, "example.net")],
+        ),
+    ] {
+        let mut machine = Machine::new();
+        machine.entry(&answered(page, &[certificate], aliases));
+        let evidence = machine.cache();
+        let found: Vec<(MatcherKind, &str)> = edges(&evidence, Collector::MacosHttpCache)
+            .iter()
+            .map(|edge| (edge.proof.matcher, edge.object.id.as_str()))
+            .collect();
+        assert_eq!(found, expected, "{aliases:?}");
+    }
 }
 
 /// An entry whose fields after the certificate cannot be read still gives
 /// its certificate, and the scan says that its aliases are not known
-/// instead of passing for a cache that was read to the end.
+/// instead of passing for a cache that was read to the end. The certificate
+/// is a service's that a rule names, since no other counts by itself.
 #[test]
 fn an_entry_read_only_as_far_as_its_certificate_is_a_coverage_note() {
     let mut machine = Machine::new();
-    let certificate = x509::build::certificate(None, Some("*.unlisted-vendor.example"));
-    let aliases = ["t.example.com", "other-vendor.example"];
+    let certificate = x509::build::certificate(None, Some("b-0.riskcheck.example.net"));
+    let aliases = ["t.example.com", "b-0.riskcheck.example.net"];
     let chain: [&[u8]; 1] = [&certificate];
     let entry = answered("1/0/https://t.example.com/collect", &chain, Some(&aliases));
     machine.entry(&entry);
@@ -545,8 +599,9 @@ fn an_entry_read_only_as_far_as_its_certificate_is_a_coverage_note() {
     assert_eq!(
         found,
         [
-            (MatcherKind::CacheAlias, "other-vendor.example", 1),
-            (MatcherKind::CacheCertificate, "unlisted-vendor.example", 2),
+            (MatcherKind::CacheHost, "sdk/riskcheck", 1),
+            (MatcherKind::CacheAlias, "example.net", 1),
+            (MatcherKind::CacheCertificate, "example.net", 2),
         ]
     );
     assert_eq!(
@@ -679,7 +734,8 @@ fn partitions_are_read_and_what_cannot_be_read_is_said() {
     let outcome = machine.scan_with(true, false);
     let found = edges(&outcome.evidence, Collector::MacosHttpCache);
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].proof.location.as_str(), partition);
+    // The place says that it is a partition, and not which.
+    assert_eq!(found[0].proof.location.as_str(), PARTITION_CACHE);
     assert_eq!(outcome.stats.cache_entries, 1);
     let mut told = gaps(&outcome.evidence, Collector::MacosHttpCache);
     told.sort();
@@ -689,11 +745,121 @@ fn partitions_are_read_and_what_cannot_be_read_is_said() {
             (
                 CoverageStatus::Skipped,
                 CoverageReason::UnsupportedFormat,
-                Some("Library/Application Support/Example/Partitions/old/Cache".to_owned()),
+                Some("Library/Application Support/Example/Partitions/<partition>/Cache".to_owned()),
                 1,
             ),
             (CoverageStatus::Unrecognized, CoverageReason::ParseError, Some(CACHE.to_owned()), 2),
         ]
+    );
+}
+
+/// An app can name a partition after an account or an email address. The
+/// name opens the folder and reaches no record. What the partitions hold is
+/// then told of one place, so it is added up: equal records would be one,
+/// and the count of all but one partition would be lost.
+#[test]
+fn the_name_of_a_partition_reaches_no_record_and_partitions_are_added_up() {
+    let evidence_with = |names: [&str; 5]| {
+        let mut machine = Machine::new();
+        let support = "Library/Application Support/Example/Partitions";
+        let vendor = answered("1/0/https://x.riskcheck.example.net/a", &[], None);
+        let own = answered(
+            "1/0/https://status.example.com/",
+            &[],
+            Some(&["hosted.elsewhere.example.org"]),
+        );
+        let [first, second, damaged, old, older] = names;
+        // Two partitions that hold the same, one of them once more.
+        for (name, times) in [(first, 1), (second, 2)] {
+            for _ in 0..times {
+                machine.entry_in(&format!("{support}/{name}/Cache/Cache_Data"), &vendor);
+                machine.entry_in(&format!("{support}/{name}/Cache/Cache_Data"), &own);
+            }
+        }
+        // A damaged entry in two of them, and two in the older format.
+        for name in [first, damaged] {
+            let place = machine.home.join(support).join(name).join("Cache/Cache_Data");
+            write(&place.join("00000000000000aa_0"), [0x55; 64]);
+        }
+        for name in [old, older] {
+            write(&machine.home.join(support).join(name).join("Cache/data_0"), b"blockfile");
+        }
+        let outcome = machine.scan_with(true, false);
+        assert_eq!((outcome.stats.cached_apps, outcome.stats.cache_entries), (1, 6));
+        assert_eq!(outcome.evidence, machine.scan_with(true, false).evidence);
+        outcome.evidence
+    };
+    let evidence = evidence_with([
+        "canary.person@example.test",
+        "persist-canary",
+        "canary damaged",
+        "canary-old",
+        "canary-older",
+    ]);
+    assert!(!format!("{evidence:?}").contains("canary"));
+    assert!(!serde_json::to_string(&evidence).unwrap().contains("canary"));
+
+    let mut told: Vec<_> = edges(&evidence, Collector::MacosHttpCache)
+        .iter()
+        .map(|edge| {
+            assert_eq!(edge.proof.location.as_str(), PARTITION_CACHE);
+            (edge.object.id.as_str(), edge.proof.token.as_str(), edge.proof.count)
+        })
+        .collect();
+    told.sort_unstable();
+    assert_eq!(
+        told,
+        [("example.org", "status.example.com", 3), ("sdk/riskcheck", "riskcheck.example.net", 3)]
+    );
+    let mut notes = gaps(&evidence, Collector::MacosHttpCache);
+    notes.sort();
+    assert_eq!(
+        notes,
+        [
+            (
+                CoverageStatus::Skipped,
+                CoverageReason::UnsupportedFormat,
+                Some(PARTITION_CACHE.trim_end_matches("/Cache_Data").to_owned()),
+                2,
+            ),
+            (
+                CoverageStatus::Unrecognized,
+                CoverageReason::ParseError,
+                Some(PARTITION_CACHE.to_owned()),
+                2,
+            ),
+        ]
+    );
+
+    // The evidence is the same whatever the partitions are called, so their
+    // names and the order they come in tell nothing either.
+    assert_eq!(evidence, evidence_with(["5", "4", "3", "2", "1"]));
+}
+
+/// A partition the system refuses is said to be there and unread, without
+/// its name.
+#[cfg(unix)]
+#[test]
+fn partitions_the_system_refuses_are_counted_and_not_named() {
+    let machine = Machine::new();
+    let partitions = machine.home.join("Library/Application Support/Example/Partitions");
+    let locked =
+        [partitions.join("canary.person@example.test/Cache"), partitions.join("canary-two/Cache")];
+    let binds = locked.each_ref().map(|folder| lock(folder, 0o000)) == [true; 2];
+    let evidence = binds.then(|| machine.cache());
+    for folder in &locked {
+        unlock(folder);
+    }
+    let Some(evidence) = evidence else { return };
+    assert!(!format!("{evidence:?}").contains("canary"));
+    assert_eq!(
+        gaps(&evidence, Collector::MacosHttpCache),
+        [(
+            CoverageStatus::Skipped,
+            CoverageReason::NoPrivilege,
+            Some(PARTITION_CACHE.trim_end_matches("/Cache_Data").to_owned()),
+            2,
+        )]
     );
 }
 
@@ -1308,7 +1474,11 @@ fn the_name_of_a_bundle_folder_gives_an_app_no_data_folder() {
     machine.install("Applications/Tools/Example.app", "org.example.tool", "Tool", "Tool");
     let outcome = machine.scan_with(true, false);
     assert_eq!(cached_for(&outcome.evidence), ["com.example.app"]);
-    assert_eq!(gaps(&outcome.evidence, Collector::MacosHttpCache), []);
+    // The other app has no cache, which is said of it.
+    assert_eq!(
+        gaps(&outcome.evidence, Collector::MacosHttpCache),
+        [(CoverageStatus::Skipped, CoverageReason::Missing, None, 1)]
+    );
 
     let alone = machine.without_the_first().scan_with(true, false);
     assert_eq!(cached_for(&alone.evidence), [""; 0]);

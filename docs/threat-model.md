@@ -94,7 +94,8 @@ own report, cache and files, and nothing here tries to stop them.
   asar), the readers of what an app keeps and sets up outside its bundle (an
   HTTP cache entry and its certificate, a launchd job file, a Native
   Messaging manifest), and the Android collector as a whole run under libFuzzer with the
-  address sanitizer in CI, and every parser runs under property tests with
+  address sanitizer in CI, briefly on every pull request and for longer every
+  night, and every parser runs under property tests with
   arbitrary and damaged input. The macOS collector as a whole has no fuzz
   target yet: it reads files from disk, and has no entry point for bytes in
   memory.
@@ -130,6 +131,16 @@ and fuzzed, and both are held to less than they could read:
   recorded at all.
 - **No path of the machine.** A record names a place from the home folder
   on, or from the root of the disk on, never the home folder itself.
+- **No name of a folder a person may have chosen.** Of a browser's folder
+  only a name that is the same on every Mac is written; any other folder
+  that holds Native Messaging manifests is `<folder>`. A program path with a
+  `..` in it is nobody's, so it cannot carry the name of a home folder into
+  a report.
+- **No name of a partition.** An app can name a partition of its cache after
+  an account or an email address. The name opens the folder; everything that
+  is kept or printed says `<partition>` instead. A test names one after an
+  address and searches every report, the terminal and the results cache for
+  it.
 - **Not part of an app's identity, and not kept.** These records never enter
   the results cache and do not change an app's digest.
 

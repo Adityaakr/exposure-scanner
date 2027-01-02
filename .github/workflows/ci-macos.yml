@@ -1,9 +1,11 @@
 name: ci-macos
 
 # macOS on Apple silicon is the first supported platform, so the scanner is
-# built and tested there too. To keep the cost down in a private repository
-# this runs on merges, nightly and on demand, and on pull requests only when
-# the workflows or the toolchain change (design report, section 10.2).
+# built and tested there too: on every merge, nightly and on demand, and on a
+# pull request only when this workflow or the toolchain changes. A pull
+# request does not wait for it otherwise, because a macOS runner can take ten
+# minutes to start. nightly-report.yml opens an issue when a run on main
+# fails.
 on:
   push:
     branches: [main]
@@ -12,19 +14,20 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - ".github/workflows/**"
+      - ".github/workflows/ci-macos.yml"
       - "rust-toolchain.toml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-macos-${{ github.ref }}
+  group: ci-macos-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   macos:
@@ -39,15 +42,6 @@ jobs:
 
       - name: Install the pinned toolchain
         run: rustup toolchain install || rustup show
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: macos-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: macos-
 
       - name: Tests (determinism, honesty, hostile inputs, pack lints)
         run: cargo test --locked --workspace --all-features
@@ -72,7 +66,6 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: |
-          trap 'rm -rf target/difftest' EXIT
           expect=""
           if ! git diff --quiet "$BASE" HEAD -- rules ':(glob)tests/fixtures/**/*.report.*'; then
             expect="--expect-changes"
