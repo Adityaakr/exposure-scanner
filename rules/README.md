@@ -205,8 +205,9 @@ fetched from there on this device.
 - Name only hosts that serve a script or take a beacon. An app that shows web
   pages caches them too, so a host a person opens, such as
   `www.facebook.com` or a vendor's sign-in page, would name the vendor for a
-  visit to its site. Leave out a host that only takes POST requests, which
-  a cache does not keep, and one that serves another product too. Which rules
+  visit to its site. Leave out a host that serves another product too. A host
+  that only takes POST requests is of no use here, because a cache does not
+  keep them: it need not be listed, and does no harm where it is. Which rules
   have no `cache_host`, and why, is in
   [What a scan reads](../docs/scanning.md#an-apps-own-http-cache).
 - A `cache_host` token may be a bare registrable domain, unlike a content
