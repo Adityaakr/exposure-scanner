@@ -87,26 +87,25 @@ Ask the person before you install or upgrade anything. The supported lines
 (details: [README, Install](README.md#install)):
 
 ```sh
-# Homebrew, macOS or Linux: the latest release, built from source
+# Homebrew, macOS or Linux: the latest release's ready-made binary
 brew tap Adityaakr/exposure-scanner https://github.com/Adityaakr/exposure-scanner
 brew install adityaakr/exposure-scanner/exposure
-# Homebrew: the latest commit on main instead
+# Homebrew: the latest commit on main instead, built from source
 brew install --HEAD adityaakr/exposure-scanner/exposure
 
 # cargo, Rust 1.97 or later: the latest commit on main, into ~/.cargo/bin
 cargo install --git https://github.com/Adityaakr/exposure-scanner --locked exposure
 # cargo: the release instead
-cargo install --git https://github.com/Adityaakr/exposure-scanner --locked exposure --tag v0.2.0
+cargo install --git https://github.com/Adityaakr/exposure-scanner --locked exposure --tag v0.3.0
 
 # from a clone: gives target/release/exposure
 cargo build --release --package exposure
 ```
 
-v0.2.0, the current release, has no ready-made binaries: each of these
-lines builds from source, which takes a minute or two and needs a compiler
-(Homebrew brings its own). From the release after v0.2.0, the two `brew`
-lines download the binary the release carries for the machine instead, in
-seconds, and [`install.sh`](install.sh) installs one without Homebrew, into
+The first two `brew` lines download the binary that v0.3.0, the current
+release, carries for the machine, in seconds. The other lines build from
+source, which takes a minute or two and needs a compiler (Homebrew brings its
+own). [`install.sh`](install.sh) installs the binary without Homebrew, into
 `~/.local/bin`, after checking it against the release's checksums and
 without `sudo`. Both are in [README, Install](README.md#install), with the
 steps to download and check a binary by hand. Do not pipe the installer
@@ -114,20 +113,21 @@ into a shell on a person's machine without asking: offer to show it first.
 
 ```console
 $ exposure --version
-exposure 0.2.0
+exposure 0.3.0
 $ exposure --help | grep -c -e '--app-cache'
 2
 $ exposure rules show | sed -n '2p'
 89 rules
 ```
 
-`--version` prints `exposure 0.2.0` for the v0.2.0 release and for `main`
-alike, so it does not tell them apart. The other two lines do:
+An older build lacks some of what this file describes. `main` prints the
+version of the last release until the next one is cut, so `--version` does
+not tell those two apart. The other two lines show what a build has:
 
 | Build | `--app-cache` in `--help` | Rules | Has |
 |---|---|---|---|
-| v0.2.0 (the two `brew` lines) | 0 | 48 | `scan`, `report`, `diff`, `rules`, `--json`, `--html`, `--no-open`, `--no-cache`, `--threads`, `--fail-on` |
-| `main` | 2 | 89 or more | The same, and the findings table with `--no-table` and `--table-only`, `--app-cache`, `--installed-items`, and the rules for fraud and bot detection, delivery networks and code that can inspect the device |
+| `exposure 0.2.0` | 0 | 48 | `scan`, `report`, `diff`, `rules`, `--json`, `--html`, `--no-open`, `--no-cache`, `--threads`, `--fail-on` |
+| `exposure 0.3.0` | 2 | 89 or more | The same, and the findings table with `--no-table` and `--table-only`, `--app-cache`, `--installed-items`, and the rules for fraud and bot detection, delivery networks and code that can inspect the device |
 | `exposure 0.1.0` | 0 | 48 | No `diff` and no `--fail-on`: upgrade |
 
 When the installed build lacks an option, the command exits with status 2
@@ -226,16 +226,16 @@ plain text.
 |---|---|
 | 0 | Done, and no `--fail-on` condition was met |
 | 1 | An error: a path that does not exist or is not something to scan, a file that cannot be written, a saved report that was edited, a `--fail-on` id the rule pack does not have |
-| 2 | A command line that is not understood. Standard error has the mistake, then the command lines and a pointer to `--help` (v0.2.0: the whole usage text) |
+| 2 | A command line that is not understood. Standard error has the mistake, then the command lines and a pointer to `--help` (0.2.0: the whole usage text) |
 | 3 | Done, the reports are written, and a `--fail-on` condition was met |
 
 Status 0 does not mean "nothing found", and status 3 is not a failure of the
 tool. One app that cannot be read does not stop a scan: it becomes a
 coverage note in the report.
 
-Always give a command. `exposure` with nothing after it scans nothing: on
-`main` it prints a few lines for a person on how to start and exits with
-status 0, and in v0.2.0 it is a mistake, status 2.
+Always give a command. `exposure` with nothing after it scans nothing: it
+prints a few lines for a person on how to start and exits with status 0. In
+0.2.0 it is a mistake, status 2.
 
 ```console
 $ exposure scan tests/fixtures/macos --no-table --json macos.json --fail-on headline
@@ -380,7 +380,7 @@ What the scan covered, and its headline:
 
 ```console
 $ jq -c '{schema, version: .scanner.version, rules: .packs[0].version, scope, also_read: (.also_read // []), headline}' fixtures.json
-{"schema":"exposure-report/1","version":"0.2.0","rules":9,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
+{"schema":"exposure-report/1","version":"0.3.0","rules":9,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
 $ jq -c '{scope, also_read: (.also_read // []), headline}' notes.json
 {"scope":"given","also_read":["installed_items","app_cache"],"headline":{"apps_third_party":0,"companies_contacts":0,"companies_contains":0}}
 ```
@@ -695,7 +695,7 @@ can show.
   at, at most six findings of each. `--table-only` and the JSON report have
   all of them.
 - **`--version` does not tell the release from `main`**
-  ([above](#install-and-check)), and v0.2.0 has 48 rules.
+  ([above](#install-and-check)), and 0.2.0 has 48 rules.
 - **The advice is not in the JSON report**, and company names are not
   either.
 

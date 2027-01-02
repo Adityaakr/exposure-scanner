@@ -4,7 +4,7 @@ All notable changes to `exposure` are listed here. The project follows
 [Semantic Versioning](https://semver.org); while the version is 0.x, a minor
 version can change commands, the report format or the evidence format.
 
-## Unreleased
+## 0.3.0 (2027-01-02)
 
 What a scan misses when it only asks which SDKs an app ships: code that
 inspects the device, services that score a device for fraud, and third
@@ -13,7 +13,13 @@ its sources and what is still not covered, is
 [docs/hidden-modules.md](docs/hidden-modules.md).
 
 And getting the scanner without building it: this is the first release with
-ready-made binaries.
+ready-made binaries. Install with Homebrew, or with `install.sh` from the
+release ([Install](https://github.com/Adityaakr/exposure-scanner#install)).
+
+What a grade proves is unchanged. `contains` is code in an app's files: it
+does not show that the code runs. `contacts`, which this release reports for
+the first time, is an answer the app's own cache holds from a host: it shows
+that the service was reached, and not what was sent, when or how often.
 
 ### Added
 

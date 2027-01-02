@@ -38,38 +38,17 @@ and [comparing two scans](#compare-two-scans).
 **Asking an AI agent to run it for you?** Point it at [AGENTS.md](AGENTS.md).
 
 [![ci](https://github.com/Adityaakr/exposure-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/Adityaakr/exposure-scanner/actions/workflows/ci.yml)
+[![nightly](https://github.com/Adityaakr/exposure-scanner/actions/workflows/nightly.yml/badge.svg)](https://github.com/Adityaakr/exposure-scanner/actions/workflows/nightly.yml)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
 > **This project is under active development.** The current release is
-> v0.2.0, from source only (see the [changelog](CHANGELOG.md)): Homebrew
-> builds it for you with one command.
+> v0.3.0 (see the [changelog](CHANGELOG.md)), the first with ready-made
+> binaries: Homebrew installs one with one command.
 > Commands, the report format and its output may still change between
 > versions. Suggestions, bug reports and contributions are welcome: open an
 > [issue](https://github.com/Adityaakr/exposure-scanner/issues) or read
 > [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
-
-> [!NOTE]
-> **Next release.** This page describes `main`. What is marked like this is
-> on `main` and not in v0.2.0, the version the two `brew` lines install:
->
-> - the table of findings a scan prints, with `--table-only` and
->   `--no-table`, and the `not read` line;
-> - `--app-cache`, with the grade `contacts` and the finding "Third party
->   behind a first-party name";
-> - `--installed-items`, and what an app set up outside its bundle;
-> - the rules for fraud and bot detection, for delivery networks and for
->   code that can inspect the device;
-> - `exposure` with nothing after it, which says how to start;
-> - ready-made binaries: v0.2.0 is source only, and the release after it is
->   the first that Homebrew and [`install.sh`](install.sh) install without
->   building ([Install](#install)).
->
-> `brew install --HEAD adityaakr/exposure-scanner/exposure` builds `main`
-> instead. Everything else works in v0.2.0. It has 48 rules where `main` has
-> 89, so for the same app it can print fewer findings than this page shows,
-> and it prints where the report is and what needs your attention first
-> without the table before them.
 
 ## Contents
 
@@ -93,16 +72,16 @@ and [comparing two scans](#compare-two-scans).
 
 ## Ways to use it
 
-| You want to | Use | In v0.2.0 |
-|---|---|---|
-| [Check every app on your Mac](#check-every-app-on-your-mac) | `exposure scan` | Yes |
-| [Check one app, before or after installing it](#check-one-app-before-or-after-installing-it) | `exposure scan` and the app's path | Yes; `--table-only` is in the next release |
-| [See which companies an app contacted, and who answers under its own domain](#see-which-companies-an-app-contacted-and-who-answers-under-its-own-domain) | `--app-cache` | Next release |
-| [See what an app set up outside itself](#see-what-an-app-set-up-outside-itself) | `--installed-items` | Next release |
-| [Check browser extensions](#check-browser-extensions) | `exposure scan`, or an extension's path | Yes |
-| [Scan an Android app](#scan-an-android-app) | `exposure scan` and the `.apk` or `.aab` file | Yes |
-| [Get JSON for scripts, and fail a CI build on a new tracker](#get-json-for-scripts-and-fail-a-ci-build-on-a-new-tracker) | `--json`, `--fail-on` | Yes |
-| [Compare two scans](#compare-two-scans) | `exposure diff` | Yes |
+| You want to | Use |
+|---|---|
+| [Check every app on your Mac](#check-every-app-on-your-mac) | `exposure scan` |
+| [Check one app, before or after installing it](#check-one-app-before-or-after-installing-it) | `exposure scan` and the app's path |
+| [See which companies an app contacted, and who answers under its own domain](#see-which-companies-an-app-contacted-and-who-answers-under-its-own-domain) | `--app-cache` |
+| [See what an app set up outside itself](#see-what-an-app-set-up-outside-itself) | `--installed-items` |
+| [Check browser extensions](#check-browser-extensions) | `exposure scan`, or an extension's path |
+| [Scan an Android app](#scan-an-android-app) | `exposure scan` and the `.apk` or `.aab` file |
+| [Get JSON for scripts, and fail a CI build on a new tracker](#get-json-for-scripts-and-fail-a-ci-build-on-a-new-tracker) | `--json`, `--fail-on` |
+| [Compare two scans](#compare-two-scans) | `exposure diff` |
 
 Each way below gives the exact command, what it printed when it was run for
 this page, and what you get. No app in them is from a real person's
@@ -133,7 +112,7 @@ On macOS, with no path, a scan:
 
 - reads the apps in `/Applications` and `~/Applications`, and the extensions
   in your browser profiles. Apple's own apps in `/System/Applications` are
-  read only if you name that folder. **Next release.** It also reads what
+  read only if you name that folder. It also reads what
   those apps set up outside their bundles to be started without being opened;
 - prints what it found, then where the report is and what needs your
   attention first;
@@ -223,7 +202,7 @@ you use, so keep it private.
 - **The lines that start with `exposure:`** are progress lines, on standard
   error: how much was read, the headline counts, where the scan looked and
   what it did not read. They name no app.
-- **Next release.** **The table** is what was found, app by app. Under each
+- **The table** is what was found, app by app. Under each
   app are the companies whose code or servers were found in it, and for each
   thing found its category, its grade and its confidence ([Reading the
   report](#reading-the-report)). An app or extension with permissions has a
@@ -253,7 +232,7 @@ $ exposure scan Logseq.app
 ```
 
 prints the same parts as above for that one app, and writes and opens the
-report. **Next release.** To look without writing a report or opening
+report. To look without writing a report or opening
 anything, add `--table-only`: it prints the whole table and nothing else. Here
 the app is Logseq 2.0.2, in the current folder:
 
@@ -294,7 +273,7 @@ the next two ways ask for them.
 
 ### See which companies an app contacted, and who answers under its own domain
 
-**Next release.** Electron apps, and other apps built on Chromium, keep an
+Electron apps, and other apps built on Chromium, keep an
 HTTP cache in your home folder. With `--app-cache` a scan also reads who
 answered each request that is stored there:
 
@@ -380,7 +359,7 @@ app's files do not. Details: [An app's own HTTP cache](docs/scanning.md#an-apps-
 
 ### See what an app set up outside itself
 
-**Next release.** An app can leave things outside its own folder that start
+An app can leave things outside its own folder that start
 it, or part of it, without you opening it: a job that runs at login, a helper
 tool, or a file in a browser's folder that lets browser extensions start one
 of its programs. A scan with no path reads these for every app it finds. With
@@ -564,8 +543,7 @@ $ echo $?
 3
 ```
 
-**Next release.** `--no-table` keeps the table of findings out of the build log.
-v0.2.0 prints no table and does not know the option, so leave it out there.
+`--no-table` keeps the table of findings out of the build log.
 
 A condition is `headline` (a finding that counts in the headline),
 `category:ID` such as `category:analytics`, or `company:ID` such as
@@ -677,16 +655,13 @@ platforms, so that an app's own server behind one is named as that; and 8
 kinds of code that can inspect the device ([full
 list](docs/scanning.md#the-built-in-rule-pack)). How the last four rows came
 about, and what they cannot show: [Hidden modules](docs/hidden-modules.md).
-**Next release.** The last four rows, and the rules for fraud and bot
-detection, for delivery networks and for code that can inspect the device, are
-not in v0.2.0, which has 48 rules.
 
 ## Reading the report
 
 | In the report | What it tells you |
 |---|---|
 | Grade `contains` (in words: ships) | The app ships the code: a class, a package, a framework or an endpoint literal is in its files. It proves presence, not use |
-| Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`, in the next release. It shows that the service was reached, not what was sent |
+| Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`. It shows that the service was reached, not what was sent |
 | Grade `declares` | The app's own files name the endpoint, such as an update feed, or a tracking domain in a privacy manifest |
 | Grade `requested` | For what an app may access, such as the camera, your files or a job at login: the app asks for it. Whether you allowed it is not read |
 | Confidence | How direct the best evidence is: `high` for a name read from a table the app declares, `medium` for text found in the app's code or a binary, `low` for text inside a dependency or a resource |
@@ -701,7 +676,7 @@ its evidence supports, and new evidence can raise a grade but never lower it.
 |---|---|---|---|
 | `declares` | declares | The app's own files name the endpoint, such as an update feed or a tracking domain in a privacy manifest | Reported now |
 | `contains` | ships | The app ships the SDK's code: a class, package, framework or endpoint literal | Reported now |
-| `contacts` | contacted | A connection was recorded: the HTTP cache an app keeps holds an answer from there | Reported now, with `--app-cache` (next release) |
+| `contacts` | contacted | A connection was recorded: the HTTP cache an app keeps holds an answer from there | Reported now, with `--app-cache` |
 | `confirmed` | confirmed | The receiver lists the sender, or a payload was inspected | Milestone 4 |
 
 What an app may access has its own ladder: `requested` (the app asks for it;
@@ -755,10 +730,6 @@ app's vendor and first or third party are decided.
 | The network | Nothing: the binary has no network code | |
 | What is written | The report, and a private results cache, both readable by their owner only | Nothing else, and nothing in any app |
 
-**Next release.** The rows about what an app set up outside its bundle and
-about an app's own HTTP cache; v0.2.0 reads neither. How each of these is
-enforced:
-
 A tool that reads the list of apps you use has to be safer than the apps it
 reports on. These are enforced by mechanism and checked in CI, not left to
 discipline.
@@ -800,9 +771,8 @@ name, device inspection and items outside the bundle cannot show is listed in
 ## Install
 
 `exposure` is one file of about 4 MB that needs nothing installed beside it.
-There are three ways to get it. Only the first and the last work for
-v0.2.0, the current release, which is source only; from the release after
-it, the first two install a ready-made binary, with no compiler.
+There are three ways to get it. The first two install a ready-made binary,
+with no compiler; the last builds it from source.
 
 **With Homebrew**, on macOS (Apple silicon is the first supported platform)
 or Linux:
@@ -813,18 +783,17 @@ $ brew install adityaakr/exposure-scanner/exposure
 ```
 
 The repository is its own tap: the formula is
-[`Formula/exposure.rb`](Formula/exposure.rb). For v0.2.0 it builds
-`exposure` from the source of the release with `cargo install --locked`, so
-the build takes a minute or two; Homebrew brings the Rust compiler for it.
-On a Mac, Homebrew builds from source only with up-to-date Command Line
-Tools (`xcode-select --install`, or Software Update).
+[`Formula/exposure.rb`](Formula/exposure.rb).
 
-- **Next release.** The same two lines then download the binary the release
-  carries for your machine and are done in seconds, with no compiler and
-  whatever the age of your Command Line Tools: macOS 11 or later on Apple
-  silicon or Intel, and Linux on x86-64 or arm64. Homebrew still builds
-  from source on a machine there is no binary for, and when you ask it to
-  with `--build-from-source`.
+- The two lines download the binary the release carries for your machine
+  and are done in seconds, with no compiler and whatever the age of your
+  Command Line Tools: macOS 11 or later on Apple silicon or Intel, and
+  Linux on x86-64 or arm64.
+- Homebrew builds from source, with `cargo install --locked`, on a machine
+  there is no binary for and when you ask it to with `--build-from-source`.
+  The build takes a minute or two, and Homebrew brings the Rust compiler for
+  it; on a Mac it needs up-to-date Command Line Tools
+  (`xcode-select --install`, or Software Update).
 - The full name, `adityaakr/exposure-scanner/exposure`, is what Homebrew 7
   asks for: it trusts the tap on that install. `brew install exposure` works
   once the tap is trusted, with `brew trust adityaakr/exposure-scanner`, and
@@ -833,8 +802,7 @@ Tools (`xcode-select --install`, or Software Update).
   `brew install --HEAD adityaakr/exposure-scanner/exposure` builds the
   latest commit on `main` instead.
 
-**Without Homebrew** (next release: v0.2.0 carries neither binaries nor
-the installer), on macOS or Linux:
+**Without Homebrew**, on macOS or Linux:
 
 ```console
 $ curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/latest/download/install.sh
@@ -861,23 +829,23 @@ comes from the same release as the binary, so it catches a damaged or
 swapped download, not a release that was itself tampered with. For that,
 [build the release again](#releases-and-verifying-a-build) and compare.
 
-**By hand** (next release), which is all the installer does:
+**By hand**, which is all the installer does:
 
 ```console
-$ curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/download/vX.Y.Z/exposure-X.Y.Z-aarch64-apple-darwin.tar.gz
-$ curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/download/vX.Y.Z/SHA256SUMS
+$ curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/download/v0.3.0/exposure-0.3.0-aarch64-apple-darwin.tar.gz
+$ curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/download/v0.3.0/SHA256SUMS
 $ shasum -a 256 --check --ignore-missing SHA256SUMS
-exposure-X.Y.Z-aarch64-apple-darwin.tar.gz: OK
-$ tar -xzf exposure-X.Y.Z-aarch64-apple-darwin.tar.gz
-$ ./exposure-X.Y.Z-aarch64-apple-darwin/exposure --version
+exposure-0.3.0-aarch64-apple-darwin.tar.gz: OK
+$ tar -xzf exposure-0.3.0-aarch64-apple-darwin.tar.gz
+$ ./exposure-0.3.0-aarch64-apple-darwin/exposure --version
 ```
 
 | Machine | Archive |
 |---|---|
-| macOS on Apple silicon | `exposure-X.Y.Z-aarch64-apple-darwin.tar.gz` |
-| macOS on Intel | `exposure-X.Y.Z-x86_64-apple-darwin.tar.gz` |
-| Linux on x86-64 | `exposure-X.Y.Z-x86_64-unknown-linux-musl.tar.gz` |
-| Linux on arm64 | `exposure-X.Y.Z-aarch64-unknown-linux-musl.tar.gz` |
+| macOS on Apple silicon | `exposure-0.3.0-aarch64-apple-darwin.tar.gz` |
+| macOS on Intel | `exposure-0.3.0-x86_64-apple-darwin.tar.gz` |
+| Linux on x86-64 | `exposure-0.3.0-x86_64-unknown-linux-musl.tar.gz` |
+| Linux on arm64 | `exposure-0.3.0-aarch64-unknown-linux-musl.tar.gz` |
 
 On Linux, `sha256sum --check --ignore-missing SHA256SUMS` does the check.
 The archive holds `exposure` and the licences; put the binary anywhere on
@@ -913,7 +881,7 @@ unidentified developer.
    `--locked` builds with the exact dependency versions the project tests.
    The build takes a minute or two, and puts `exposure` in `~/.cargo/bin`.
    To install the release tag rather than the latest commit, add
-   `--tag v0.2.0`.
+   `--tag v0.3.0`.
 
 To build from a clone instead, `cargo build --release --package exposure`
 gives `target/release/exposure`; the clone's
@@ -938,9 +906,8 @@ exposure --help | --version
 
 `exposure` with nothing after it prints a few lines on how to start: the
 command that scans this Mac, what that command reads and writes, and where
-the full help is. It reads nothing and ends with status 0 (next release:
-v0.2.0 prints an error and the whole help, with status 2). An option with
-no command before it is still a mistake, with status 2.
+the full help is. It reads nothing and ends with status 0. An option with
+no command before it is a mistake, with status 2.
 
 | Option | Effect |
 |---|---|
@@ -948,12 +915,12 @@ no command before it is still a mistake, with status 2.
 | `--html FILE` | Write the report for reading: one self-contained page, grouped by company. |
 | `--json FILE` | Write the report a program reads, which `exposure report` can render again. A `FILE` of `-` is standard output. Report files are created readable by their owner only, because the list of apps a person uses is sensitive in itself. |
 | `--no-open` | Do not open the report in the browser. |
-| `--no-table` | **Next release.** Do not print the findings table. |
-| `--table-only` | **Next release.** Print the findings table and nothing else: the whole of it, every app and every finding, with no progress lines and no checklist. The report is not opened, and with neither `--html` nor `--json` none is written. |
+| `--no-table` | Do not print the findings table. |
+| `--table-only` | Print the findings table and nothing else: the whole of it, every app and every finding, with no progress lines and no checklist. The report is not opened, and with neither `--html` nor `--json` none is written. |
 | `--threads N` | Worker threads. Default: one per core. The report does not depend on it. |
 | `--no-cache` | Read every app again, and neither use nor keep the results cache. |
-| `--installed-items` | **Next release.** With a `PATH`: also read what the apps at the `PATH`s set up outside their bundles to be started without being opened, as a scan without a `PATH` does. |
-| `--app-cache` | **Next release.** Also read the HTTP cache each scanned app keeps in your home folder, as Electron apps do. It shows which hosts the app has contacted on this Mac, and finds a host under the app's own domain that another company answers for. Off unless given: see below. |
+| `--installed-items` | With a `PATH`: also read what the apps at the `PATH`s set up outside their bundles to be started without being opened, as a scan without a `PATH` does. |
+| `--app-cache` | Also read the HTTP cache each scanned app keeps in your home folder, as Electron apps do. It shows which hosts the app has contacted on this Mac, and finds a host under the app's own domain that another company answers for. Off unless given: see below. |
 | `--fail-on CONDITION` | Exit with status 3 when a finding meets `CONDITION`, after the reports are written: `headline` (a finding that counts in the headline), `category:ID` (such as `category:analytics`) or `company:ID` (such as `company:google`). `exposure rules show` lists the ids. Can be given more than once; any match fails. For `diff`, only the findings that newly meet it are checked: those `NEW` adds, and those that meet it in `NEW` but did not in `OLD`, such as a finding of the app's own vendor that moves from `declares` to `contains`. The summary on standard error names each such finding, its app and company, and why it is new: added, a grade change, now third-party, now counted in the headline, a new category or another company, so a finding the comparison does not list is still named. |
 
 | Exit status | Means |
@@ -972,7 +939,7 @@ you can do" checklist, and when it runs in a terminal it opens the report in
 your default browser. For scripts, `--json -` puts the JSON report on
 standard output instead, as `exposure report` does by default.
 
-**Next release.** **Every scan prints its findings as a table** on standard
+**Every scan prints its findings as a table** on standard
 output, before it says where the report is: app by app, each company with what
 was found of it, its category, its grade and its confidence; then the hosts of
 the app's own that a name under another domain answers for, with that name and
@@ -997,7 +964,7 @@ cookies, bookmarks, saved logins or pages. Each powerful permission becomes
 an access claim such as "may read and change data on every website you
 visit", which names no company and is not counted in the headline.
 
-**What an app set up outside its bundle.** **Next release.** A scan without a
+**What an app set up outside its bundle.** A scan without a
 `PATH` also reads the job files in `~/Library/LaunchAgents`,
 `/Library/LaunchAgents` and `/Library/LaunchDaemons`, the helper tools in
 `/Library/PrivilegedHelperTools`, and the Native Messaging manifests in the
@@ -1010,7 +977,7 @@ report lists the extensions it lets in, and says for each whether the browser
 is used on this account and whether the extension is installed. With a `PATH`,
 these folders are read only with `--installed-items`.
 
-**An app's own HTTP cache (`--app-cache`).** **Next release.** Electron and
+**An app's own HTTP cache (`--app-cache`).** Electron and
 other Chromium-based apps keep an HTTP cache: the `Cache_Data` folders under
 `~/Library/Application Support/<the app's name or id>`, and under
 `~/Library/Containers` for a sandboxed app. A folder that two scanned apps
@@ -1048,7 +1015,7 @@ Details: [What a scan reads](docs/scanning.md).
 
 | Platform | Status |
 |---|---|
-| macOS on Apple silicon | First supported platform. Installed apps are found automatically. Tested in CI on merges and nightly. |
+| macOS on Apple silicon | First supported platform. Installed apps are found automatically. Tested in CI on every merge and nightly. |
 | Linux | The CI platform for the portable core: every check runs there on every change. Scans the paths you name. |
 | Android packages (`.apk`) and app bundles (`.aab`) | Scanned by path on any OS. |
 | Browser extensions | Chromium-family browsers and Firefox: found automatically in your profiles on macOS, scanned by path elsewhere. |
@@ -1187,10 +1154,8 @@ runs and the commands: [Testing and the six properties](docs/testing.md).
 ## Releases and verifying a build
 
 Releases are tagged commits of source; [CHANGELOG.md](CHANGELOG.md) lists
-what each one changed. v0.2.0 and the releases before it are source only.
-
-**Next release.** From the release after v0.2.0, a release also carries
-ready-made binaries for macOS (Apple silicon and Intel) and Linux (x86-64
+what each one changed. From v0.3.0 on, a release also carries ready-made
+binaries for macOS (Apple silicon and Intel) and Linux (x86-64
 and arm64, linked statically), a `SHA256SUMS` file, the Homebrew formula
 that installs them and the installer. A scanner that reads the list of your
 apps is only as credible as the source you can read, so the source stays
