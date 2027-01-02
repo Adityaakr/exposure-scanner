@@ -863,8 +863,9 @@ impl<'a> Directory<'a> {
         zip::content(entry, data, budget, inflated)
     }
 
-    /// Searches every script of the archive, inflating at most `left` bytes.
-    /// An entry is charged what it declares, also when it turns out damaged.
+    /// Searches every script of the archive until `left` bytes are used up.
+    /// An entry is charged the larger of what it takes in the archive and what
+    /// it declares to inflate to, also when it turns out damaged.
     fn scripts(&self, scripts: &mut Scripts, matchers: &Matchers<'_>, mut left: usize) {
         let mut inflated = Vec::new();
         for entry in &self.entries {
@@ -876,12 +877,14 @@ impl<'a> Directory<'a> {
                 scripts.gap(CoverageStatus::Skipped, CoverageReason::Unreadable, None);
                 continue;
             };
-            let budget = left.min(MAX_INFLATED_SCRIPT_BYTES);
-            let declared = usize::try_from(entry.bytes).unwrap_or(usize::MAX);
-            if declared <= budget {
-                left = left.saturating_sub(declared);
+            let cost =
+                usize::try_from(entry.bytes.max(entry.compressed_bytes)).unwrap_or(usize::MAX);
+            if cost > left.min(MAX_INFLATED_SCRIPT_BYTES) {
+                scripts.gap(CoverageStatus::Skipped, CoverageReason::OverBudget, Some(place));
+                continue;
             }
-            match self.read(entry, budget, &mut inflated) {
+            left = left.saturating_sub(cost);
+            match self.read(entry, cost, &mut inflated) {
                 Ok(script) => {
                     scripts.file(&place, &extension::search_bytes(script, matchers), matchers);
                 }
@@ -1516,6 +1519,27 @@ mod tests {
             scripts.gaps().map(|(_, reason, count, _)| (format!("{reason:?}"), count)).collect();
         gaps.sort();
         assert_eq!(gaps, [("OverBudget".to_owned(), 2), ("ParseError".to_owned(), 2)]);
+    }
+
+    /// An empty stored DEFLATE block takes five bytes and gives none. Each
+    /// script here is a hundred of them and then one byte, all it declares,
+    /// so what is used up is what it takes in the archive.
+    #[test]
+    fn scripts_that_inflate_to_nearly_nothing_use_up_the_budget() {
+        let mut stream = [0x00, 0, 0, 255, 255].repeat(100);
+        stream.extend([0x01, 1, 0, 254, 255, b'x']);
+        let names = ["a.js", "b.js", "c.js", "d.js"];
+        let archive = names
+            .iter()
+            .fold(ZipBuilder::new(), |zip, name| zip.raw(name, 8, 0, &stream, 1))
+            .finish();
+        let gaps = |left: usize| -> Vec<_> {
+            let mut scripts = Scripts::default();
+            Directory::of(&archive).unwrap().scripts(&mut scripts, &no_rules(), left);
+            scripts.gaps().map(|(_, reason, count, _)| (reason, count)).collect()
+        };
+        assert_eq!(gaps(4 * stream.len()), []);
+        assert_eq!(gaps(2 * stream.len()), [(CoverageReason::OverBudget, 2)]);
     }
 
     /// A zip name is bytes. A script whose name is not UTF-8 has no place a

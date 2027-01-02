@@ -25,6 +25,10 @@ sources = [
 # hosts under i.posthog.com replaced it, and apps that bundle an old release
 # still carry it: Logseq 2.0.2 ships posthog-js 1.10.0.
 #
+# The JavaScript SDK starts each line it logs with [PostHog.js]. The name alone
+# is no finding. In a browser extension it tells the SDK, which holds its
+# default host as a bare string, from a blocker that lists the same host.
+#
 # The Apple SDK is written in Swift and is usually linked statically, so it
 # leaves no framework folder. Its classes are listed by the Objective-C runtime
 # as _TtC7PostHog and the class name, and its default hosts are constants in
@@ -35,8 +39,10 @@ dex_string = [{ lit = "eu.i.posthog.com", at = "host" }, { lit = "us.i.posthog.c
 npm_package = ["posthog-js", "posthog-node"]
 content_literal = [
     { lit = "app.posthog.com", at = "host" },
+    { lit = "eu.i.posthog.com", at = "host" },
     { lit = "i.posthog.com", at = "host" },
     { lit = "us.i.posthog.com", at = "host" },
+    { lit = "PostHog.js", at = "word", alone = false },
 ]
 apple_framework = ["PostHog.framework"]
 macho_objc_class = [

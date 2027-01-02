@@ -300,7 +300,7 @@ is `unknown`, and a claim can count in the headline's companies and not in
 its apps.
 
 Many extensions exist to block the hosts a rule names, and they hold lists of
-them. So three more controls apply than in an app:
+them. So two more controls apply than in an app:
 
 - **A link to a script on the web proves nothing.** An extension cannot load
   code from the web
@@ -315,8 +315,9 @@ them. So three more controls apply than in an app:
   an entry of a block list looks like, and so is a pattern for addresses, such
   as `*://host/*` or `||host/path^`. It is reported only when the extension
   also holds the host with a path, or a name from the SDK's own code.
-- **A script that lists the hosts of many companies** is set aside, and a
-  coverage note says so, as in an app.
+
+As in an app, a script that lists the hosts of many companies is set aside, and
+a coverage note says so.
 
 They were tried on 34 well-known extensions from Chrome's store and 17
 blockers and privacy tools from Mozilla's. The code of nine analytics services
@@ -703,7 +704,7 @@ as "nothing found":
 | A `manifest.json` that is not JSON, or a message catalogue the name points at that is missing | `unrecognized`, `parse_error`, or `skipped`, `unreadable`, under the extension, with the place inside it |
 | Older version folders of a Chromium extension that an update left behind, next to the highest version, which is the one scanned | `skipped`, `superseded_version`, under the extension, with how many folders |
 | **Next release.** A folder inside one that was searched for apps, when the scan may not look into it | `skipped`, `no_privilege` or `unreadable`, by collector `discovery`, with how many folders and never their names. The subject is of the kind `folders`, with the id `given` for folders you named, and `system` or `home`, at `Applications/*`, for the installed apps. The top of the report, the table and standard error say "Not checked: 1 folder in a folder that was given", and a scan with `--fail-on` says that no condition was checked against that part |
-| **Next release.** A script of a browser extension over 256 MiB, or past 1 GiB of scripts in one extension (64 MiB and 512 MiB in an add-on archive); the scripts of one with more than 100,000 files and folders; a script that cannot be read; a script that is a link | `skipped`, `over_budget`, `unreadable` or `link`, under the extension, with how many, and its place when there is one |
+| **Next release.** A script of a browser extension over 256 MiB, or past 1 GiB of scripts in one extension (64 MiB and 512 MiB in an add-on archive, where a script counts as the larger of its packed and its unpacked size); the scripts of one with more than 100,000 files and folders; a script that cannot be read; a script that is a link | `skipped`, `over_budget`, `unreadable` or `link`, under the extension, with how many, and its place when there is one |
 | **Next release.** The app behind a bundle that looks like a launcher: it has settings named `launcher` in `Contents/Resources`, a program named after updating, installing or bootstrapping in `Contents/Helpers` or `Contents/MacOS`, and neither a browser engine nor Electron scripts | `skipped`, `code_not_read`, at the settings file, by collector `macos.bundle`. "Not read" counts such apps ([who names them](#choosing-what-to-scan)). Discord's download is such a bundle: the app itself is fetched later and kept in another folder |
 | An encrypted Mach-O binary | `skipped`, `encrypted_binary`; the ciphertext is not searched |
 | A zip64 archive or a DEX container file | `skipped`, `unsupported_format` |

@@ -381,7 +381,7 @@ fn a_host_an_extension_only_names_is_no_finding() {
 
 /// The addresses in the rules that take a service's data and serve no script.
 /// Any other is one a page loads the service's script from.
-const TAKES_DATA: [&str; 34] = [
+const TAKES_DATA: [&str; 35] = [
     "api-iam.intercom.io",
     "api-js.datadome.co",
     "api-js.mixpanel.com",
@@ -399,6 +399,8 @@ const TAKES_DATA: [&str; 34] = [
     "bam.nr-data.net",
     "collector.newrelic.com",
     "eu.aptabase.com",
+    // Where PostHog's library sends its events, as `us.i.posthog.com` is.
+    "eu.i.posthog.com",
     "featureassets.org/v1",
     "google-analytics.com/mp/collect",
     "h-sdk.online-metrix.net",
@@ -415,7 +417,6 @@ const TAKES_DATA: [&str; 34] = [
     "track-eu.customer.io",
     "track.customer.io",
     "us.aptabase.com",
-    // Where PostHog's library sends its events.
     "us.i.posthog.com",
 ];
 
@@ -449,6 +450,28 @@ fn the_address_of_a_script_on_the_web_names_nobody() {
         }
     }
     assert_eq!(named, TAKES_DATA);
+}
+
+/// PostHog's library holds its default host as a bare string and starts each
+/// line it logs with its name. A blocker has the host without the name, and a
+/// program that only speaks of the library has the name without a host.
+#[test]
+fn the_name_of_posthog_s_library_tells_it_from_a_block_list() {
+    let (us, eu) = (r#"host="https://us.i.posthog.com";"#, r#"host="https://eu.i.posthog.com";"#);
+    let name = r#"log("[PostHog.js]");"#;
+    let dir = tempfile::tempdir().unwrap();
+    for (script, named) in [
+        (format!("{name}{us}"), true),
+        (format!("{name}{eu}"), true),
+        (us.to_owned(), false),
+        (eu.to_owned(), false),
+        (name.to_owned(), false),
+    ] {
+        let path = unpacked(dir.path(), 'a', &[("main.js", &script)]);
+        let report: Report = serde_json::from_str(&scan(&[path.to_str().unwrap()], 1)).unwrap();
+        let claims = report.claims.iter().filter(|claim| claim.object.id == "sdk/posthog");
+        assert_eq!(claims.count(), usize::from(named), "{script}");
+    }
 }
 
 /// Beside another marker of its rule the address of a script is told too.

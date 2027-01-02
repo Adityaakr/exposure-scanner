@@ -11,8 +11,8 @@
 //! One collector walks a macOS application bundle ([`macos`]). Inside a
 //! bundle, the code of an Electron app (asar archives and loose scripts) is
 //! read by a part of its own. Another reads an Android package, a single
-//! file, in a pass of its own ([`android`]). A third reads the manifest of
-//! a browser extension ([`browser`]).
+//! file, in a pass of its own ([`android`]). A third reads the manifest and
+//! the scripts of a browser extension ([`browser`]).
 //!
 //! Besides what an app ships, both say what it may access: the permissions
 //! it asks for in its property list and its code signature, or in its
