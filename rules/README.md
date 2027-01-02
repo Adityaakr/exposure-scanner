@@ -195,6 +195,10 @@ fetched from there on this device.
 | `cache_param` | The name of one query parameter of a cached request. Never a value: a rule cannot ask for one | `exact` | `{ lit = "hardwareConcurrency", at = "exact" }` |
 | `cache_delivery` | A DNS alias, or the name a certificate was issued to, of a host under the app's own domain | `host` | `{ lit = "cloudfront.net", at = "host" }` |
 
+- Name only hosts that serve a script or take a beacon. An app that shows web
+  pages caches them too, so a host a person opens, such as
+  `www.facebook.com` or a vendor's sign-in page, would name the vendor for a
+  visit to its site.
 - A `cache_host` token may be a bare registrable domain, unlike a content
   token: it is compared with a hostname, not searched for in a binary.
 - `cache_param` recognises a beacon by its shape, on any host, also one

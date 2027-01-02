@@ -1064,6 +1064,8 @@ pub(crate) fn finish(
     // What the main executable's signature asks for. The entitlements of a
     // helper or a library are its own and say nothing about the app.
     let sandbox = main.and_then(|(_, found)| found.sandbox());
+    let domains =
+        main.map(|(_, found)| found.domains.iter().cloned().collect()).unwrap_or_default();
     if let Some((location, found)) = main {
         records.extend(found.entitlements.iter().filter_map(|(key, &count)| {
             Asked {
@@ -1139,6 +1141,7 @@ pub(crate) fn finish(
             name,
             team_id,
             sandbox,
+            domains,
             files_scanned: plan.files_read,
             bytes_scanned: plan.bytes_read,
             ..Facts::default()

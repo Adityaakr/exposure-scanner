@@ -24,3 +24,14 @@ content_literal = [
     { lit = "r.logrocket.io", at = "host" },
     { lit = "r.lr-ingest.io", at = "host" },
 ]
+cache_host = [
+    "cdn.logrocket.io",
+    "cdn.lr-in-prod.com",
+    "cdn.lr-in.com",
+    "cdn.lr-ingest.com",
+    "cdn.lr-ingest.io",
+    "cdn.lr-intake.com",
+    "r.logrocket.io",
+    "r.lr-ingest.io",
+    "r.lr-intake.com",
+]

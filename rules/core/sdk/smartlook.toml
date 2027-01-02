@@ -10,3 +10,4 @@ sources = [
 [match]
 npm_package = ["smartlook-client"]
 content_literal = [{ lit = "web-sdk.smartlook.com", at = "host" }]
+cache_host = ["web-sdk.smartlook.com"]

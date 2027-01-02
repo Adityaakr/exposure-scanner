@@ -1,0 +1,13 @@
+id = "sdk/microsoft-clarity"
+name = "Microsoft Clarity"
+entity = "microsoft"
+category = "session_replay"
+sources = [
+    "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-csp",
+    "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-setup",
+]
+
+# The domain of its scripts and of the servers it sends to. Its customers
+# sign in on another one, clarity.microsoft.com.
+[match]
+cache_host = ["clarity.ms"]

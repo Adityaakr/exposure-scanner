@@ -38,3 +38,4 @@ content_literal = [
 ]
 apple_framework = ["Statsig.framework"]
 macho_objc_class = ["StatsigOptions", "StatsigUser", { lit = "_TtC7Statsig", at = "prefix" }]
+cache_host = ["api.statsigcdn.com", "featureassets.org", "prodregistryv2.org", "statsigapi.net"]

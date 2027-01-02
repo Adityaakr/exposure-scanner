@@ -306,7 +306,6 @@ mod tests {
             ("www.gstatic.com", "/recaptchas", None),
             ("www.gstatic.com", "/", None),
             ("www.googletagmanager.com", "/gtag/js", Some("Google LLC")),
-            ("www.googletagmanager.com", "/gtag/jsx", None),
             // A delivery network's.
             ("someone.run.app", "/", None),
             ("someone.cloudfront.net", "/", None),

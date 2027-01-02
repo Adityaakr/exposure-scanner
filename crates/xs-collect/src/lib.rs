@@ -444,11 +444,13 @@ fn collect<'c>(
         for (root, (result, _)) in found.bundles.iter().zip(&artifacts) {
             let subject = result.evidence.iter().find_map(|(_, record)| match record {
                 Record::Artifact(artifact) if artifact.collector == Collector::MacosBundle => {
-                    Some(artifact.subject.clone())
+                    Some((artifact.subject.clone(), artifact.facts.domains.clone()))
                 }
                 _ => None,
             });
-            apps.extend(subject.map(|subject| outside::App::load(root, subject)));
+            apps.extend(
+                subject.map(|(subject, domains)| outside::App::load(root, subject, domains)),
+            );
         }
     }
 

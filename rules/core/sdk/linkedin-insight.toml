@@ -1,0 +1,10 @@
+id = "sdk/linkedin-insight"
+name = "LinkedIn Insight Tag"
+entity = "linkedin"
+category = "advertising"
+sources = ["https://snap.licdn.com/li.lms-analytics/insight.min.js"]
+
+# snap.licdn.com serves the script, and the script names the host it sends
+# to. Not www.linkedin.com, which a person opens.
+[match]
+cache_host = ["px.ads.linkedin.com", "snap.licdn.com"]

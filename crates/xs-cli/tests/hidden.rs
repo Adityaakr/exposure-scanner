@@ -560,7 +560,8 @@ Notes 3.1.0 (macOS app)
   Permissions: 2 (Background program at login, Link to browser extensions)
 
 contains: the app ships the code; that does not show that it runs.
-contacts: the app's cache has an answer from there; by itself not what was sent.
+contacts: the app's cache has an answer from there, which a web page shown in
+  the app may have asked for; by itself not what was sent.
 Confidence is how direct the evidence is: high, medium or low.
 ";
     assert!(said.contains(app), "{said}");
@@ -609,6 +610,60 @@ fn an_own_host_aliased_to_a_hosting_platform_s_documented_name_is_content_delive
     );
     assert!(!objects(&report).contains(&"vercel-dns.com"));
     assert!(words(&page).contains("Vercel"));
+}
+
+/// A cache is no list: each answer in it is one connection of the app's own.
+/// However many companies it names, all are reported.
+#[test]
+fn eight_companies_in_one_cache_are_all_named() {
+    let machine = Machine::new();
+    let cache = machine.home.join("Library/Application Support/Notes/Cache/Cache_Data");
+    let hosts = [
+        ("snap.licdn.com", "sdk/linkedin-insight"),
+        ("bat.bing.com", "sdk/microsoft-ads"),
+        ("www.clarity.ms", "sdk/microsoft-clarity"),
+        ("connect.facebook.net", "sdk/facebook-sdk"),
+        ("www.googletagmanager.com", "sdk/google-tag"),
+        ("www.google-analytics.com", "sdk/google-analytics"),
+        ("googleads.g.doubleclick.net", "sdk/google-ads"),
+        ("t.contentsquare.net", "sdk/contentsquare"),
+        ("static.hotjar.com", "sdk/hotjar"),
+        ("cdn.segment.com", "sdk/segment"),
+        ("cdn.mxpnl.com", "sdk/mixpanel"),
+        ("widget.intercom.io", "sdk/intercom"),
+        ("api.amplitude.com", "sdk/amplitude"),
+        ("edge.fullstory.com", "sdk/fullstory"),
+    ];
+    // Pages a person opens, on domains of the same companies.
+    let pages = ["www.facebook.com", "www.linkedin.com", "www.bing.com", "app.posthog.com"];
+    for (n, host) in hosts.iter().map(|(host, _)| *host).chain(pages).enumerate() {
+        let key = format!("1/0/https://{host}/{SECRET}?q={SECRET}");
+        let entry = Entry {
+            key: &key,
+            body: b"x",
+            certificates: &[],
+            aliases: None,
+            vary: false,
+            times: (0, 0),
+        };
+        write(&cache.join(format!("{:016x}_0", 0xc00 + n)), entry.file());
+    }
+    let (output, report, page) = machine.scan(&["--app-cache"]);
+    for (host, rule) in hosts {
+        let found = claim(&report, rule);
+        assert_eq!((found.grade, found.party), (Grade::Contacts, Party::Third), "{host}");
+    }
+    let json = serde_json::to_string(&report).unwrap();
+    let said = String::from_utf8(output.stdout).unwrap();
+    let told = String::from_utf8(output.stderr).unwrap();
+    for text in [&json, &page, &said, &told] {
+        assert!(!text.contains(SECRET));
+        assert!(pages.iter().all(|host| !text.contains(host)));
+    }
+    // Those four, and the one site the machine holds from the start.
+    assert!(told.contains("app caches: 5 other hosts in 1 cache that no rule names"), "{told}");
+    assert!(words(&page).contains("Counted, not listed"));
+    assert!(words(&page).contains("a page may have asked for it"));
 }
 
 /// Whose server is behind a delivery network the cache does not show, and a

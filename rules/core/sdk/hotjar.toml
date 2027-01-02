@@ -10,3 +10,4 @@ sources = [
 [match]
 npm_package = ["@hotjar/browser"]
 content_literal = [{ lit = "static.hotjar.com", at = "host" }]
+cache_host = ["static.hotjar.com"]

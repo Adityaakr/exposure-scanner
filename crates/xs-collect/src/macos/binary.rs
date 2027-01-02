@@ -37,8 +37,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use xs_formats::macho::{Image, Names, Span, Walker};
 use xs_formats::{FormatError, ReadError, codesign};
 use xs_match::{ContentEngine, ContentMatcher as _, HitAcc, Matchers};
+use xs_model::domain::{is_shared, registrable};
 use xs_model::record::Scope;
-use xs_model::{MatcherKind, access};
+use xs_model::{MatcherKind, access, text};
 
 use crate::read::Sink;
 
@@ -53,6 +54,10 @@ pub(super) struct BinaryFindings {
     /// The entitlements that ask for a permission, in the signature of any
     /// of the file's images, each with the most entries it holds in one.
     pub(super) entitlements: BTreeMap<String, u32>,
+    /// The web domains the signatures name as the app's, each cut down to
+    /// what its owner registered, without those of a service that gives each
+    /// customer a name of its own.
+    pub(super) domains: BTreeSet<String>,
     /// How many images the file holds.
     pub(super) images: u32,
     /// How many of them have a signature that asks for the App Sandbox.
@@ -226,6 +231,15 @@ impl<'m, 'p> Binary<'m, 'p> {
             };
             found.signatures_unread = found.signatures_unread.saturating_add(u32::from(unread));
             for entitlement in granted {
+                if entitlement.key == codesign::ASSOCIATED_DOMAINS {
+                    let hosts = entitlement.hosts.iter().filter(|host| text::is_host(host));
+                    found.domains.extend(
+                        hosts
+                            .filter_map(|host| registrable(host))
+                            .filter(|domain| !is_shared(domain))
+                            .map(str::to_owned),
+                    );
+                }
                 if entitlement.key == access::SANDBOX_ENTITLEMENT {
                     found.sandboxed = found.sandboxed.saturating_add(1);
                 } else if access::declared(MatcherKind::Entitlement, &entitlement.key).is_some() {

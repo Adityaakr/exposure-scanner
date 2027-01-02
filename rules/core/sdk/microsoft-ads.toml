@@ -1,0 +1,11 @@
+id = "sdk/microsoft-ads"
+name = "Microsoft Advertising"
+entity = "microsoft"
+category = "advertising"
+sources = ["https://bat.bing.com/bat.js"]
+
+# Universal Event Tracking: the script and the beacon of Microsoft's ads. The
+# script itself names the host it sends to. Not www.bing.com, which a person
+# opens.
+[match]
+cache_host = ["bat.bing.com"]

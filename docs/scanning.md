@@ -144,7 +144,23 @@ $ exposure scan tests/fixtures/android/Skeleton.apk --json report.json
 exposure: scanned 1 app (1 file, 1818 bytes): 2 claims, 0 coverage notes
 exposure: headline: 0 companies at contacts or above, 1 company at contains, 1 app with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
+exposure: beside the headline: 1 SDK of 1 company in the Android apps, in categories the headline does not count
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 app read
+
+App
+  Company
+    What was found  Category         Grade, confidence
+
+Skeleton 1.0.0 (Android app)
+  PostHog Inc.
+    PostHog         Analytics        contains, high
+  Functional Software, Inc. (Sentry)
+    Sentry          Crash reporting  contains, high
+
+contains: the app ships the code; that does not show that it runs.
+Confidence is how direct the evidence is: high, medium or low.
+
+JSON report: report.json
 ```
 
 An `.apk` file is read once, from start to end, for its SHA-256, which is its
@@ -285,6 +301,53 @@ exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
 exposure: not read: the scripts of 3 browser extensions
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 0 apps read
+
+Example Proxy 0.9.1 (Firefox extension)
+  Permissions: 5 (Browsing history, Every website, Network requests and 2 more)
+
+Example Helper 2.1.0 (Chromium-family browser extension)
+  Permissions: 4 (Clipboard, reading; Cookies; Every website; Open tabs)
+
+No finding in 1 other browser extension.
+
+Not read
+  - the scripts of 3 browser extensions: of each, only the manifest was read
+  - 3 coverage notes: what the scan set aside or could not interpret, each in
+    the report with its reason
+
+Your report: ~/Library/Application Support/exposure/report.html
+Open it with: open ~/'Library/Application Support/exposure/report.html'
+
+Scanned 0 apps and 3 browser extensions.
+
+What needs your attention first (2 of 2 things you can do):
+
+  1. [High] Example Helper
+       Browser extension. It may read and change data on every website you
+       visit, read what you copy, read and change the cookies of the sites it
+       can reach and see the address and title of every tab you have open.
+       Limit the sites it can read, or remove it: open chrome://extensions in
+       your browser. Removing an extension deletes what it keeps in this
+       browser. For a wallet or a password manager, make sure you have its
+       recovery phrase or an export first.
+
+  2. [High] Example Proxy
+       Browser extension. It may read and change data on every website you
+       visit, read and change your browsing history, exchange messages with a
+       program installed on this computer, route the browser's traffic through a
+       proxy it chooses and watch the network requests of the sites it can
+       reach.
+       Limit the sites it can read, or remove it: open about:addons in your
+       browser. Removing an extension deletes what it keeps in this browser. For
+       a wallet or a password manager, make sure you have its recovery phrase or
+       an export first.
+
+The headline counts:
+  0 companies whose code the scanned apps ship, in advertising, analytics and the like
+  0 apps with code or an endpoint of a company other than their publisher
+
+The report has every step and the evidence behind each finding. It lists apps
+you use, so keep it private.
 ```
 
 `tests/fixtures/browser/Extensions.report.json` is that report in full: two
@@ -448,7 +511,7 @@ answer was in.
 
 | Read of an entry | Witness | Finds |
 |---|---|---|
-| The host of the address, or a DNS alias stored with the answer | `cache_host` | A service a rule names: the app fetched from it |
+| The host of the address, or a DNS alias stored with the answer | `cache_host` | A service a rule names: the app fetched from it. If the app shows web pages, one of them may have asked for it: the cache does not say which. So a rule names only hosts of scripts and beacons, never a site a person opens |
 | The names of the query parameters of one request | `cache_param` | A beacon whose shape a vendor's script fixes, such as Sift's: the request is recognised by its parameter names, even on a host under the app's own domain |
 | Which of those parameters stand before a value, and the day the cache recorded for the request | `carried`, in the proof of `cache_param` | [What the requests carried](#what-the-requests-carried), for a vendor whose rule explains its fields |
 | The DNS aliases, for a host under the app's own domain | `cache_alias` or `cache_delivery` | Another domain answers for the app's host. A delivery network or hosting platform a rule names is reported as that; anything else as a third party behind a first-party name, or as another domain behind one when the rule pack lists no company for it |
@@ -481,6 +544,14 @@ The app's own domain is the one its app id spells backwards:
 `com.example.notes` owns `example.com`. An app whose id spells no domain has
 no host of its own here, and neither has one whose id spells a domain that
 many developers' apps are named after, such as `com.github.someone.app`.
+
+**Next release.** So are the domains its code signature names as its websites
+(`com.apple.developer.associated-domains`): Slack's app id spells
+`tinyspeck.com`, and its signature names `slack.com`. They are in `domains`
+in the facts of the app's record. Left out are the domains of link and
+sign-in services, such as `app.link`, and those the rule pack lists as a
+company's. Another domain of the app's own that answers for a host is not
+another party.
 
 ### What the requests carried
 
@@ -589,6 +660,7 @@ as "nothing found":
 | JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
 | **Next release.** A script that lists the hosts of many companies | `unrecognized`, `host_list`, with how many files: read, and what was found only in the list set aside: a company, and code that can inspect the device alike |
 | **Next release.** Compiled code whose text names eight or more companies: the string constants of an Android package, or the text of a Mach-O file | `unrecognized`, `names_many`, for the package as a whole or at the file: read, and nothing reported from that text alone, no company and no code that can inspect the device, because a list does that and so does an app that ships many SDKs |
+| **Next release.** With `--app-cache`, answers from hosts that no rule names and that are not under a domain of the app's own | `unrecognized`, `unlisted_host`, under the app, with how many hosts. Their names are in no record: an app that shows web pages keeps answers from the sites its user looked at |
 | **Next release.** With `--app-cache`, the app's data folder, a cache folder, the folder of partitions, or an entry of a cache that is a link | `skipped`, `link`, under the app, with how many: a link outside an app is never followed |
 | **Next release.** A job file or a Native Messaging manifest that is a link and is named after a scanned app, or a helper tool the app names that is a link | `skipped`, `link`, under the app, at that place |
 | **Next release.** One of the folders above, a browser's folder or its `NativeMessagingHosts`, or a profile or an extension in it, that is a link | `skipped`, `link`, said once for the scan like a folder that cannot be listed; whether the extension is installed is then not said |
@@ -685,20 +757,20 @@ be valid for a scanner version; they are valid for one build.
 
 ## The built-in rule pack
 
-The signed pack in `rules/dist/` holds 95 rules. A scan looks for these and
+The signed pack in `rules/dist/` holds 102 rules. A scan looks for these and
 for nothing else, so a clean report does not mean an app is clean.
 
 | Category | SDKs |
 |---|---|
-| Analytics | Google Analytics (Firebase), Mixpanel, Amplitude, Twilio Segment, PostHog, Heap, Datadog RUM, New Relic, Microsoft App Center Analytics, Countly, TelemetryDeck, Aptabase, Statsig, Facebook SDK (app events) |
-| Advertising | Google Mobile Ads (AdMob), Meta Audience Network, AppLovin MAX, Unity Ads, Unity LevelPlay (ironSource) |
+| Analytics | Google Analytics (Firebase), Mixpanel, Amplitude, Twilio Segment, PostHog, Heap, Datadog RUM, New Relic, Microsoft App Center Analytics, Countly, TelemetryDeck, Aptabase, Statsig, Facebook SDK (app events; the Meta Pixel in a cache), Google tag and Tag Manager (read from an app's HTTP cache only) |
+| Advertising | Google Mobile Ads (AdMob), Meta Audience Network, AppLovin MAX, Unity Ads, Unity LevelPlay (ironSource); read from an app's HTTP cache only: Google Ads and Floodlight, Microsoft Advertising, LinkedIn Insight Tag |
 | Attribution | AppsFlyer, Adjust, Branch, Kochava, Singular |
 | Profiling | Braze, Customer.io |
-| Session replay | LogRocket, Fullstory, Hotjar, Smartlook, UXCam |
+| Session replay | LogRocket, Fullstory, Hotjar, Smartlook, UXCam; read from an app's HTTP cache only: Microsoft Clarity, Contentsquare |
 | Crash reporting | Sentry, Bugsnag, Firebase Crashlytics, Rollbar, Raygun, App Center Crashes |
 | Customer messaging | Intercom, OneSignal |
 | Fraud and bot detection | Sift, Fingerprint, ThreatMetrix, HUMAN (PerimeterX), Arkose Labs, DataDome, Forter, Riskified, Sardine, SEON, Incognia, Castle, hCaptcha, reCAPTCHA, Cloudflare Turnstile |
-| Other, not counted | Firebase Cloud Messaging, Firebase Installations, Google DataTransport, Google Play Billing, App Center |
+| Other, not counted | Firebase Cloud Messaging, Firebase Installations, Google DataTransport, Google Clearcut, Google Play Billing, App Center |
 | Content delivery (read from an app's HTTP cache only) | Amazon Web Services, Fastly, Cloudflare, Akamai, Microsoft Azure, Google Cloud, Vercel, Netlify, GitHub Pages, Heroku, Railway, Fly.io, Render, bunny.net, KeyCDN, Gcore, DigitalOcean Spaces, Imperva |
 | Components (no company) | Sparkle, Squirrel, electron-updater, PLCrashReporter |
 | Code that can inspect the device (no company) | Hardware identifier lookup; System information library; Running program listing; Open window listing; Installed app lookup; Virtual machine check; Input monitoring outside the app; Key state lookup; Screen capture; Network interface listing; Wi-Fi network lookup; Bluetooth device lookup; Local network discovery; Device detail readout in a page |

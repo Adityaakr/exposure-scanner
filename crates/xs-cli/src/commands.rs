@@ -433,6 +433,9 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
             plural(stats.cache_entries, "entry"),
             plural(stats.cached_apps, "app"),
         );
+        if let Some(hosts) = xs_render::unlisted_hosts(&outcome.evidence) {
+            let _ = writeln!(std::io::stderr(), "exposure: app caches: {hosts}");
+        }
     }
     for line in not_checked_lines(&report.unchecked) {
         let _ = writeln!(std::io::stderr(), "{line}");

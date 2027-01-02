@@ -24,3 +24,4 @@ dex_string = [
     { lit = "o-sdk.mediation.unity3d.com", at = "host" },
 ]
 min_distinct = { dex_string = 2 }
+cache_host = ["o-ext.mediation.unity3d.com", "o-sdk.mediation.unity3d.com"]

@@ -26,3 +26,4 @@ dex_string = [
 apple_framework = ["UnityAds.framework"]
 macho_objc_class = ["UADSMetaData", "USRVSdkProperties"]
 min_distinct = { dex_string = 2 }
+cache_host = ["gateway.unityads.unity3d.com", "webview.unityads.unity3d.com"]

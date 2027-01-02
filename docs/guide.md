@@ -99,7 +99,7 @@ Not read
     report with its reason
 
 Your report: ~/Library/Application Support/exposure/report.html
-Open it with: open '~/Library/Application Support/exposure/report.html'
+Open it with: open ~/'Library/Application Support/exposure/report.html'
 
 Scanned 2 apps and 1 browser extension.
 
@@ -217,12 +217,13 @@ a little differently.
 
 ```console
 $ exposure scan Applications/Notes.app --app-cache --html notes.html
-exposure: scanned 1 app (3 files, 1221 bytes): 10 claims, 1 coverage note
+exposure: scanned 1 app (3 files, 1221 bytes): 10 claims, 2 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
-exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under the app's own domain
+exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under a domain of the app's own, and the others are counted
 exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it)
 exposure: app caches: read 5 entries of 1 app
+exposure: app caches: 1 other host in 1 cache that no rule names: counted, and not listed
 exposure: beside the headline: 2 companies with a recorded connection, in categories the headline does not count
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 app read
 
@@ -270,14 +271,16 @@ Notes 3.1.0 (macOS app)
     Screen capture                                contains, medium
 
 contains: the app ships the code; that does not show that it runs.
-contacts: the app's cache has an answer from there; by itself not what was sent.
+contacts: the app's cache has an answer from there, which a web page shown in
+  the app may have asked for; by itself not what was sent.
 Confidence is how direct the evidence is: high, medium or low.
 
 Not read
   - what the scanned apps set up outside their bundles to be started without
     being opened (--installed-items reads it)
-  - 1 coverage note: what the scan set aside or could not interpret, each in the
-    report with its reason
+  - 1 other host in 1 cache that no rule names: counted, and not listed
+  - 2 coverage notes: what the scan set aside or could not interpret, each in
+    the report with its reason
 
 Your report: notes.html
 ```
@@ -434,7 +437,7 @@ Not read
     the report with its reason
 
 Your report: ~/Library/Application Support/exposure/report.html
-Open it with: open '~/Library/Application Support/exposure/report.html'
+Open it with: open ~/'Library/Application Support/exposure/report.html'
 
 Scanned 0 apps and 3 browser extensions.
 
@@ -623,7 +626,7 @@ which folders its scan could not look into, so those are not compared with it.
 | **Code that can inspect the device** | Input monitoring outside the app, screen capture, hardware identifiers, listing running programs and open windows | The names of the system functions a binary or native module imports, npm packages, and names in Electron scripts. Reported as what the app is able to do, with no company |
 | **What an app set up outside its bundle** | A job that starts one of its programs at login; a file in a browser's folder that lets two extensions start one | Job files in the `LaunchAgents` and `LaunchDaemons` folders, helper tools, login items, and Native Messaging manifests in the folders of browsers |
 
-The built-in rule pack has 95 rules: 63 SDKs and services across analytics,
+The built-in rule pack has 102 rules: 70 SDKs and services across analytics,
 advertising, attribution, profiling, session replay, crash reporting, customer
 messaging and fraud and bot detection; 18 delivery networks and hosting
 platforms, so that one that answers for an app's host is named as that; and 14

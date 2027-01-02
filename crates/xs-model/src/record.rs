@@ -28,6 +28,7 @@
 //! recognized, so that "nothing found" is never confused with "not looked at".
 
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::fmt;
 use core::str::FromStr;
 
@@ -946,6 +947,9 @@ impl ArtifactRecord {
         if self.facts.homepage.as_deref().is_some_and(|host| !text::is_host(host)) {
             return Err(RecordError::BadText("facts.homepage"));
         }
+        if !self.facts.domains.iter().all(|domain| text::is_host(domain)) {
+            return Err(RecordError::BadText("facts.domains"));
+        }
         Ok(())
     }
 }
@@ -981,6 +985,12 @@ pub struct Facts {
     /// the address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub homepage: Option<String>,
+    /// The web domains the code signature of the main executable names as the
+    /// app's (`com.apple.developer.associated-domains`), each cut down to what
+    /// its owner registered, in order. macOS acts on such a name only if the
+    /// website names the app too, which a scan does not check.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub domains: Vec<String>,
     /// The browser a browser extension was found installed in, when the scan
     /// looked through the browsers' own profile folders. Absent for an
     /// extension that was given by path.
@@ -1114,6 +1124,11 @@ pub enum CoverageReason {
     /// A file or a folder outside the artifact is a link. A link there is
     /// never followed, so that nothing can point the scan somewhere else.
     Link,
+    /// From the collector of HTTP caches: answers from hosts that no rule
+    /// names and that are not under a domain of the app's own. They are
+    /// counted and no record names them: an app that shows web pages caches
+    /// what its user looked at. The count is how many hosts.
+    UnlistedHost,
 }
 
 #[cfg(test)]
@@ -1698,6 +1713,12 @@ pub(crate) mod tests {
         );
         let mut control = facts.clone();
         control["publisher"] = json!("Evil\u{202e}Corp");
+        let mut domains = facts.clone();
+        domains["domains"] = json!(["example.com", "https://example.com/"]);
+        assert_eq!(
+            artifact(domains).unwrap().validate(),
+            Err(RecordError::BadText("facts.domains"))
+        );
         assert_eq!(
             artifact(control).unwrap().validate(),
             Err(RecordError::BadText("facts.publisher"))

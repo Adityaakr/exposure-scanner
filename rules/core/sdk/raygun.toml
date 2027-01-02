@@ -21,3 +21,4 @@ content_literal = [{ lit = "api.raygun.io", at = "host" }, { lit = "cdn.raygun.i
 apple_framework = ["raygun4apple.framework"]
 macho_objc_class = ["RaygunClient", "RaygunCrashReportConverter"]
 macho_token = [{ lit = "api.raygun.com", at = "host" }]
+cache_host = ["api.raygun.com", "api.raygun.io", "cdn.raygun.io"]

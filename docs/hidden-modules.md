@@ -160,9 +160,10 @@ Decisions that follow from the study:
   property list, and a folder that scanned apps with different ids declare
   the name of is read for none of them. Two apps with the same name, of
   which only one is scanned, cannot be told apart.
-- **An app's own domain is the one its app id spells.** An app called
-  `com.example.notes` owns `example.com` for this purpose. A publisher that
-  serves from another domain of its own is not recognised as first party. An
+- **An app's own domain is the one its app id spells**, and those its code
+  signature names. An app called `com.example.notes` owns `example.com` for
+  this purpose. A publisher that serves from a domain neither of them names
+  is not recognised as first party. An
   id that spells a domain many developers' apps are named after, such as
   `com.github.someone.app`, gives the app no domain.
 - **A certificate alone, unless a rule names it.** Hosting platforms put many

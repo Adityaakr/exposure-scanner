@@ -77,7 +77,8 @@ pub(crate) const fn grade_meaning(grade: Grade) -> &'static str {
         Grade::Contacts => {
             "A connection was recorded: the HTTP cache the app keeps on this device holds an \
              answer from there, so the app fetched from it at some time. That shows a \
-             connection was made, and by itself not what was sent."
+             connection was made, and by itself not what was sent. If the app shows web pages, a \
+             page may have asked for it."
         }
         Grade::Confirmed => {
             "The receiver's own records list the app as a sender, or a payload was inspected."
@@ -344,6 +345,11 @@ pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
              that, and so does an app that ships the code of many, and the text does not tell \
              which it is. So nothing was reported from that text alone: no company, and no code \
              that can inspect the device."
+        }
+        CoverageReason::UnlistedHost => {
+            "The cache also holds answers from hosts that no rule names and that are not under a \
+             domain of the app's own. They were counted and are not listed: an app that shows web \
+             pages keeps answers from the sites its user looked at."
         }
         CoverageReason::Link => {
             "It is a link to somewhere else. A link outside an app is never followed, so what \

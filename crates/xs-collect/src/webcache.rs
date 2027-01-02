@@ -35,8 +35,9 @@
 //!   leave by a way of their own, [`PageTitles`], which is no record, so
 //!   that no report and no cache of results can hold one.
 //! * Of all that, a record keeps a host only if a rule of the pack names
-//!   it, or if it is under the app's own domain. Every other host the cache
-//!   holds is counted and forgotten: an app that shows web pages caches
+//!   it, or if it is under a domain of the app's own: the one its id spells,
+//!   and those its signature names. Every other host the cache holds is
+//!   counted, in a coverage note, and forgotten: an app that shows web pages caches
 //!   what its user looked at, and no report should list that.
 //! * The name of a partition is used to open its folder and for nothing
 //!   else. An app can name one after an account or an email address, so
@@ -177,6 +178,23 @@ pub(crate) fn own_domain(app_id: &str) -> Option<String> {
     registrable(&host).filter(|domain| !is_shared(domain)).map(str::to_owned)
 }
 
+/// The domains of the app's own: the one its id spells, and those its
+/// signature names, without one the rule pack lists as a company's. An app
+/// can name the website of a service it signs in with.
+fn own_domains(app: &App, matchers: &Matchers<'_>) -> BTreeSet<String> {
+    let named = app.domains.iter().filter(|domain| {
+        matchers.pack().entity_by_host(domain).is_none() && !is_named(domain, matchers)
+    });
+    named.cloned().chain(own_domain(&app.subject.id)).collect()
+}
+
+/// Whether a rule names `host` as one its service answers from.
+fn is_named(host: &str, matchers: &Matchers<'_>) -> bool {
+    let mut service = HitAcc::new();
+    matchers.match_value(MatcherKind::CacheHost, Scope::Resource, host.as_bytes(), &mut service);
+    !service.is_empty()
+}
+
 /// The data folders that were found for one app.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Folders {
@@ -280,7 +298,7 @@ pub(crate) fn read(
     titles: bool,
 ) -> Outcome {
     let mut outcome = Outcome::default();
-    let own = own_domain(&app.subject.id);
+    let own = own_domains(app, matchers);
     let mut left = MAX_ENTRIES;
     // Per place a record names. All partitions of a data folder are one.
     let mut tallies: BTreeMap<String, Tally<'_>> = BTreeMap::new();
@@ -367,7 +385,7 @@ pub(crate) fn read(
                             outcome.found = true;
                             let tally = tallies.entry(place).or_default();
                             tally.wants_titles = titles && *first;
-                            let read = tally.folder(&data, &names, own.as_deref(), matchers, left);
+                            let read = tally.folder(&data, &names, &own, matchers, left);
                             left = left.saturating_sub(read.taken);
                             outcome.entries = outcome.entries.saturating_add(read.entries);
                         }
@@ -386,6 +404,19 @@ pub(crate) fn read(
         // Without this, a scan that read nothing of the app would look like
         // one that read its cache and found nobody in it.
         outcome.add_gap(None, CoverageStatus::Skipped, CoverageReason::Missing, 1);
+    }
+    // Once for the app: a host in the default session and in a partition is
+    // one host.
+    let named: BTreeSet<&String> = tallies.values().flat_map(|tally| &tally.named).collect();
+    let unlisted: BTreeSet<&String> = tallies
+        .values()
+        .flat_map(|tally| &tally.unlisted)
+        .filter(|host| !named.contains(host))
+        .collect();
+    let unlisted = unlisted.len() as u64;
+    if unlisted > 0 {
+        let status = CoverageStatus::Unrecognized;
+        outcome.add_gap(None, status, CoverageReason::UnlistedHost, unlisted);
     }
     for (place, tally) in &mut tallies {
         outcome.tell(app, place, tally, matchers);
@@ -696,9 +727,7 @@ fn certificate_agrees(entry: &Entry, name: &str, matchers: &Matchers<'_>) -> boo
     if entry.aliases.iter().any(|alias| !under(alias, &entry.request.host)) {
         return false;
     }
-    let mut service = HitAcc::new();
-    matchers.match_value(MatcherKind::CacheHost, Scope::Resource, name.as_bytes(), &mut service);
-    !service.is_empty()
+    is_named(name, matchers)
 }
 
 /// What the entries of the cache folders at one place add up to.
@@ -712,6 +741,11 @@ struct Tally<'p> {
     /// name that answered.
     cloaked: BTreeMap<(String, MatcherKind, String), (u32, String)>,
     cloaked_dropped: u64,
+    /// The hosts of answers that led to no rule and are not the app's own,
+    /// and those that led to one: another answer of the same host can hold
+    /// less. Only how many are left is told.
+    unlisted: BTreeSet<String>,
+    named: BTreeSet<String>,
     /// Whether page titles are taken out of the entries.
     wants_titles: bool,
     /// Entries that were read as far as their certificate and no further.
@@ -748,7 +782,7 @@ impl<'p> Tally<'p> {
         &mut self,
         folder: &Path,
         names: &[String],
-        own: Option<&str>,
+        own: &BTreeSet<String>,
         matchers: &Matchers<'p>,
         limit: usize,
     ) -> Read {
@@ -773,13 +807,14 @@ impl<'p> Tally<'p> {
         read
     }
 
-    fn add(&mut self, entry: &Entry, own: Option<&str>, matchers: &Matchers<'p>) {
+    fn add(&mut self, entry: &Entry, own: &BTreeSet<String>, matchers: &Matchers<'p>) {
         if entry.aliases_unread {
             self.aliases_unread = self.aliases_unread.saturating_add(1);
         }
         let host = entry.request.host.as_str();
         let host_domain = registrable(host);
-        let is_own = own.is_some() && host_domain == own;
+        let is_own = host_domain.is_some_and(|domain| own.contains(domain));
+        let mut named = false;
 
         // The host and the names that answer for it, against the hosts the
         // rules name. A token counts an entry once, whichever name it hit.
@@ -793,6 +828,7 @@ impl<'p> Tally<'p> {
             );
         }
         count_once(&mut self.hosts, &seen);
+        named |= !seen.is_empty();
 
         if !entry.request.parameters.is_empty() {
             let mut names = HitAcc::new();
@@ -810,16 +846,17 @@ impl<'p> Tally<'p> {
             // rule's.
             let mut counted: BTreeSet<&str> = BTreeSet::new();
             for finding in matchers.judge(&names).edges {
+                named = true;
                 // The host is named only where that tells nothing about the
                 // user: it is the app's own, or the rule itself names it.
-                let named = is_own
+                let telling = is_own
                     || seen.iter().any(|(pattern, _)| {
                         matchers
                             .pattern(pattern)
                             .is_some_and(|token| token.rule.id == finding.rule.id)
                     });
                 let shape = &entry.request.path_shape;
-                let example = if named { format!("{host}{shape}") } else { shape.clone() };
+                let example = if telling { format!("{host}{shape}") } else { shape.clone() };
                 let example = text::clean(&example, text::MAX_EXAMPLE_BYTES);
                 let token = finding.token.lit.as_str();
                 let rule = finding.rule.id.as_str();
@@ -842,6 +879,8 @@ impl<'p> Tally<'p> {
         }
 
         if !is_own {
+            let hosts = if named { &mut self.named } else { &mut self.unlisted };
+            hosts.insert(host.to_owned());
             return;
         }
         // Who answers for a host of the app's own: a name under another
@@ -855,7 +894,13 @@ impl<'p> Tally<'p> {
         let mut counted = BTreeSet::new();
         let mut dropped = false;
         for (kind, name, organization) in aliases.chain(certificate) {
-            if name == host || registrable(name) == host_domain || !text::is_host(name) {
+            // Another domain of the app's own is not another party.
+            let domain = registrable(name);
+            if name == host
+                || domain == host_domain
+                || domain.is_some_and(|domain| own.contains(domain))
+                || !text::is_host(name)
+            {
                 continue;
             }
             let mut network = HitAcc::new();

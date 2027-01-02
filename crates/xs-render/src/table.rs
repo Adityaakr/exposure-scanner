@@ -48,7 +48,7 @@ use crate::carried::{CAVEAT, Summary};
 use crate::html::view::{App, Finding, View};
 use crate::html::words::{confidence_name, grade_name, list_words, plural};
 use crate::html::{build_words, plain, words};
-use crate::{RenderError, ReportMeta, check_honest, not_checked, not_read};
+use crate::{RenderError, ReportMeta, check_honest, not_checked, not_read, unlisted_hosts};
 
 /// The width the table is kept within.
 pub const WIDTH: usize = 80;
@@ -839,7 +839,8 @@ fn legend(out: &mut Lines, pen: &Pen, grades: &BTreeSet<Grade>) {
             Grade::Declares => "the app's own files name it; no connection was observed",
             Grade::Contains => "the app ships the code; that does not show that it runs",
             Grade::Contacts => {
-                "the app's cache has an answer from there; by itself not what was sent"
+                "the app's cache has an answer from there, which a web page shown in the app may \
+                 have asked for; by itself not what was sent"
             }
             Grade::Confirmed => "the receiver lists the app as a sender, or a payload was read",
             Grade::Requested | Grade::Granted | Grade::Used => continue,
@@ -861,6 +862,7 @@ fn unread(out: &mut Lines, pen: &Pen, view: &View<'_>, evidence: &EvidenceSet, m
     for item in not_checked(evidence) {
         items.push(plain(&item.sentence()));
     }
+    items.extend(unlisted_hosts(evidence));
     if view.coverage_notes > 0 {
         items.push(format!(
             "{}: what the scan set aside or could not interpret, each in the report with its \

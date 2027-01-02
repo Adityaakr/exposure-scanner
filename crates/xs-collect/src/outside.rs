@@ -54,13 +54,16 @@ pub(crate) struct App {
     pub(crate) names: Vec<String>,
     /// The labels of the helper tools its property list says it may install.
     pub(crate) helpers: Vec<String>,
+    /// The web domains its signature names as the app's.
+    pub(crate) domains: Vec<String>,
 }
 
 impl App {
     /// What these collectors need of the bundle at `root`, whose records
     /// are about `subject`. The property list is read again for it: a few
-    /// kilobytes, and a stored result does not hold these names.
-    pub(crate) fn load(root: &Path, subject: Subject) -> Self {
+    /// kilobytes, and a stored result does not hold these names. It holds
+    /// the `domains`.
+    pub(crate) fn load(root: &Path, subject: Subject, domains: Vec<String>) -> Self {
         let mut names: Vec<String> = vec![subject.id.clone()];
         let mut helpers = Vec::new();
         let contents = root.join("Contents");
@@ -77,7 +80,7 @@ impl App {
         names.retain(|name| is_component(name));
         names.sort_unstable();
         names.dedup();
-        Self { subject, root: root.to_path_buf(), names, helpers }
+        Self { subject, root: root.to_path_buf(), names, helpers, domains }
     }
 }
 

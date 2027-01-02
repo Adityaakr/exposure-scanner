@@ -28,3 +28,4 @@ apple_framework = ["AppLovinSDK.framework"]
 macho_objc_class = ["ALAdService", "ALEventService", "ALSdk", "MAAdView"]
 macho_token = [{ lit = "ms.applovin.com", at = "host" }, { lit = "rt.applovin.com", at = "host" }]
 min_distinct = { dex_string = 2, macho_token = 2 }
+cache_host = ["ms.applovin.com", "rt.applovin.com"]

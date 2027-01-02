@@ -172,6 +172,30 @@ pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<NotRead> 
     out
 }
 
+/// How many hosts answered a scanned app that no rule names, or nothing when
+/// there were none: a clause that stands by itself. They are counted for each
+/// app, and no record names them.
+#[must_use]
+pub fn unlisted_hosts(evidence: &EvidenceSet) -> Option<String> {
+    let counts: Vec<u64> = evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Coverage(note) if note.reason == CoverageReason::UnlistedHost => {
+                Some(note.count.into())
+            }
+            _ => None,
+        })
+        .collect();
+    let hosts = counts.iter().fold(0_u64, |sum, count| sum.saturating_add(*count));
+    (hosts > 0).then(|| {
+        format!(
+            "{} in {} that no rule names: counted, and not listed",
+            plural(hosts, "other host", "other hosts"),
+            plural(counts.len() as u64, "cache", "caches"),
+        )
+    })
+}
+
 /// Whether a note is about the whole of something that was to be scanned,
 /// and not about a place in it. Of the folders outside the apps, only those
 /// that were searched for apps are: a folder there can hold any number of

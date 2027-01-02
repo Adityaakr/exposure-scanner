@@ -1,0 +1,13 @@
+id = "sdk/contentsquare"
+name = "Contentsquare"
+entity = "contentsquare"
+category = "session_replay"
+sources = [
+    "https://docs.contentsquare.com/en/web/",
+    "https://docs.contentsquare.com/en/web/compatibility/",
+]
+
+# The domain of its script and of the servers it sends to. Its own site and
+# its customers' sign-in page are on contentsquare.com.
+[match]
+cache_host = ["contentsquare.net"]

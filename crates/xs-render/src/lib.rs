@@ -50,7 +50,9 @@ use xs_model::{Claim, EvidenceSet, Headline};
 
 pub use crate::html::{CONTENT_SECURITY_POLICY, checklist, html};
 pub use crate::table::{TABLE_APPS, TABLE_ROWS, TableStyle, WIDTH, table};
-pub use crate::unchecked::{NotChecked, NotRead, not_checked, not_read, unread_browsers};
+pub use crate::unchecked::{
+    NotChecked, NotRead, not_checked, not_read, unlisted_hosts, unread_browsers,
+};
 
 /// How much an entry of the checklist exposes. Entries are listed with
 /// the highest first.

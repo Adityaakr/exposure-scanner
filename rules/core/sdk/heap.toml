@@ -3,6 +3,7 @@ name = "Heap"
 entity = "heap"
 category = "analytics"
 sources = [
+    "https://developers.heap.io/docs/web",
     "https://raw.githubusercontent.com/heap/heap-swift-core-sdk/HEAD/HeapSwiftCore.podspec",
     "https://registry.npmjs.org/heap-api/-/heap-api-1.0.1.tgz",
     "https://repo1.maven.org/maven2/com/heapanalytics/android/heap-android-client/1.10.6/heap-android-client-1.10.6.aar",
@@ -22,3 +23,5 @@ npm_package = ["heap-api"]
 content_literal = [{ lit = "heapanalytics.com/api", at = "word" }]
 apple_framework = ["HeapSwiftCore.framework"]
 macho_objc_class = [{ lit = "_TtC13HeapSwiftCore", at = "prefix" }]
+# The host of its script. Not heapanalytics.com, where its customers sign in.
+cache_host = ["cdn.heapanalytics.com"]

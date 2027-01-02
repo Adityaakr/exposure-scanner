@@ -18,3 +18,4 @@ dex_string = [
     { lit = "token.api.kochava.com", at = "host" },
 ]
 min_distinct = { dex_string = 2 }
+cache_host = ["control.kochava.com", "kvinit-prod.api.kochava.com", "token.api.kochava.com"]

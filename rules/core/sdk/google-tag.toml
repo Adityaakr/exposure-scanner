@@ -1,0 +1,15 @@
+id = "sdk/google-tag"
+name = "Google tag and Tag Manager"
+entity = "google"
+category = "analytics"
+sources = [
+    "https://developers.google.com/tag-platform/gtagjs",
+    "https://developers.google.com/tag-platform/security/guides/csp",
+]
+
+# The host of the script that a page loads to measure its visitors with
+# Google's products, Analytics and Ads among them, or to load the tags of
+# others. Which of these a page set up is in the script, which a scan does
+# not read, so the finding names the tag and not Google Analytics.
+[match]
+cache_host = ["www.googletagmanager.com"]

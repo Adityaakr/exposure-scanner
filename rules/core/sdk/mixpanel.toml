@@ -28,3 +28,4 @@ content_literal = [
 apple_framework = ["Mixpanel.framework"]
 macho_objc_class = ["MixpanelGroup", "MixpanelPeople", { lit = "_TtC8Mixpanel", at = "prefix" }]
 macho_token = [{ lit = "api.mixpanel.com", at = "host" }]
+cache_host = ["api-js.mixpanel.com", "api.mixpanel.com", "cdn.mxpnl.com"]

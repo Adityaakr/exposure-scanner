@@ -1,0 +1,16 @@
+id = "sdk/google-clearcut"
+name = "Google Clearcut"
+entity = "google"
+category = "telemetry"
+sources = [
+    "https://raw.githubusercontent.com/GoogleCloudPlatform/cluster-toolkit/main/pkg/telemetry/README.md",
+    "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/telemetry/clearcut-logger/clearcut-logger.ts",
+    "https://raw.githubusercontent.com/google/adk-python/main/src/google/adk/cli/_telemetry/_metrics_reporter.py",
+]
+
+# The address Google's own programs send usage events to. The host alone
+# serves other things too, so the token holds the path, and there is no
+# cache_host token.
+[match]
+content_literal = [{ lit = "play.googleapis.com/log", at = "word" }]
+macho_token = [{ lit = "play.googleapis.com/log", at = "word" }]

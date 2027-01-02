@@ -304,6 +304,32 @@ fn a_list_entitlement_is_counted_and_its_entries_are_not_kept() {
     }
 }
 
+/// The websites the signature says the app belongs to, each cut down to what
+/// its owner registered. A service that gives every customer a name of its
+/// own is not the app's.
+#[test]
+fn the_web_domains_of_the_signature_are_facts_of_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let plist = r#"<plist version="1.0"><dict>
+<key>com.apple.developer.associated-domains</key>
+<array><string>webcredentials:notes.example.com</string><string>applinks:*.example.com</string>
+<string>applinks:example.co.uk?mode=developer</string><string>applinks:notes.app.link</string>
+<string>applinks:com</string><string>applinks:not a host</string></array>
+</dict></plist>"#;
+    let evidence = evidence(&bundle(dir.path(), &signed_with(&[entitlements_part(plist)]), ""));
+    let domains: Vec<&str> = evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Artifact(app) => Some(&app.facts.domains),
+            _ => None,
+        })
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(domains, ["example.co.uk", "example.com"]);
+    assert!(asked(&evidence).is_empty(), "it asks for no access");
+}
+
 /// Outside the sandbox no entitlement limits the app's files or its use of
 /// the network, so that it is outside is a fact of its own.
 #[test]

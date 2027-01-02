@@ -30,3 +30,9 @@ macho_token = [
     { lit = "subscription.adjust.com", at = "host" },
 ]
 min_distinct = { dex_string = 2, macho_token = 2 }
+cache_host = [
+    "analytics.adjust.com",
+    "app.adjust.com",
+    "gdpr.adjust.com",
+    "subscription.adjust.com",
+]

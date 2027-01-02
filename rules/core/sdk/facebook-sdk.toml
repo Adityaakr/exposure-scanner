@@ -3,6 +3,8 @@ name = "Facebook SDK"
 entity = "meta"
 category = "analytics"
 sources = [
+    "https://developers.facebook.com/docs/javascript/quickstart",
+    "https://developers.facebook.com/docs/meta-pixel/get-started",
     "https://raw.githubusercontent.com/facebook/facebook-ios-sdk/HEAD/FBSDKCoreKit.podspec",
     "https://raw.githubusercontent.com/facebook/facebook-ios-sdk/HEAD/FBSDKCoreKit/FBSDKCoreKit/AppEvents/FBSDKAppEvents.m",
     "https://raw.githubusercontent.com/facebook/facebook-ios-sdk/HEAD/FBSDKCoreKit/FBSDKCoreKit/AppEvents/Internal/FBSDKAppEventsUtility.m",
@@ -17,3 +19,6 @@ manifest_component = ["com.facebook.internal.FacebookInitProvider"]
 android_class_prefix = ["com.facebook.appevents."]
 apple_framework = ["FBSDKCoreKit.framework"]
 macho_objc_class = ["FBSDKAppEvents", "FBSDKAppEventsUtility"]
+# The host of its scripts for web pages, the Meta Pixel among them. Not
+# www.facebook.com, which a person opens.
+cache_host = ["connect.facebook.net"]

@@ -252,6 +252,18 @@ domains = ["kochava.com"]
 sources = ["https://www.kochava.com/terms-of-service/"]
 
 [[entity]]
+id = "linkedin"
+name = "LinkedIn Corporation"
+parent = "microsoft"
+website = "https://about.linkedin.com/"
+domains = ["licdn.com", "linkedin.com"]
+sources = [
+    "https://www.linkedin.com/legal/privacy-policy",
+    "https://www.linkedin.com/legal/user-agreement",
+    "https://snap.licdn.com/li.lms-analytics/insight.min.js",
+]
+
+[[entity]]
 id = "logrocket"
 name = "LogRocket, Inc."
 website = "https://logrocket.com/"
@@ -265,8 +277,11 @@ sources = [
 id = "meta"
 name = "Meta Platforms, Inc."
 website = "https://about.meta.com/"
-domains = ["facebook.com"]
-sources = ["https://developers.facebook.com/terms/"]
+domains = ["facebook.com", "facebook.net"]
+sources = [
+    "https://developers.facebook.com/docs/javascript/quickstart",
+    "https://developers.facebook.com/terms/",
+]
 
 [[entity]]
 id = "mixpanel"

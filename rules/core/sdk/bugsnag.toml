@@ -40,3 +40,4 @@ macho_token = [
     { lit = "notify.bugsnag.com", at = "host" },
     { lit = "sessions.bugsnag.com", at = "host" },
 ]
+cache_host = ["notify.bugsnag.com", "sessions.bugsnag.com"]

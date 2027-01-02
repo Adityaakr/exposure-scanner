@@ -58,7 +58,7 @@ Keep its wording when you pass a finding on. These are rules, not style.
 | A finding | Say | Never say |
 |---|---|---|
 | Grade `contains` | "ships", "contains", "the code is in the app's files" | "uses", "runs", "is tracking you". Shipped code may never run |
-| Grade `contacts` | "the app's own cache on this Mac holds an answer from that host" | what was sent, or how often. By itself it shows who answered and nothing else |
+| Grade `contacts` | "the app's own cache on this Mac holds an answer from that host", and if the app shows web pages, "a page may have asked for it" | that the app's own code asked for it, what was sent, or how often. By itself it shows who answered and nothing else |
 | `carried` on a `contacts` record | "the 46 requests in the cache carried an account ID in 46 of 46, a page title in 0 of 46", with the days of the first and last | that the company "stores", "has" or "knows" it, or that what is 0 was never sent: a cache keeps only some requests. Never guess a value: the report has none |
 | Grade `declares` | "the app's own files name this endpoint" | that it was contacted |
 | Grade `requested` | "may access", "asks for" | "has access", "was granted", "uses". What the person allowed is not read |
@@ -121,7 +121,7 @@ exposure 0.3.0
 $ exposure --help | grep -c -e '--app-cache'
 3
 $ exposure rules show | sed -n '2p'
-95 rules
+102 rules
 ```
 
 An older build lacks some of what this file describes. `main` prints the
@@ -132,7 +132,7 @@ not tell those two apart. The other two lines show what a build has:
 |---|---|---|---|
 | `exposure 0.2.0` | 0 | 48 | `scan`, `report`, `diff`, `rules`, `--json`, `--html`, `--no-open`, `--no-cache`, `--threads`, `--fail-on` |
 | `exposure 0.3.0` | 2 | 89 | The same, and the findings table with `--no-table` and `--table-only`, `--app-cache`, `--installed-items`, and the rules for fraud and bot detection, delivery networks and code that can inspect the device |
-| `main`, **next release** | 3 | 95 or more | The same, and `--show-titles`, and `carried` in the report |
+| `main`, **next release** | 3 | 102 or more | The same, and `--show-titles`, and `carried` in the report |
 | `exposure 0.1.0` | 0 | 48 | No `diff` and no `--fail-on`: upgrade |
 
 When the installed build lacks an option, the command exits with status 2
@@ -346,8 +346,8 @@ An evidence record has a `kind`:
 | `kind` | Holds |
 |---|---|
 | `edge` | One witness of a finding: `collector`, `subject`, `edge` (`channel` or `access`; a claim calls this `type`), `grade`, `object`, `rule`, and `proof` |
-| `artifact` | One app that was read: `subject` and `facts` (`name`, `files_scanned`, `bytes_scanned`, and where known `team_id`, `sandbox`, `publisher`, `homepage`, `browser`) |
-| `coverage` | Something that was not read or not understood: `subject`, `status` (`skipped`, `unrecognized`), `reason` (such as `unreadable`, `no_privilege`, `over_budget`, `parse_error`, `unsupported_format`, `encrypted_binary`, `compiled_script`, `shared_name`, `superseded_version`, `missing`, and in the **next release** `code_not_read`, `host_list`, `names_many` and `link`), `count`, and where known `where` and `bytes` |
+| `artifact` | One app that was read: `subject` and `facts` (`name`, `files_scanned`, `bytes_scanned`, and where known `team_id`, `sandbox`, `publisher`, `homepage`, `browser`, and in the **next release** `domains`, the websites its signature names) |
+| `coverage` | Something that was not read or not understood: `subject`, `status` (`skipped`, `unrecognized`), `reason` (such as `unreadable`, `no_privilege`, `over_budget`, `parse_error`, `unsupported_format`, `encrypted_binary`, `compiled_script`, `shared_name`, `superseded_version`, `missing`, and in the **next release** `code_not_read`, `host_list`, `names_many`, `link` and `unlisted_host`), `count`, and where known `where` and `bytes` |
 
 A `proof` is what to quote: `matcher` (the kind of witness, such as
 `npm_package`, `macho_token`, `dex_string`, `cache_host`, `cache_alias`,
@@ -404,7 +404,7 @@ What the scan covered, and its headline:
 
 ```console
 $ jq -c '{schema, version: .scanner.version, rules: .packs[0].version, scope, also_read: (.also_read // []), headline}' fixtures.json
-{"schema":"exposure-report/1","version":"0.3.0","rules":11,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
+{"schema":"exposure-report/1","version":"0.3.0","rules":12,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
 $ jq -c '{scope, also_read: (.also_read // []), headline}' notes.json
 {"scope":"given","also_read":["installed_items","app_cache"],"headline":{"apps_third_party":0,"companies_contacts":0,"companies_contains":0}}
 ```
@@ -522,6 +522,7 @@ What was not read or not understood. Never skip this one:
 $ jq -r '.evidence[] | select(.kind == "coverage") | [.subject.kind, .subject.id, .status, .reason, .where // "-", .count] | @tsv' notes.json
 folders	system	skipped	no_privilege	Library/Application Support/*	1
 app	com.example.notes	unrecognized	compiled_script	Contents/Resources/app.asar	1
+app	com.example.notes	unrecognized	unlisted_host	-	1
 ```
 
 Two reports compared, and the comparison as a document (`exposure-diff/1`):
@@ -582,12 +583,13 @@ not read. In this order:
 
 ```console
 $ exposure scan Applications/Notes.app --app-cache --installed-items --no-open --json notes.json
-exposure: scanned 1 app (3 files, 1221 bytes): 12 claims, 2 coverage notes
+exposure: scanned 1 app (3 files, 1221 bytes): 12 claims, 3 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
 exposure: also read: what the scanned apps set up outside their bundles to be started without being opened: the job files in ~/Library/LaunchAgents, /Library/LaunchAgents and /Library/LaunchDaemons, the helper tools in /Library/PrivilegedHelperTools, and the Native Messaging manifests in the folders of browsers, of each only the keys that name a program, an app or an extension
-exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under the app's own domain
+exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under a domain of the app's own, and the others are counted
 exposure: app caches: read 5 entries of 1 app
+exposure: app caches: 1 other host in 1 cache that no rule names: counted, and not listed
 exposure: beside the headline: 2 companies with a recorded connection, in categories the headline does not count
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 app read
 
@@ -636,11 +638,13 @@ Notes 3.1.0 (macOS app)
   Permissions: 2 (Background program at login, Link to browser extensions)
 
 contains: the app ships the code; that does not show that it runs.
-contacts: the app's cache has an answer from there; by itself not what was sent.
+contacts: the app's cache has an answer from there, which a web page shown in
+  the app may have asked for; by itself not what was sent.
 Confidence is how direct the evidence is: high, medium or low.
 
 Not read
-  - 2 coverage notes: what the scan set aside or could not interpret, each in
+  - 1 other host in 1 cache that no rule names: counted, and not listed
+  - 3 coverage notes: what the scan set aside or could not interpret, each in
     the report with its reason
 
 JSON report: notes.json
@@ -752,8 +756,9 @@ can show.
   clear it. A folder that two scanned apps declare the name of is read for
   neither.
 - **An app's own domain is the one its app id spells**: `com.example.notes`
-  owns `example.com`. A publisher that serves from another domain of its own
-  is not recognised as first party, and an app named `com.github.someone.app`
+  owns `example.com`. The **next release** adds those its code signature
+  names. A publisher that serves from another domain of its own is not
+  recognised as first party, and an app named `com.github.someone.app`
   owns nothing of `github.com`.
 - **What the person granted is not read.** `requested` is what the app asks
   for. Login items an app registers at run time with no file are not seen.

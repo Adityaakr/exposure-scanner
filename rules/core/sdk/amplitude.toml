@@ -42,3 +42,4 @@ macho_token = [
     { lit = "api.eu.amplitude.com", at = "host" },
     { lit = "api2.amplitude.com", at = "host" },
 ]
+cache_host = ["api.amplitude.com", "api.eu.amplitude.com", "api2.amplitude.com"]

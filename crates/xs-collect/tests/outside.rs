@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use xs_collect::{Device, ScanOptions, ScanOutcome, scan};
-use xs_formats::{http_cache, x509};
+use xs_formats::{http_cache, macho_build, x509};
 use xs_match::Matchers;
 use xs_model::carried::{Carried, CarriedData, DataKind, KindCount};
 use xs_model::matcher::Boundary;
@@ -397,6 +397,61 @@ fn nothing_of_what_a_request_carried_reaches_a_record() {
     assert!(!stored.contains(machine.home.to_str().unwrap()));
 }
 
+/// A host is counted once for the app, in however many caches it is, and not
+/// when any answer of it led to a rule.
+#[test]
+fn hosts_no_rule_names_are_counted_once_each() {
+    let mut machine = Machine::new();
+    let partition = "Library/Application Support/Example/Partitions/someone/Cache/Cache_Data";
+    for key in ["1/0/https://a.one.example.org/x", "1/0/https://a.one.example.org/y"] {
+        machine.entry(&answered(key, &[], None));
+        machine.entry_in(partition, &answered(key, &[], None));
+    }
+    machine.entry_in(partition, &answered("1/0/https://two.example.org/", &[], None));
+    let aliased = Some(&["x.riskcheck.example.net"][..]);
+    machine.entry(&answered("1/0/https://three.example.org/a", &[], aliased));
+    machine.entry_in(partition, &answered("1/0/https://three.example.org/b", &[], None));
+    // The app's own.
+    machine.entry(&answered("1/0/https://www.example.com/", &[], None));
+    let (status, reason) = (CoverageStatus::Unrecognized, CoverageReason::UnlistedHost);
+    let evidence = machine.cache();
+    assert_eq!(gaps(&evidence, Collector::MacosHttpCache), [(status, reason, None, 2)]);
+    assert!(!serde_json::to_string(&evidence).unwrap().contains("example.org"));
+}
+
+/// A publisher's website is often under another domain than its app id
+/// spells. The signature names it.
+#[test]
+fn a_domain_the_signature_names_is_the_app_s_own() {
+    let mut machine = Machine::new();
+    let hidden = Some(&["collector.example.net"][..]);
+    machine.entry(&answered("1/0/https://metrics.example.org/x.js", &[], hidden));
+    machine.entry(&answered("1/0/https://login.riskcheck.example.net/", &[], hidden));
+    // From one domain of the app's own to another: nobody else answers.
+    let own = Some(&["edge.example.com"][..]);
+    machine.entry(&answered("1/0/https://www.example.org/", &[], own));
+    let cloaked = |machine: &Machine| -> Vec<(String, String)> {
+        edges(&machine.cache(), Collector::MacosHttpCache)
+            .into_iter()
+            .filter(|edge| edge.object.kind == ObjectKind::Host)
+            .map(|edge| (edge.proof.token.clone(), edge.object.id.clone()))
+            .collect()
+    };
+    assert!(cloaked(&machine).is_empty());
+    // A sign-in service's domain is named too, and is not the app's.
+    let list = "<plist version=\"1.0\"><dict>\
+                <key>com.apple.developer.associated-domains</key><array>\
+                <string>applinks:example.org</string>\
+                <string>webcredentials:riskcheck.example.net</string></array></dict></plist>";
+    let parts = [macho_build::entitlements_part(list)];
+    let signature = macho_build::signature_with("com.example.app", None, &parts);
+    write(
+        &machine.app.join("Contents/MacOS/Example"),
+        macho_build::Binary::new().signature(&signature).build(),
+    );
+    assert_eq!(cloaked(&machine), [("metrics.example.org".into(), "example.net".into())]);
+}
+
 /// A moment of the last days of 2026, in Chromium's count: microseconds
 /// since 1601.
 const fn december(day: u64) -> u64 {
@@ -557,6 +612,9 @@ fn hosts_that_are_neither_a_rule_s_nor_the_app_s_own_are_never_recorded() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].proof.matcher, MatcherKind::CacheParam);
     assert_eq!(found[0].proof.example.as_deref(), Some("/images/<n>.gif"));
+    // How many is said, of those no rule explains.
+    let (status, reason) = (CoverageStatus::Unrecognized, CoverageReason::UnlistedHost);
+    assert_eq!(gaps(&outcome.evidence, Collector::MacosHttpCache), [(status, reason, None, 1)]);
     let stored = serde_json::to_string(&outcome.evidence).unwrap();
     for private in ["private-employer", "payroll", "elsewhere", "Somebody", "some-shop", "4711"] {
         assert!(!stored.contains(private), "{private}: {stored}");

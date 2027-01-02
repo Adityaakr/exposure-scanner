@@ -1455,6 +1455,7 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
         &[],
         match note.reason {
             CoverageReason::HostList | CoverageReason::NamesMany => "Read, set aside",
+            CoverageReason::UnlistedHost => "Counted, not listed",
             _ => words::status_words(note.status),
         },
     );
@@ -1476,6 +1477,7 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
     if note.count > 1 && !(folders && note.location.is_none()) && note.folders_inside().is_none() {
         let (one, many) = match note.reason {
             CoverageReason::CompiledScript | CoverageReason::HostList => ("file", "files"),
+            CoverageReason::UnlistedHost => ("host", "hosts"),
             _ => ("item", "items"),
         };
         page.raw(" ");

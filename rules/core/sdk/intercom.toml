@@ -24,3 +24,4 @@ content_literal = [
 ]
 apple_framework = ["Intercom.framework"]
 macho_objc_class = ["ICMUserAttributes"]
+cache_host = ["api-iam.intercom.io", "widget.intercom.io"]

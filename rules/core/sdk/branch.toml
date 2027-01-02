@@ -30,3 +30,4 @@ privacy_manifest = [
     { lit = "api-safetrack.branch.io", at = "host" },
 ]
 min_distinct = { dex_string = 2, macho_token = 2 }
+cache_host = ["api2.branch.io", "api3.branch.io", "cdn.branch.io"]

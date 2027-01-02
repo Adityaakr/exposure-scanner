@@ -37,3 +37,11 @@ macho_token = [
     { lit = "cdp-eu.customer.io", at = "host" },
     { lit = "cdp.customer.io", at = "host" },
 ]
+cache_host = [
+    "cdp-eu.customer.io",
+    "cdp.customer.io",
+    "track-eu.customer.io",
+    "track-sdk-eu.customer.io",
+    "track-sdk.customer.io",
+    "track.customer.io",
+]

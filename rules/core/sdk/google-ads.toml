@@ -1,0 +1,11 @@
+id = "sdk/google-ads"
+name = "Google Ads and Floodlight"
+entity = "google"
+category = "advertising"
+sources = ["https://developers.google.com/tag-platform/security/guides/csp"]
+
+# The hosts Google's page on content policies lists for its conversion,
+# remarketing and Floodlight tags. The code for apps has a rule of its own,
+# sdk/google-mobile-ads.
+[match]
+cache_host = ["ad.doubleclick.net", "googleads.g.doubleclick.net", "www.googleadservices.com"]

@@ -3,6 +3,7 @@ name = "Google Analytics"
 entity = "google"
 category = "analytics"
 sources = [
+    "https://developers.google.com/tag-platform/security/guides/csp",
     "https://dl.google.com/android/maven2/com/google/android/gms/play-services-measurement-api/24.0.0/play-services-measurement-api-24.0.0.aar",
     "https://dl.google.com/android/maven2/com/google/android/gms/play-services-measurement-impl/24.0.0/play-services-measurement-impl-24.0.0.aar",
     "https://dl.google.com/android/maven2/com/google/android/gms/play-services-measurement/24.0.0/play-services-measurement-24.0.0.aar",
@@ -40,3 +41,4 @@ npm_package = ["@firebase/analytics"]
 content_literal = [{ lit = "www.googletagmanager.com/gtag/js", at = "word" }]
 apple_framework = ["FirebaseAnalytics.framework", "GoogleAppMeasurement.framework"]
 macho_objc_class = ["APMAnalytics", "APMMeasurement", "FIRAnalytics"]
+cache_host = ["google-analytics.com"]

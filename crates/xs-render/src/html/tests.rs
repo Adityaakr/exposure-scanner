@@ -126,6 +126,7 @@ pub(crate) fn artifact(subject: &Subject, name: &str, team_id: Option<&str>) -> 
             files_scanned: 41,
             bytes_scanned: 68_219_904,
             sandbox: None,
+            domains: Vec::new(),
             publisher: None,
             homepage: None,
             browser: None,
@@ -1688,7 +1689,7 @@ fn every_coverage_reason_and_matcher_has_words() {
     use CoverageReason::{
         CodeNotRead, CompiledScript, EncryptedBinary, HostList, Link, Missing, NamesMany,
         NoPrivilege, OverBudget, ParseError, SharedName, SupersededVersion, UnexpectedCase,
-        Unreadable, UnrecognizedRecord, UnsupportedFormat,
+        UnlistedHost, Unreadable, UnrecognizedRecord, UnsupportedFormat,
     };
     let reasons = [
         NoPrivilege,
@@ -1707,6 +1708,7 @@ fn every_coverage_reason_and_matcher_has_words() {
         HostList,
         NamesMany,
         Link,
+        UnlistedHost,
     ];
     let mut seen: Vec<&str> = reasons.into_iter().map(words::reason_words).collect();
     seen.extend(MatcherKind::ALL.into_iter().map(words::matcher_words));

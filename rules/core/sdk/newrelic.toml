@@ -29,3 +29,9 @@ content_literal = [
 apple_framework = ["NewRelic.framework"]
 macho_objc_class = ["NRMAActivityTrace", "NRMAAgentConfiguration", "NRMAAnalytics"]
 macho_token = [{ lit = "mobile-collector.newrelic.com", at = "host" }]
+cache_host = [
+    "bam.nr-data.net",
+    "collector.newrelic.com",
+    "mobile-collector.newrelic.com",
+    "mobile-crash.newrelic.com",
+]

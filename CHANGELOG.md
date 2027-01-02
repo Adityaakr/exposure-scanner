@@ -65,6 +65,20 @@ kinds of data the cached ones carried, in counts and never in values.
   new only because it was not looked for before. The JSON comparison has
   `same_reads`, and for each side `scope` and `also_read`.
 
+- **`--app-cache` names every company the rules know.** Until now only fraud
+  and bot-detection services could be found in a cache. 29 more rules name the
+  hosts their scripts and beacons use, and seven are new: Google tag and Tag
+  Manager, Google Ads and Floodlight, Microsoft Advertising, Microsoft
+  Clarity, LinkedIn Insight Tag, Contentsquare, and Google Clearcut, which is
+  found in an app's code. An app that shows web pages keeps what those pages
+  fetched too, and the report says so.
+- **How many other hosts answered.** Hosts no rule names are counted, in the
+  coverage note `unlisted_host`, and never listed.
+- **The publisher's own domains from the app's code signature.** Slack's app
+  id spells `tinyspeck.com`, and its signature names `slack.com`. A third
+  party behind a host under either is now found. `domains` in the facts of a
+  JSON artifact record holds them.
+
 ### Changed
 
 - **What `--app-cache` reads.** It used to read the names of query parameters
@@ -96,7 +110,7 @@ kinds of data the cached ones carried, in counts and never in values.
 - Findings at low confidence no longer count in the headline.
 - `Your report:` and the line about the results cache print `~` for the home
   folder.
-- The core rule pack is version 11.
+- The core rule pack is version 12.
 
 ### Fixed
 

@@ -115,8 +115,28 @@ pub struct Entitlement {
     pub key: String,
     /// One for a key that is set to true or to a text that is not empty.
     /// For a key that holds a list or a dictionary, the number of its
-    /// entries. The entries are not kept.
+    /// entries.
     pub count: u32,
+    /// Of [`ASSOCIATED_DOMAINS`], the hosts its entries name, at most
+    /// [`MAX_DOMAINS`]. The entries of no other key are kept.
+    pub hosts: Vec<String>,
+}
+
+/// The entitlement that lists the websites an app belongs to, as
+/// `service:host`.
+/// Source: <https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.associated-domains>
+pub const ASSOCIATED_DOMAINS: &str = "com.apple.developer.associated-domains";
+
+/// Most hosts that are kept of [`ASSOCIATED_DOMAINS`].
+pub const MAX_DOMAINS: usize = 64;
+
+/// The host an entry of [`ASSOCIATED_DOMAINS`] names, such as `example.com`
+/// of `applinks:*.example.com?mode=developer`. It is not checked to be one.
+fn associated_host(entry: &str) -> Option<String> {
+    let (_, host) = entry.split_once(':')?;
+    let host = host.split(['?', ':', '/']).next().unwrap_or_default();
+    let host = host.strip_prefix("*.").unwrap_or(host);
+    (!host.is_empty() && host.len() <= 253).then(|| host.to_ascii_lowercase())
 }
 
 /// Reads the entitlements a property list grants: the keys of its top-level
@@ -155,16 +175,18 @@ pub fn entitlements(plist: &[u8]) -> Result<Vec<Entitlement>, FormatError> {
     // number of values directly inside it so far, and whether it is a
     // dictionary, where two values make one entry.
     let mut collection: Option<(String, u32, bool)> = None;
+    // The hosts of the collection being read, if it is the list of them.
+    let mut hosts: Vec<String> = Vec::new();
     let mut depth: u32 = 1;
     let mut items: u32 = 0;
-    let mut grant = |key: String, count: u32| {
+    let mut grant = |key: String, count: u32, hosts: Vec<String>| {
         if count == 0 || key.len() > MAX_KEY_BYTES {
             return Ok(());
         }
         if granted.len() >= MAX_ENTITLEMENTS {
             return Err(FormatError::OverBudget(Budget::Items));
         }
-        granted.push(Entitlement { key, count });
+        granted.push(Entitlement { key, count, hosts });
         Ok(())
     };
 
@@ -176,9 +198,15 @@ pub fn entitlements(plist: &[u8]) -> Result<Vec<Entitlement>, FormatError> {
         }
         if depth == 2
             && !matches!(event, Event::EndCollection)
-            && let Some((_, inside, _)) = &mut collection
+            && let Some((key, inside, _)) = &mut collection
         {
             *inside = inside.saturating_add(1);
+            if key == ASSOCIATED_DOMAINS
+                && hosts.len() < MAX_DOMAINS
+                && let Event::String(entry) = &event
+            {
+                hosts.extend(associated_host(entry));
+            }
         }
         // A value at depth 1 consumes the pending key, whatever its type.
         // Only the first value of a key counts.
@@ -209,7 +237,8 @@ pub fn entitlements(plist: &[u8]) -> Result<Vec<Entitlement>, FormatError> {
                 if depth == 1
                     && let Some((key, inside, pairs)) = collection.take()
                 {
-                    grant(key, if pairs { inside / 2 } else { inside })?;
+                    let count = if pairs { inside / 2 } else { inside };
+                    grant(key, count, core::mem::take(&mut hosts))?;
                 }
             }
             Event::String(text) if is_key => pending = Some(text.into_owned()),
@@ -222,7 +251,7 @@ pub fn entitlements(plist: &[u8]) -> Result<Vec<Entitlement>, FormatError> {
                     _ => false,
                 };
                 if let Some(key) = key {
-                    grant(key, u32::from(on))?;
+                    grant(key, u32::from(on), Vec::new())?;
                 }
             }
             _ => {}
@@ -446,7 +475,11 @@ mod tests {
     }
 
     fn granted(keys: &[(&str, u32)]) -> Result<Option<Vec<Entitlement>>, ReadError> {
-        Ok(Some(keys.iter().map(|&(key, count)| Entitlement { key: key.into(), count }).collect()))
+        Ok(Some(
+            keys.iter()
+                .map(|&(key, count)| Entitlement { key: key.into(), count, hosts: Vec::new() })
+                .collect(),
+        ))
     }
 
     const CAMERA: &str = "com.apple.security.device.camera";
@@ -487,6 +520,30 @@ mod tests {
             ("nested", 2),
         ];
         assert_eq!(found, expected.map(|(key, count)| (key.to_string(), count)));
+    }
+
+    #[test]
+    fn of_the_associated_domains_the_hosts_are_kept_and_of_no_other_list() {
+        let many: String = (0..MAX_DOMAINS + 9)
+            .map(|n| format!("<string>applinks:h{n}.example</string>"))
+            .collect();
+        let plist = |entries: &str| {
+            format!(
+                "<plist version=\"1.0\"><dict><key>com.apple.security.application-groups</key>\
+                 <array><string>group:private.example</string></array>\
+                 <key>{ASSOCIATED_DOMAINS}</key><array>{entries}</array></dict></plist>"
+            )
+        };
+        let hosts = |entries: &str| {
+            let granted = entitlements(plist(entries).as_bytes()).unwrap();
+            assert!(granted[0].hosts.is_empty());
+            granted[1].hosts.clone()
+        };
+        let entries = "<string>webcredentials:Example.com</string><true/>\
+                       <string>applinks:*.notes.example?mode=developer</string>\
+                       <string>no-service.example</string><string>applinks:</string>";
+        assert_eq!(hosts(entries), ["example.com", "notes.example"]);
+        assert_eq!(hosts(&many).len(), MAX_DOMAINS);
     }
 
     #[test]

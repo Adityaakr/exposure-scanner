@@ -172,7 +172,7 @@ impl AlsoRead {
                  whether each was filled, the day of the request, the DNS aliases and the names \
                  on the certificate; never a page, a cookie or a header, and no value of a \
                  parameter is kept; a host is kept only if a rule names it \
-                 or it is under the app's own domain"
+                 or it is under a domain of the app's own, and the others are counted"
             }
         }
     }

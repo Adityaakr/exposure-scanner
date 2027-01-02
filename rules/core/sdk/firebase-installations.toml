@@ -12,3 +12,4 @@ sources = [
 manifest_component = ["com.google.firebase.components:com.google.firebase.installations.FirebaseInstallationsRegistrar"]
 android_class_prefix = ["com.google.firebase.installations."]
 dex_string = [{ lit = "firebaseinstallations.googleapis.com", at = "host" }]
+cache_host = ["firebaseinstallations.googleapis.com"]

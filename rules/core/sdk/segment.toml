@@ -35,3 +35,4 @@ macho_token = [
     { lit = "api.segment.io", at = "host" },
     { lit = "cdn-settings.segment.com", at = "host" },
 ]
+cache_host = ["api.segment.io", "cdn-settings.segment.com", "cdn.segment.com"]
