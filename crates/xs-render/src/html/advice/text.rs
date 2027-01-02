@@ -99,7 +99,7 @@ fn channel(
     }
     about.push_str(", in ");
     if apps.len() > NAMED_APPS + 1 {
-        about.push_str(&plural(apps.len() as u64, "app", "apps"));
+        about.push_str(&super::how_many(apps.iter().map(|&(app, _)| app)));
         about.push_str(": ");
     }
     about.push_str(&app_names(apps.iter().map(|(app, _)| app.title())));
@@ -140,9 +140,39 @@ fn channel(
             return (title, about, sentence(format!("In {}: {}", app.title(), none.says)));
         }
     }
-    let step =
-        String::from("No setting to turn it off is on record. Remove the apps you can do without.");
-    (title, about, step)
+    let mut places: Vec<String> = Vec::new();
+    for (app, _) in apps.iter().filter(|(app, _)| super::is_extension(app)) {
+        let place = extensions_place(app);
+        if !places.contains(&place) {
+            places.push(place);
+        }
+    }
+    let places = list_words(&places.iter().map(String::as_str).collect::<Vec<_>>());
+    let removal = if places.is_empty() {
+        String::from("Remove the apps you can do without.")
+    } else if apps.iter().all(|(app, _)| super::is_extension(app)) {
+        format!(
+            "Remove the extensions you can do without: open {places}. {}",
+            super::REMOVE_WARNING
+        )
+    } else {
+        format!(
+            "Remove the apps and extensions you can do without; for an extension, open {places}. \
+             {}",
+            super::REMOVE_WARNING
+        )
+    };
+    (title, about, format!("No setting to turn it off is on record. {removal}"))
+}
+
+/// The page that lists the extensions of the browser `app` is in, and that
+/// browser.
+fn extensions_place(app: &App<'_>) -> String {
+    format!(
+        "{} in {}",
+        extensions_page(app.browser, app.subject.platform),
+        app.browser.map_or("your browser", Browser::name)
+    )
 }
 
 /// `text` ending with a full stop.
@@ -165,20 +195,16 @@ fn extension(app: &App<'_>, findings: &[&Finding<'_>]) -> (String, String, Strin
         }
         None => format!("Browser extension. It may {}.", list_words(&allows)),
     };
-    let browser = app.browser.map_or("your browser", Browser::name);
-    let page = extensions_page(app.browser, app.subject.platform);
+    let place = extensions_place(app);
     let sites =
         permissions.iter().any(|&p| matches!(p, Permission::AllSites | Permission::BroadSites));
     let step = if sites {
         format!(
-            "Limit the sites it can read, or remove it: open {page} in {browser}. {}",
+            "Limit the sites it can read, or remove it: open {place}. {}",
             super::REMOVE_WARNING
         )
     } else {
-        format!(
-            "Remove it if you do not use it: open {page} in {browser}. {}",
-            super::REMOVE_WARNING
-        )
+        format!("Remove it if you do not use it: open {place}. {}", super::REMOVE_WARNING)
     };
     (String::from(app.title()), about, step)
 }

@@ -2329,6 +2329,7 @@ fn an_entry_says_when_it_rests_on_a_cached_answer_alone() {
 /// says so, on the page and in the terminal.
 #[test]
 fn every_step_that_removes_an_extension_warns_of_what_it_deletes() {
+    use xs_model::record::Browser;
     const WARNING: &str = "Removing an extension deletes what it keeps in this browser. For a \
                            wallet or a password manager, make sure you have its recovery phrase \
                            or an export first.";
@@ -2360,6 +2361,107 @@ fn every_step_that_removes_an_extension_warns_of_what_it_deletes() {
     for step in steps {
         assert!(step.contains("remove it") || step.starts_with("Remove it"), "{step}");
         assert!(step.ends_with(WARNING), "{step}");
+    }
+
+    // The same for another company's code in an extension, alone and beside
+    // an app that has it too.
+    let pack = self::pack();
+    let sdk_in = |subject: &Subject| {
+        let Record::Edge(mut edge) =
+            sdk(subject, "sdk/acme-analytics", MatcherKind::ContentLiteral, None)
+        else {
+            unreachable!()
+        };
+        edge.proof.scope = Scope::AppCode;
+        Record::Edge(edge)
+    };
+    let wallet = |browser, seed| {
+        let mut records = extension(browser, seed, "permissions", &[]);
+        let Some(Record::Artifact(facts)) = records.first() else { unreachable!() };
+        records.push(sdk_in(&facts.subject.clone()));
+        records
+    };
+    let notes = subject(Platform::Macos, "org.example.notes", 1);
+    let app = [artifact(&notes, "Notes", None), sdk_in(&notes)];
+    let chrome = wallet(Browser::Chrome, 9);
+    let firefox = wallet(Browser::Firefox, 10);
+    let in_chrome =
+        "open chrome://extensions in Google Chrome and choose Remove under the extension.";
+    let in_firefox =
+        "open about:addons in Firefox, open the menu of the extension and choose Remove.";
+    let apps_step = "Or remove the apps you can do without.";
+    let none = "No setting to turn it off is on record.";
+    let cases = [
+        (
+            chrome.clone(),
+            "1 extension",
+            "in the extension's code",
+            vec![format!("Or remove the extensions you can do without: {in_chrome} {WARNING}")],
+            format!(
+                "{none} Remove the extensions you can do without: open chrome://extensions in \
+                 Google Chrome. {WARNING}"
+            ),
+        ),
+        (
+            [app.to_vec(), chrome, firefox].concat(),
+            "1 app and 2 extensions",
+            "in the app or extension's code",
+            vec![
+                apps_step.to_string(),
+                format!("Or remove the extensions you can do without: {in_chrome} {WARNING}"),
+                format!("Or remove the extensions you can do without: {in_firefox} {WARNING}"),
+            ],
+            format!(
+                "{none} Remove the apps and extensions you can do without; for an extension, \
+                 open chrome://extensions in Google Chrome and about:addons in Firefox. {WARNING}"
+            ),
+        ),
+        (
+            app.to_vec(),
+            "1 app",
+            "in the app's code",
+            vec![apps_step.to_string()],
+            format!("{none} Remove the apps you can do without."),
+        ),
+    ];
+    for (records, count, place, entry_steps, terminal) in cases {
+        let evidence = set(records);
+        let claims = self::claims(&evidence, &pack);
+        let root = render(&claims, &evidence, &meta(&pack), &pack);
+        let removals = |within: &Element| -> Vec<String> {
+            within
+                .named("li")
+                .into_iter()
+                .filter(|li| !li.has_class("todo"))
+                .map(Element::text)
+                .filter(|text| text.starts_with("Or remove"))
+                .collect()
+        };
+        let actions = section(&root, "actions");
+        let mut shown = removals(actions);
+        shown.sort();
+        let mut expected = entry_steps;
+        expected.sort();
+        assert_eq!(shown, expected);
+        let entry = actions.text();
+        assert!(entry.contains(&format!("· {count}")), "{entry}");
+        assert!(entry.contains(&format!("Found as text {place}")), "{entry}");
+
+        for claim in &claims {
+            let id = anchor("f-", claim.id.digest());
+            let found =
+                root.descendants().into_iter().find(|e| e.attr("id") == Some(&*id)).unwrap();
+            let step = match claim.subject.platform {
+                Platform::Chromium => format!("Or remove it: {in_chrome} {WARNING}"),
+                Platform::Firefox => format!("Or remove it: {in_firefox} {WARNING}"),
+                _ => "Or remove Notes if you can do without it.".to_string(),
+            };
+            assert_eq!(removals(found), [step]);
+        }
+
+        let todos = super::checklist(&claims, &evidence, &meta(&pack), &pack).unwrap();
+        assert_eq!(todos.len(), 1, "{todos:?}");
+        assert_eq!(todos[0].step, terminal);
     }
 }
 

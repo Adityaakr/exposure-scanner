@@ -23,7 +23,7 @@
 
 pub(crate) mod text;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -758,7 +758,12 @@ fn block(
     });
 }
 
+/// The step that removes an app, or the browser extension it is.
 fn uninstall_step(page: &mut Markup, app: &App<'_>) {
+    if is_extension(app) {
+        removal_step(page, "it", app.browser, app.subject.platform);
+        return;
+    }
     step(page, |page| {
         page.raw("Or remove ");
         page.text(app.title());
@@ -863,12 +868,21 @@ fn extension_steps(page: &mut Markup, app: &App<'_>, findings: &[&Finding<'_>]) 
             }
         });
     }
+    removal_step(page, "it", app.browser, app.subject.platform);
+}
+
+/// The step that removes `what`, one or more extensions, on the extensions
+/// page of the browser they are in.
+fn removal_step(page: &mut Markup, what: &str, browser: Option<Browser>, platform: Platform) {
+    let page_name = extensions_page(browser, platform);
     step(page, |page| {
-        page.raw("Or remove it: open ");
+        page.raw("Or remove ");
+        page.text(what);
+        page.raw(": open ");
         page.element("code", &[], page_name);
         page.raw(" in ");
-        page.raw(browser);
-        page.raw(if firefox {
+        page.raw(browser.map_or("the browser", Browser::name));
+        page.raw(if page_name == "about:addons" {
             ", open the menu of the extension and choose Remove."
         } else {
             " and choose Remove under the extension."
@@ -876,7 +890,7 @@ fn extension_steps(page: &mut Markup, app: &App<'_>, findings: &[&Finding<'_>]) 
         page.raw(" ");
         page.raw(REMOVE_WARNING);
     });
-    if let Some(browser) = app.browser.filter(|&browser| !names_its_extensions_page(browser)) {
+    if let Some(browser) = browser.filter(|&browser| !names_its_extensions_page(browser)) {
         step(page, |page| {
             page.raw("If ");
             page.raw(browser.name());
@@ -1210,6 +1224,22 @@ fn outside_apps<'v, 'a>(view: &'v View<'a>, found: &'v Found<'a>) -> Vec<(&'v Ap
         .collect()
 }
 
+fn is_extension(app: &App<'_>) -> bool {
+    app.subject.kind == SubjectKind::Extension
+}
+
+/// How many apps and how many extensions `of` are, in words.
+pub(crate) fn how_many<'v, 'a: 'v>(of: impl Iterator<Item = &'v App<'a>>) -> String {
+    let (extensions, apps): (Vec<_>, Vec<_>) = of.partition(|app| is_extension(app));
+    let apps_said = plural(apps.len() as u64, "app", "apps");
+    let extensions_said = plural(extensions.len() as u64, "extension", "extensions");
+    match (apps.is_empty(), extensions.is_empty()) {
+        (_, true) => apps_said,
+        (true, false) => extensions_said,
+        (false, false) => format!("{apps_said} and {extensions_said}"),
+    }
+}
+
 /// How many app names [`how_found`] lists before it says how many more.
 const NAMED_WEAK: usize = 3;
 
@@ -1236,17 +1266,26 @@ pub(crate) fn how_found(view: &View<'_>, found: &Found<'_>) -> Option<String> {
         return None;
     }
     let low = weak.iter().filter(|(_, claim)| claim.confidence == Confidence::Low).count();
-    let place = if low == 0 {
-        "in the app's code"
-    } else if low == weak.len() {
-        "inside a library or a file the app ships"
+    let extensions = weak.iter().filter(|(app, _)| is_extension(app)).count();
+    let owner = if extensions == 0 {
+        "app"
+    } else if extensions == weak.len() {
+        "extension"
     } else {
-        "in the app's code or in a library it ships"
+        "app or extension"
+    };
+    let place = if low == 0 {
+        format!("in the {owner}'s code")
+    } else if low == weak.len() {
+        format!("inside a library or a file the {owner} ships")
+    } else {
+        format!("in the {owner}'s code or in a library it ships")
     };
     let one_kind = weak.iter().all(|(_, claim)| claim.witnesses <= 1);
     let kinds = if one_kind { " (one kind of evidence)" } else { "" };
-    let sentence =
-        format!("found as text {place}{kinds}, not as a name read from a table the app declares.");
+    let sentence = format!(
+        "found as text {place}{kinds}, not as a name read from a table the {owner} declares."
+    );
     if weak.len() == apps.len() {
         let mut first = String::from("F");
         first.push_str(sentence.get(1..).unwrap_or_default());
@@ -1275,7 +1314,7 @@ fn channel_entry(
         page.text(&company.name);
         page.raw(" · ");
     }
-    page.text(&plural(found.apps.len() as u64, "app", "apps"));
+    page.text(&how_many(found.apps.keys().filter_map(|&index| view.apps.get(index))));
     page.close();
     page.raw("\n");
     if let Some(how) = how_found(view, found) {
@@ -1387,7 +1426,18 @@ fn channel_entry(
             page.raw(", so no block list can be given.");
         });
     }
-    step(page, |page| page.raw("Or remove the apps you can do without."));
+    let (extensions, apps): (Vec<_>, Vec<_>) = outside_apps(view, found)
+        .into_iter()
+        .map(|(app, _)| app)
+        .partition(|app| is_extension(app));
+    if !apps.is_empty() {
+        step(page, |page| page.raw("Or remove the apps you can do without."));
+    }
+    let browsers: BTreeSet<(Option<Browser>, Platform)> =
+        extensions.iter().map(|app| (app.browser, app.subject.platform)).collect();
+    for (browser, platform) in browsers {
+        removal_step(page, "the extensions you can do without", browser, platform);
+    }
     page.raw("</ul>\n");
 }
 

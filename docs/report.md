@@ -456,7 +456,9 @@ says the same.
 
 Every step that removes a browser extension adds that removing it deletes
 what it keeps in the browser: for a wallet or a password manager, have its
-recovery phrase or an export first.
+recovery phrase or an export first. That holds for a service found in an
+extension too: the step names the browser's extensions page, and an entry
+that covers apps and extensions gives each its own step.
 
 A permission an app asks for only in Electron's own wording ("This app needs
 access to the camera", and the like for the microphone, Bluetooth and audio
