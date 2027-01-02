@@ -11,7 +11,6 @@ and the proof for each finding.
 - [Claude: what 28 requests carried](#claude-what-28-requests-carried)
 - [Antigravity: abilities and telemetry](#antigravity-abilities-and-telemetry)
 - [Telegram for Android](#telegram-for-android)
-- [A whole Mac](#a-whole-mac)
 
 ## How it was done
 
@@ -123,7 +122,7 @@ app's own file, and these do not hold up:
 | The scan says | In | What the file shows |
 |---|---|---|
 | Cloudflare Turnstile, `medium` | Arc, Canva, Claude, Dia | The address is one entry in a list: of hosts the app allows, or of captcha services that Chromium counts. Turnstile's own code is not there |
-| Input monitoring, `medium` | Dropbox | The call is in PyObjC, a library that offers Python nearly every call of macOS |
+| Input monitoring and local network discovery, `medium` | Dropbox | Both are in PyObjC, a library that offers Python nearly every call of macOS |
 | Hotjar, Intercom, Mixpanel, New Relic, OneSignal, Rollbar, Segment, `low` | Antigravity | Names in the lists of Lighthouse, a page tester inside the bundled `chrome-devtools-mcp` |
 
 So every other `low` finding is left out here as well. If you think that one of
@@ -146,6 +145,9 @@ fraud-check company, in the app's cache on one Mac. They are from 9 September to
 | Operating system, processor and memory, graphics card, screen, touch support | 28 of 28 |
 | Browser, plugins, language, time zone, storage, privacy and display settings | 28 of 28 |
 | Drawing, sound and arithmetic tests, browser state, signs of automation or disguise | 28 of 28 |
+
+The cache holds 29 answers from Sift's address, `b-0.hexagon-cdn.com`. That counts
+every answer. The 28 are the requests whose fields the rule explains.
 
 No value is kept, so this does not say what the titles were. A cache keeps only
 some requests. A fraud check can protect an account, and it works by collecting
@@ -173,21 +175,28 @@ this:
 This part is not output of `exposure scan`. The program `language_server` holds the
 formats of the messages it can write, and we read those:
 
-1. It holds the address `https://play.googleapis.com/log`.
-2. Its telemetry has a record for each step of the agent, `CortexTrajectoryStep`,
+1. Its telemetry has a record for each step of the agent, `CortexTrajectoryStep`,
    and the record holds the whole step.
-3. One kind of step is reading a file, `CortexStepViewFile`. It has the fields
+2. One kind of step is reading a file, `CortexStepViewFile`. It has the fields
    `absolute_path_uri` and `content`.
-4. The format marks both fields as user content, `ST_USER_CONTENT`.
+3. The format marks both fields as user content, `ST_USER_CONTENT`.
+
+The step that the record in 1 holds is the same message that has the step in 2 as
+one of its kinds. The formats give full type names: the field `step` of `devtools.jetski.telemetry.extensions.CortexTrajectoryStep`
+has the type `gemini_coder.Step`, and its file imports
+`third_party/gemini_coder/proto/trajectory.proto`. That file defines
+`gemini_coder.Step`, whose field 14, `view_file`, has the type
+`exa.cortex_pb.CortexStepViewFile`.
 
 So the telemetry has a place for the text of a file the agent reads, a `.env`
 included. **This does not show that the place is filled, or that a file was sent.**
-That these records go to that address is our reading of the names in the program.
-What others say about that:
+The program also holds the address `https://play.googleapis.com/log`. Nothing we
+read in it shows that this record goes there. What others say:
 
 - A collaborator on Google's repository: with telemetry off, user content
   ["is removed from the telemetry events before upload"](https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354).
-  The events themselves are still sent.
+  The events themselves are still sent, to `play.googleapis.com/log`. The comment is
+  about Antigravity's command-line program.
 - [A user's test](https://github.com/google-antigravity/antigravity-cli/issues/3016)
   of the same version with telemetry off: marked text from files was in none of the
   172 telemetry events. It was in the requests to the model, which is how the model
@@ -212,19 +221,4 @@ Telegram 13.5.0, the package from telegram.org, holds code from Google:
 
 It may ask for 16 permissions. None of these six was found in Telegram for Mac.
 
-## A whole Mac
-
-`exposure scan`, with nothing after it, on one real Mac. These are its own apps and
-not the 22 above, and only the totals are published:
-
-| | |
-|---|---|
-| Read | 22 apps and 10 browser extensions, 4,171 files, 7.9 GB |
-| Time | 2.1 seconds |
-| Companies in advertising, analytics and the like | 5, in 6 of the apps |
-| Findings of code able to inspect the Mac | 70 |
-| Permissions asked for, and items set up to start by themselves | 157 |
-| Pieces of proof | 507 |
-| Sent anywhere | Nothing |
-
-To see yours, [install it](install.md) and run `exposure scan`.
+To see what is in your own apps, [install it](install.md) and run `exposure scan`.

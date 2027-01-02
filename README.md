@@ -17,10 +17,10 @@ finding, and nothing sent anywhere.**
   <img src="docs/images/apps-you-know-wide-light.webp" width="979" alt="What is inside 22 apps people use every day. 17 of 22 can capture the screen, such as Zoom, Notion and Canva. 17 can list your running programs, such as Spotify, Signal and Cursor. 16 can list your open windows, such as Slack, Figma and Loom. 15 can read a hardware ID, such as VS Code, Miro and Dropbox. 13 hold another company's code, such as Segment in Arc and Braze in Canva. 12 can see input outside the app, such as Grammarly, Telegram and 1Password. Able to is not doing, and many of these apps need it. To look inside yours: exposure scan.">
 </picture>
 
-Your Mac has no screen that shows this. One command reads all your apps in
-seconds.
+One command reads all your apps in seconds. This is from a build of the next
+release; 0.3.0 groups some of these abilities under other names.
 
-## What an update added
+## What changed between two versions
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/what-changed-narrow-dark.webp">
@@ -51,16 +51,16 @@ names Sift too.
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/telemetry-narrow-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/images/telemetry-narrow-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/telemetry-wide-dark.webp">
-  <img src="docs/images/telemetry-wide-light.webp" width="815" alt="What the telemetry of Antigravity 2.43.1 is able to carry. The program holds the log address play.googleapis.com/log. Its record of one step of the agent, CortexTrajectoryStep, holds the step where it reads a file, CortexStepViewFile, with absolute_path_uri, which file, and content, what the file says. So it has a place for the text of a file the agent reads, a .env included. Read from the program itself, not output of exposure scan. It does not show that a file was sent. Google says content is removed when telemetry is off. The next release has a live test, exposure-live, to find out what leaves your Mac.">
+  <img src="docs/images/telemetry-wide-light.webp" width="825" alt="What the telemetry of Antigravity 2.43.1 is able to carry. Its record of one step of the agent, CortexTrajectoryStep, holds the step where it reads a file, CortexStepViewFile, with absolute_path_uri, which file, and content, what the file says. Apart from that record, the program also holds a log address, play.googleapis.com/log. So the record has a place for the text of a file the agent reads, a .env included. Read from the program itself, not output of exposure scan. It does not show that a file was sent, or that the record goes to that address. A collaborator on Google's repository says content is removed when telemetry is off, and the events are still sent. The next release has a live test, exposure-live, to find out what leaves your Mac.">
 </picture>
 
 This shows a place for a file's text, not that it was filled or sent. A
 collaborator on Google's repository says such content
 [is removed before upload](https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354)
-when telemetry is off.
+when telemetry is off, and that the events are still sent.
 
 **[All the findings, each with its proof](docs/findings.md)**: the 22 apps one by
-one, what Claude's requests to Sift carried, an Android app and a whole Mac.
+one, what Claude's requests to Sift carried, and an Android app.
 
 More than a script: 89 rules that each cite a source, every app at once, a grade
 and a file for each finding, and a comparison over time.

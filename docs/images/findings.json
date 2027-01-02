@@ -20,6 +20,8 @@
   "leads_to": "b-0.hexagon-cdn.com",
   "certificate": "Sift Science, Inc.",
   "answers_in_cache": 29,
+  "requests_explained": 28,
+  "how_counted": "answers_in_cache is every cached answer from leads_to, as the alias, certificate and host records of the JSON report count them. requests_explained is the requests whose fields the rule for Sift explains, as in claude.txt",
   "output": "claude.txt",
   "public_records": "claude-check.txt"
  },
@@ -30,10 +32,6 @@
   "file_sha256": "fe6d2adcf92165d09ac06f29d162daf8e2155f562f061e4b79e10e82d5aa0669",
   "read_with": "the message formats (protocol descriptors) the program embeds, not exposure scan",
   "rows": [
-   [
-    "play.googleapis.com/log",
-    "the log address in the program"
-   ],
    [
     "CortexTrajectoryStep",
     "its record of one step of the agent"
@@ -51,27 +49,20 @@
     "what the file says"
    ]
   ],
+  "address": [
+   "play.googleapis.com/log",
+   "a log address, also in the program"
+  ],
+  "address_link": "not shown: nothing read in the program says that this record goes to that address",
   "chain": [
    "devtools.jetski.telemetry.JetskiTelemetryExtension.cortex_trajectory_step: devtools.jetski.telemetry.extensions.CortexTrajectoryStep",
    "CortexTrajectoryStep.step: gemini_coder.Step",
    "gemini_coder.Step.view_file: exa.cortex_pb.CortexStepViewFile",
    "CortexStepViewFile.absolute_path_uri and .content: string, both marked ST_USER_CONTENT"
   ],
-  "google_says": "https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354",
+  "same_step": "the type names in the descriptors are full names. cortex_trajectory_step.proto imports third_party/gemini_coder/proto/trajectory.proto, which defines gemini_coder.Step; its field 14 is view_file",
+  "collaborator_says": "https://github.com/google-antigravity/antigravity-cli/issues/2476#issuecomment-7629585354",
   "audit_with_telemetry_off": "https://github.com/google-antigravity/antigravity-cli/issues/3016"
- },
- "whole_mac": {
-  "command": "exposure scan",
-  "apps": 22,
-  "browser_extensions": 10,
-  "files": 4171,
-  "gigabytes": 7.9,
-  "seconds": 2.1,
-  "counted_companies": 5,
-  "apps_with_one": 6,
-  "abilities": 70,
-  "access": 157,
-  "proofs": 507
  },
  "counts": [
   {
@@ -127,21 +118,29 @@
   {
    "id": "sdk/cloudflare-turnstile",
    "name": "Cloudflare Turnstile",
-   "apps": [
-    "Arc",
-    "Canva",
-    "Claude",
-    "Dia"
-   ],
+   "apps": {
+    "Arc": "1.178.2",
+    "Canva": "1.130.1",
+    "Claude": "7.37095.0",
+    "Dia": "1.63.0"
+   },
    "why": "its address is one entry in a list: of hosts the app allows in Canva and Claude, and of captcha services Chromium counts in Arc and Dia. Turnstile's own code is not there"
   },
   {
    "id": "sdk/capability-input-monitoring",
    "name": "Input monitoring outside the app",
-   "apps": [
-    "Dropbox"
-   ],
+   "apps": {
+    "Dropbox": "283.4.6250"
+   },
    "why": "the call is in PyObjC, a library that offers Python nearly every call of macOS. Nothing in the file shows that Dropbox's own code asks for it"
+  },
+  {
+   "id": "sdk/capability-local-network-discovery",
+   "name": "Local network discovery",
+   "apps": {
+    "Dropbox": "283.4.6250"
+   },
+   "why": "the name is in PyObjC, in the same library's copy of Foundation. Nothing in the file shows that Dropbox's own code asks for it"
   }
  ],
  "apps": [
@@ -686,14 +685,6 @@
      "confidence": "medium",
      "token": "IOPlatformSerialNumber",
      "file": "Contents/Helpers/DropboxUpdater.app/Contents/MacOS/DropboxUpdater"
-    },
-    {
-     "id": "sdk/capability-local-network-discovery",
-     "name": "Local network discovery",
-     "category": "device_inspection",
-     "confidence": "medium",
-     "token": "NSNetServiceBrowser",
-     "file": "Contents/Resources/python-pyext/Foundation._Foundation.cpython-311-darwin.so"
     },
     {
      "id": "sdk/capability-process-list",

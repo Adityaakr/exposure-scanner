@@ -112,17 +112,18 @@ const boards = {
     ];
   },
   telemetry: (narrow) => {
-    const { app, version, rows } = facts.telemetry;
-    const lead = ["", "└─ ", "   └─ ", "      ├─ ", "      └─ "];
+    const { app, version, rows, address: [address, is] } = facts.telemetry;
+    const lead = ["", "└─ ", "   ├─ ", "   └─ "];
     return [
       ...wrapped(`What the telemetry of ${app} ${version} is able to carry`, narrow ? NARROW : WIDE).map(bold), "",
       ...rows.flatMap(([name, says], at) => {
-        const shown = key(lead[at]) + (at > 2 ? key(name) : bold(name));
-        return narrow ? [shown, soft((at === 3 ? "      │  " : " ".repeat(lead[at].length)) + says)]
+        const shown = key(lead[at]) + (at > 1 ? key(name) : bold(name));
+        return narrow ? [shown, soft((at === 2 ? "   │  " : " ".repeat(lead[at].length)) + says)]
           : [shown + " ".repeat(32 - lead[at].length - name.length) + soft(says)];
       }), "",
-      ...wrapped("So it has a place for the text of a file the agent reads, a .env included.", narrow ? NARROW : 80).map(bold), "",
-      ...wrapped("Read from the program itself, and not output of exposure scan. It does not show that a file was sent. Google says content is removed when telemetry is off. To find out what leaves your Mac, the next release has a live test: exposure-live.", narrow ? NARROW : 80).map(soft),
+      ...(narrow ? [bold(address), soft(is)] : [bold(address.padEnd(32)) + soft(is)]), "",
+      ...wrapped("So the record has a place for the text of a file the agent reads, a .env included.", narrow ? NARROW : 80).map(bold), "",
+      ...wrapped("Read from the program itself, and not output of exposure scan. It does not show that a file was sent, or that the record goes to that address. A collaborator on Google's repository says content is removed when telemetry is off, and the events are still sent. To find out what leaves your Mac, the next release has a live test: exposure-live.", narrow ? NARROW : 80).map(soft),
     ];
   },
 };

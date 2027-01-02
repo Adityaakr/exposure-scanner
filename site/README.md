@@ -17,7 +17,7 @@ word is there from the start, and the terrain is one still frame.
 
 | Path | What it is |
 |---|---|
-| `index.html` | The landing page. It opens with what 22 known apps hold, then shows three more findings: what an update added, the company behind an address, and what telemetry has room for. They are the README's four pictures as HTML. After that, what other tools show and how to run it. Its steps show the commands for the system picked above them: macOS, Linux, Windows (not supported, and it says so) or Android packages |
+| `index.html` | The landing page. It opens with what 22 known apps hold, then shows three more findings: what changed between two versions, the company behind an address, and what telemetry has room for. They are the README's four pictures as HTML. After that, what other tools show and how to run it. Its steps show the commands for the system picked above them: macOS, Linux, Windows (not supported, and it says so) or Android packages |
 | `sample/index.html` | The sample report page, which frames the report below |
 | `sample/report.html`, `sample/report.json` | The report `exposure` writes for the synthetic fixtures in `tests/fixtures`. Generated, never edited by hand |
 | `docs/index.html` | Install and docs |

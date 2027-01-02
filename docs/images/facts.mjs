@@ -9,7 +9,8 @@
 // finding of medium or high confidence, one marker and the file it is in.
 //
 // ASIDE is what was taken out after the marker was looked up in the app's own
-// file, and why. Nothing else is left out by hand.
+// file, why, and the version of each app it was looked up in. Another version
+// stops the script: look the marker up again. Nothing else is left out by hand.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,12 +21,17 @@ const read = (name) => JSON.parse(readFileSync(join(dir, name), "utf8"));
 
 const ASIDE = [
   {
-    id: "sdk/cloudflare-turnstile", name: "Cloudflare Turnstile", apps: ["Arc", "Canva", "Claude", "Dia"],
+    id: "sdk/cloudflare-turnstile", name: "Cloudflare Turnstile",
+    apps: { Arc: "1.178.2", Canva: "1.130.1", Claude: "7.37095.0", Dia: "1.63.0" },
     why: "its address is one entry in a list: of hosts the app allows in Canva and Claude, and of captcha services Chromium counts in Arc and Dia. Turnstile's own code is not there",
   },
   {
-    id: "sdk/capability-input-monitoring", name: "Input monitoring outside the app", apps: ["Dropbox"],
+    id: "sdk/capability-input-monitoring", name: "Input monitoring outside the app", apps: { Dropbox: "283.4.6250" },
     why: "the call is in PyObjC, a library that offers Python nearly every call of macOS. Nothing in the file shows that Dropbox's own code asks for it",
+  },
+  {
+    id: "sdk/capability-local-network-discovery", name: "Local network discovery", apps: { Dropbox: "283.4.6250" },
+    why: "the name is in PyObjC, in the same library's copy of Foundation. Nothing in the file shows that Dropbox's own code asks for it",
   },
 ];
 const ABLE = [
@@ -38,11 +44,18 @@ const ABLE = [
 // Names the company too, as "Segment in Arc".
 const OTHERS = ["hold another company's code", "Segment in Arc, Braze in Canva"];
 
-function found(report, app) {
+function aside(id, app, version) {
+  const entry = ASIDE.find((entry) => entry.id === id && app in entry.apps);
+  if (entry && entry.apps[app] !== version)
+    throw new Error(`${entry.name} in ${app} was looked up in ${entry.apps[app]}, not in ${version}: look it up again`);
+  return Boolean(entry);
+}
+
+function found(report, app, version) {
   return report.claims
     .filter((claim) => claim.type === "channel" && claim.confidence !== "low")
     .filter((claim) => claim.category === "device_inspection" || (claim.company && claim.party !== "first"))
-    .filter((claim) => !ASIDE.some(({ id, apps }) => id === claim.object.id && apps.includes(app)))
+    .filter((claim) => !aside(claim.object.id, app, version))
     .map((claim) => {
       // The app's own code first, then the record the report puts first.
       const proofs = claim.evidence.map((id) => report.evidence[id].proof);
@@ -58,7 +71,7 @@ const apps = readFileSync(join(dir, "apps.tsv"), "utf8").trim().split("\n").map(
   const { subject } = Object.values(report.evidence).find(({ kind }) => kind === "artifact");
   return {
     name, platform: subject.platform, version: subject.version, source, download_sha256: sha256, scanned_digest: subject.digest,
-    permissions: report.claims.filter((claim) => claim.type === "access").length, found: found(report, name),
+    permissions: report.claims.filter((claim) => claim.type === "access").length, found: found(report, name, subject.version),
   };
 }).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 
