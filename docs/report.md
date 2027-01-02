@@ -398,14 +398,18 @@ program that reads a report should pass over a value it does not know.
 One of the new kinds of subject is `folders`: the folders outside the apps
 that a scan of macOS apps looks into for all of them, with the id `home`
 for those of the user's home folder and `system` for those every user of
-the computer shares. It has no digest, and the only record about it is a
+the computer shares; and, in the next release, with the id `given` for the
+folders a scan was given to search. Its `platform` is always `macos` and says
+nothing of what the folders hold. It has no digest, and the only record about it is a
 `coverage` record that says a folder there was not read, once for the scan
 and not under an app. The `where` of such a record is not always a path:
 when it ends in `/*`, as in `Library/Application Support/*`, the record is
 about folders inside the place before it, which it counts in `count` and
 does not name; without that ending it is about the one folder at that
 place itself. The new reason is `shared_name`, for a data folder that
-scanned apps with different ids declare the name of.
+scanned apps with different ids declare the name of. The next release adds
+the reason `code_not_read` and the collector `discovery`
+([What could not be read](scanning.md#what-could-not-be-read)).
 
 A test scans a bundle and a package whose app names, ids, versions and class
 names are markup, reads the page back with a reader stricter than a browser,

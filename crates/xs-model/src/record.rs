@@ -298,7 +298,7 @@ impl Subject {
         }
         if self.kind == SubjectKind::Folders
             && (self.platform != Platform::Macos
-                || ![FOLDERS_HOME, FOLDERS_SYSTEM].contains(&self.id.as_str()))
+                || ![FOLDERS_GIVEN, FOLDERS_HOME, FOLDERS_SYSTEM].contains(&self.id.as_str()))
         {
             return Err(RecordError::BadText("subject.id"));
         }
@@ -322,7 +322,8 @@ pub enum SubjectKind {
     /// The folders outside the artifacts that a scan of macOS apps looks
     /// into for all of them: those of the user's home folder, with the id
     /// [`FOLDERS_HOME`], or those every user of the computer shares, with
-    /// the id [`FOLDERS_SYSTEM`]. They are not an artifact and have no
+    /// the id [`FOLDERS_SYSTEM`]. Or the folders a scan was given to search,
+    /// with the id [`FOLDERS_GIVEN`]. They are not an artifact and have no
     /// digest: they are the subject of the `coverage` record that says a
     /// folder there could not be read, which is so for the scan and not for
     /// one app, and of no other record.
@@ -335,6 +336,11 @@ pub const FOLDERS_HOME: &str = "home";
 /// The id of the [`SubjectKind::Folders`] subject for the folders every
 /// user of the computer shares.
 pub const FOLDERS_SYSTEM: &str = "system";
+/// The id of the [`SubjectKind::Folders`] subject for the folders a scan
+/// was given to search. A record about them names none: a path the user gave
+/// is in no record. The platform of the subject is always [`Platform::Macos`]
+/// and says nothing of what the folders hold.
+pub const FOLDERS_GIVEN: &str = "given";
 /// What the `where` of a `coverage` record about a [`SubjectKind::Folders`]
 /// subject ends in when the record is about folders inside the place it
 /// names, which it counts and does not name. Without it the record is
@@ -492,6 +498,11 @@ pub enum Collector {
     /// manifests in the folders of browsers.
     #[serde(rename = "macos.installed_items")]
     MacosInstalledItems,
+    /// The search for artifacts in the folders a scan covers, before any
+    /// artifact is read. It only says which of those folders it could not
+    /// look into.
+    #[serde(rename = "discovery")]
+    Discovery,
 }
 
 /// The two kinds of link a subject can have.
@@ -1076,6 +1087,12 @@ pub enum CoverageReason {
     /// different ids share, so what it holds could not be said to be one
     /// app's, and it was not read for any of them.
     SharedName,
+    /// Code that belongs to the subject was not read at all. From the
+    /// collector of browser extensions: its scripts, since only its manifest
+    /// was. From the collector of macOS bundles: the app itself, since the
+    /// bundle looks like a launcher that fetches the app and starts it from
+    /// outside the bundle.
+    CodeNotRead,
 }
 
 #[cfg(test)]

@@ -51,8 +51,8 @@ use xs_model::claim::{
 };
 use xs_model::pack::{Entity, Pack, Rule};
 use xs_model::record::{
-    Collector, CoverageReason, CoverageRecord, EdgeRecord, EdgeType, Grade, ObjectKind, Platform,
-    Record, RecordId, Subject, SubjectKind,
+    Collector, CoverageReason, CoverageRecord, EdgeRecord, EdgeType, FOLDERS_GIVEN, Grade,
+    ObjectKind, Platform, Record, RecordId, Subject, SubjectKind,
 };
 use xs_model::{Claim, EvidenceSet, Headline};
 use xs_model::{canon, permission};
@@ -860,7 +860,9 @@ fn app_line(page: &mut Markup, subject: &Subject) {
     }
     page.raw(" · ");
     page.raw(words::platform_name(subject.platform));
-    if subject.kind == SubjectKind::Folders {
+    if subject.kind == SubjectKind::Folders && subject.id == FOLDERS_GIVEN {
+        page.raw(" · folders that were searched for apps, not an app");
+    } else if subject.kind == SubjectKind::Folders {
         page.raw(" · folders outside the apps, not an app");
     } else {
         page.raw(" · build ");
@@ -1277,15 +1279,21 @@ fn limits(page: &mut Markup, input: &Input<'_>) -> Result<(), RenderError> {
     let unread = crate::not_read(input.evidence, &input.meta.also_read);
     if !unread.is_empty() {
         page.open("p", &[]);
-        for (at, kind) in unread.into_iter().enumerate() {
+        for (at, item) in unread.iter().enumerate() {
             if at > 0 {
                 page.raw(" ");
             }
             page.raw("This scan did not read ");
-            page.text(kind.unread_words());
-            page.raw(": a scan with <code>");
-            page.text(kind.flag());
-            page.raw("</code> reads it.");
+            page.text(&item.what);
+            page.text(&item.named());
+            match item.flag {
+                Some(flag) => {
+                    page.raw(": a scan with <code>");
+                    page.text(flag);
+                    page.raw("</code> reads it.");
+                }
+                None => page.raw("."),
+            }
         }
         page.close();
         page.raw("\n");
@@ -1425,7 +1433,7 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
             }
             code(page, location.as_str());
         }
-        None if folders => page.raw("a folder there"),
+        None if folders => page.text(&plural(note.count.into(), "folder there", "folders there")),
         None => page.raw("the app as a whole"),
     }
     page.close();
@@ -1433,6 +1441,7 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
     page.open("td", &[]);
     page.raw(match (note.collector, note.reason) {
         (Collector::MacosHttpCache, CoverageReason::Missing) => words::NO_CACHE_FOUND,
+        (Collector::BrowserExtension, CoverageReason::CodeNotRead) => words::SCRIPTS_NOT_READ,
         (_, reason) => words::reason_words(reason),
     });
     if let Some(bytes) = note.bytes {
@@ -1440,7 +1449,7 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
         page.text(&words::size_words(bytes));
         page.raw(".");
     }
-    if note.count > 1 && note.folders_inside().is_none() {
+    if note.count > 1 && !(folders && note.location.is_none()) && note.folders_inside().is_none() {
         let (one, many) = match note.reason {
             CoverageReason::CompiledScript => ("file", "files"),
             _ => ("item", "items"),

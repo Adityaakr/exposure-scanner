@@ -12,7 +12,8 @@ use alloc::string::String;
 
 use xs_model::matcher::MatcherKind;
 use xs_model::record::{
-    CoverageReason, CoverageStatus, FOLDERS_HOME, Grade, ItemState, Platform, Region, Scope,
+    CoverageReason, CoverageStatus, FOLDERS_GIVEN, FOLDERS_HOME, Grade, ItemState, Platform,
+    Region, Scope,
 };
 use xs_model::{Claim, Confidence, access};
 
@@ -279,6 +280,11 @@ pub(crate) const NO_CACHE_FOUND: &str = "No HTTP cache of this app was found whe
      for one, so this report does not show who the app contacted. An app that is not built on \
      Chromium keeps its cache elsewhere.";
 
+/// What is said of a browser extension, of which only the manifest was read.
+pub(crate) const SCRIPTS_NOT_READ: &str = "Only the extension's manifest was read, not its \
+     scripts. So this report shows what the extension may access, and not which companies' code \
+     it ships.";
+
 /// Why something was not covered, in plain words.
 pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
     match reason {
@@ -314,13 +320,23 @@ pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
             "More than one scanned app goes by the name of this folder, so what it holds \
              could not be said to be one app's. It was not read."
         }
+        CoverageReason::CodeNotRead => {
+            "The bundle looks like a launcher: it has settings for one and a program that \
+             updates or sets up the app, and none of the app's own code. What it fetches and \
+             keeps outside the bundle was not read, so this report does not cover it."
+        }
     }
 }
 
 /// What the folders outside the apps are called, by the id of their
-/// subject: the user's own, or those every user of the computer shares.
+/// subject: the user's own, those every user of the computer shares, or
+/// those the scan was given.
 pub(crate) fn folders_words(id: &str) -> &'static str {
-    if id == FOLDERS_HOME { "Your home folder" } else { "This computer's shared folders" }
+    match id {
+        FOLDERS_HOME => "Your home folder",
+        FOLDERS_GIVEN => "The folders that were given",
+        _ => "This computer's shared folders",
+    }
 }
 
 pub(crate) const fn status_words(status: CoverageStatus) -> &'static str {

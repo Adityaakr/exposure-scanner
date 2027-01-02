@@ -593,7 +593,9 @@ checked: those `NEW` adds, and those that meet it in `NEW` but did not in
 `OLD`. `--json FILE` writes the comparison as a document as well
 (`exposure-diff/1`); with `--json -` it is all that goes to standard output.
 When the two reports were made with different rule packs, the summary says
-that a difference may come from the rules rather than from the apps.
+that a difference may come from the rules rather than from the apps. In the
+next release it also says when the two scans did not read the same things,
+such as when only one of them had `--app-cache`.
 
 ## What it finds
 

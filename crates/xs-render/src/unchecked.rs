@@ -15,8 +15,13 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use xs_model::EvidenceSet;
-use xs_model::record::{Browser, Collector, CoverageReason, Platform, Record, SubjectKind};
+use xs_model::record::{
+    Browser, Collector, CoverageReason, CoverageRecord, FOLDERS_HOME, FOLDERS_SYSTEM, Platform,
+    Record, Subject, SubjectKind,
+};
 use xs_model::report::AlsoRead;
+
+use crate::html::words::plural;
 
 /// What macOS asks of a person for the scan to read a folder it protects.
 const FULL_DISK_ACCESS: &str = "allow your terminal app under System Settings > Privacy & \
@@ -52,18 +57,127 @@ impl NotChecked {
     }
 }
 
-/// What a scan that read `also_read` besides the artifacts left unread, of
-/// what a scan can be asked to read for a macOS app. Nothing when
-/// `evidence` holds no macOS app: there was nothing to read it for.
-#[must_use]
-pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<AlsoRead> {
-    let has_app = evidence.iter().any(|(_, record)| {
-        matches!(record, Record::Artifact(artifact) if artifact.collector == Collector::MacosBundle)
-    });
-    if !has_app {
-        return Vec::new();
+/// One kind of thing that belongs to what was scanned and that the scan did
+/// not read, by design and not because it was refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotRead {
+    /// What was not read, as a clause after "This scan did not read".
+    pub what: String,
+    /// The apps it is about, by the names a reader knows, when there are few
+    /// enough to name.
+    pub apps: Vec<String>,
+    /// The option of `exposure scan` that has a scan read it, if one does.
+    pub flag: Option<&'static str>,
+}
+
+impl NotRead {
+    /// The whole of it, with the option that reads it. It names no app.
+    #[must_use]
+    pub fn sentence(&self) -> String {
+        match self.flag {
+            Some(flag) => format!("{} ({flag} reads it)", self.what),
+            None => self.what.clone(),
+        }
     }
-    AlsoRead::ALL.into_iter().filter(|kind| !also_read.contains(kind)).collect()
+
+    /// The apps it is about as ` (A, B)`, or nothing.
+    #[must_use]
+    pub fn named(&self) -> String {
+        if self.apps.is_empty() { String::new() } else { format!(" ({})", self.apps.join(", ")) }
+    }
+}
+
+/// Most apps that are named in one [`NotRead`].
+const MAX_NAMED: usize = 5;
+
+/// What a scan that read `also_read` besides the artifacts left unread: of
+/// what a scan can be asked to read for a macOS app, what it was not asked
+/// for, and of what was scanned, the code that is known to be elsewhere.
+/// The first is empty when `evidence` holds no macOS app: there was nothing
+/// to read it for.
+#[must_use]
+pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<NotRead> {
+    let mut has_app = false;
+    let mut names: BTreeMap<&Subject, &str> = BTreeMap::new();
+    let mut no_cache: BTreeSet<&Subject> = BTreeSet::new();
+    let mut extensions: BTreeSet<&Subject> = BTreeSet::new();
+    let mut launchers: BTreeSet<&Subject> = BTreeSet::new();
+    for (_, record) in evidence.iter() {
+        match record {
+            Record::Artifact(artifact) => {
+                has_app |= artifact.collector == Collector::MacosBundle;
+                if let Some(name) = &artifact.facts.name {
+                    names.insert(&artifact.subject, name);
+                }
+            }
+            Record::Coverage(note) => {
+                let set = match (note.collector, note.reason) {
+                    (Collector::MacosHttpCache, CoverageReason::Missing) => &mut no_cache,
+                    (Collector::BrowserExtension, CoverageReason::CodeNotRead) => &mut extensions,
+                    (Collector::MacosBundle, CoverageReason::CodeNotRead) => &mut launchers,
+                    _ => continue,
+                };
+                set.insert(&note.subject);
+            }
+            Record::Edge(_) => {}
+        }
+    }
+    let mut out = Vec::new();
+    if has_app {
+        out.extend(AlsoRead::ALL.into_iter().filter(|kind| !also_read.contains(kind)).map(
+            |kind| NotRead {
+                what: String::from(kind.unread_words()),
+                apps: Vec::new(),
+                flag: Some(kind.flag()),
+            },
+        ));
+    }
+    let mut add = |what: String| out.push(NotRead { what, apps: Vec::new(), flag: None });
+    if !no_cache.is_empty() {
+        add(format!(
+            "the HTTP cache of {}: none was found where the scan looks for one",
+            plural(no_cache.len() as u64, "app", "apps"),
+        ));
+    }
+    if !extensions.is_empty() {
+        add(format!(
+            "the scripts of {}: of each, only the manifest was read",
+            plural(extensions.len() as u64, "browser extension", "browser extensions"),
+        ));
+    }
+    if !launchers.is_empty() {
+        let apps: Vec<String> = launchers
+            .iter()
+            .map(|subject| {
+                String::from(names.get(*subject).copied().unwrap_or(subject.id.as_str()))
+            })
+            .collect();
+        out.push(NotRead {
+            what: format!(
+                "the code that {} and {} outside the bundle that was scanned",
+                plural(
+                    launchers.len() as u64,
+                    "app that looks like a launcher fetches",
+                    "apps that look like launchers fetch",
+                ),
+                if launchers.len() == 1 { "keeps" } else { "keep" },
+            ),
+            apps: if apps.len() > MAX_NAMED { Vec::new() } else { apps },
+            flag: None,
+        });
+    }
+    out
+}
+
+/// Whether a note is about the whole of something that was to be scanned,
+/// and not about a place in it. Of the folders outside the apps, only those
+/// that were searched for apps are: a folder there can hold any number of
+/// them.
+fn is_whole(note: &CoverageRecord) -> bool {
+    if note.subject.kind == SubjectKind::Folders {
+        return note.collector == Collector::Discovery;
+    }
+    note.location.is_none()
 }
 
 /// The subjects of `evidence` the scan could not look at at all: those with
@@ -73,14 +187,14 @@ pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<AlsoRead>
 /// so. In the order of the subjects.
 #[must_use]
 pub fn not_checked(evidence: &EvidenceSet) -> Vec<NotChecked> {
-    let mut refused: BTreeMap<(SubjectKind, Platform, &str), CoverageReason> = BTreeMap::new();
+    let mut refused: BTreeMap<(SubjectKind, Platform, &str), (CoverageReason, u32)> =
+        BTreeMap::new();
     let mut read: BTreeSet<Browser> = BTreeSet::new();
     let mut artifacts: BTreeSet<(SubjectKind, Platform, &str)> = BTreeSet::new();
     for (_, record) in evidence.iter() {
         match record {
             Record::Coverage(note)
-                if note.location.is_none()
-                    && note.subject.kind != SubjectKind::Folders
+                if is_whole(note)
                     && matches!(
                         note.reason,
                         CoverageReason::NoPrivilege | CoverageReason::Unreadable
@@ -88,11 +202,12 @@ pub fn not_checked(evidence: &EvidenceSet) -> Vec<NotChecked> {
             {
                 let subject = &note.subject;
                 let key = (subject.kind, subject.platform, subject.id.as_str());
-                let reason = refused.entry(key).or_insert(note.reason);
+                let (reason, count) = refused.entry(key).or_insert((note.reason, 0));
                 // Of two reasons, the one a person can do something about.
                 if note.reason == CoverageReason::NoPrivilege {
                     *reason = CoverageReason::NoPrivilege;
                 }
+                *count = count.saturating_add(note.count);
             }
             Record::Artifact(artifact) => {
                 let subject = &artifact.subject;
@@ -109,7 +224,7 @@ pub fn not_checked(evidence: &EvidenceSet) -> Vec<NotChecked> {
     refused
         .into_iter()
         .filter(|(key, _)| !artifacts.contains(key))
-        .map(|((kind, _, id), reason)| {
+        .map(|((kind, _, id), (reason, count))| {
             let privilege = reason == CoverageReason::NoPrivilege;
             match (kind, Browser::from_id(id)) {
                 (SubjectKind::Browser, Some(browser)) => NotChecked {
@@ -126,6 +241,30 @@ pub fn not_checked(evidence: &EvidenceSet) -> Vec<NotChecked> {
                         "Its profile folder could not be read."
                     },
                     step: privilege.then(|| format!("To include them, {FULL_DISK_ACCESS}.")),
+                },
+                (SubjectKind::Folders, _) => NotChecked {
+                    kind,
+                    browser: None,
+                    what: format!(
+                        "{} in {}",
+                        plural(count.into(), "folder", "folders"),
+                        match id {
+                            FOLDERS_SYSTEM => "/Applications",
+                            FOLDERS_HOME => "~/Applications",
+                            _ => "a folder that was given",
+                        }
+                    ),
+                    why: if privilege {
+                        "The scan was not allowed to look inside, so no app in there is in this \
+                         report."
+                    } else {
+                        "The system refused the read, so no app in there is in this report."
+                    },
+                    step: privilege.then(|| {
+                        String::from(
+                            "To include them, let your account read the folder and scan again.",
+                        )
+                    }),
                 },
                 (SubjectKind::Extension, _) => NotChecked {
                     kind,

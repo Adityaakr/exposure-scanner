@@ -463,6 +463,9 @@ fn collect<'c>(
         evidence.insert(android::unread(name, count))?;
     }
     extensions(found, &mut evidence, &mut stats)?;
+    for (&(searched, reason), &count) in &found.locked {
+        evidence.insert(discover::locked(searched, reason, count))?;
+    }
     let mut also_read = Vec::new();
     let mut titles = Vec::new();
     if outside.installed_items && !apps.is_empty() {

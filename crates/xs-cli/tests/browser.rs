@@ -16,7 +16,9 @@ use std::process::{Command, Output};
 
 use common::report_options;
 use xs_formats::testkit::ZipBuilder;
-use xs_model::record::{EdgeType, Grade, ObjectKind, Platform, Record, SubjectKind};
+use xs_model::record::{
+    CoverageReason, EdgeType, Grade, ObjectKind, Platform, Record, SubjectKind,
+};
 use xs_model::{Headline, Party, Report, permission};
 
 /// Two Chromium extensions, as a profile's `Extensions` folder holds them.
@@ -272,4 +274,35 @@ fn copy_tree(from: &Path, to: &Path) {
             fs::copy(entry.path(), target).unwrap();
         }
     }
+}
+
+/// Only the manifest of an extension is read. That its scripts were not is
+/// said wherever a reader looks, so that it does not read as clean.
+#[test]
+fn the_scripts_of_an_extension_are_said_to_be_unread() {
+    let dir = tempfile::tempdir().unwrap();
+    let (json, html) = (dir.path().join("report.json"), dir.path().join("report.html"));
+    let output = exposure(&[
+        "scan",
+        ADDON,
+        "--json",
+        json.to_str().unwrap(),
+        "--html",
+        html.to_str().unwrap(),
+    ]);
+    let flat = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let sentence = "the scripts of 1 browser extension: of each, only the manifest was read";
+    assert!(flat(&stdout(&output)).contains(sentence), "{}", stdout(&output));
+    assert!(stderr(&output).contains(sentence), "{}", stderr(&output));
+    let page = flat(&fs::read_to_string(&html).unwrap());
+    assert!(page.contains(sentence));
+    assert!(
+        page.contains("not which companies&#39; code it ships")
+            || page.contains("not which companies' code it ships")
+    );
+    let report: Report = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
+    let notes = report.evidence.iter().filter(|(_, record)| {
+        matches!(record, Record::Coverage(note) if note.reason == CoverageReason::CodeNotRead)
+    });
+    assert_eq!(notes.count(), 1);
 }

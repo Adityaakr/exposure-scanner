@@ -47,6 +47,22 @@ kinds of data the cached ones carried, in counts and never in values.
 
   `exposure` itself is unchanged: it still starts nothing it scans, has no
   network code, and does not depend on the new program.
+- **What a scan did not read, said where you look.** Four things used to pass
+  without a word, or only as a row deep in the report. "Not read" or "Not
+  checked" now names them in the terminal and in the HTML report, and each is
+  a coverage note in the JSON report
+  ([What could not be read](docs/scanning.md#what-could-not-be-read)):
+  - a folder the scan was not allowed to look into, inside one it searched.
+    It is counted and not named. With `--fail-on`, the scan also says that no
+    condition was checked against that part;
+  - the scripts of a browser extension, of which only the manifest is read;
+  - the app behind a bundle that looks like a launcher, such as Discord's:
+    the bundle fetches the app later and keeps it in another folder;
+  - the HTTP cache of an app for which none was found.
+- **`exposure diff` says when the two scans read different things**, such as
+  only one with `--app-cache`, and which read what. A finding could look new
+  only because it was not looked for before. The JSON comparison has
+  `same_reads`, and for each side `scope` and `also_read`.
 
 ### Changed
 

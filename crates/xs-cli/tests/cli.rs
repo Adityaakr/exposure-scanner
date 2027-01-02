@@ -1050,3 +1050,167 @@ fn the_summary_counts_what_android_apps_ship_beside_the_headline() {
     let output = exposure(&["scan", FIXTURE, "--json", "/dev/null"]);
     assert!(!stderr(&output).contains("beside the headline"), "{}", stderr(&output));
 }
+
+/// The report of a scan of `folder` as JSON, the page and what was printed.
+fn scan_all(folder: &Path, out: &Path, more: &[&str]) -> (Output, Report, String) {
+    let (json, html) = (out.join("report.json"), out.join("report.html"));
+    let mut args = vec!["scan", text(folder), "--json", text(&json), "--html", text(&html)];
+    args.extend(more);
+    let output = exposure(&args);
+    let report = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
+    (output, report, fs::read_to_string(&html).unwrap())
+}
+
+/// Text with every run of white space made one space.
+fn flat(text: &[u8]) -> String {
+    String::from_utf8_lossy(text).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A folder the scan may not look into is said to be one, everywhere a
+/// reader looks, and its name is not told. A gate says it did not see it.
+#[test]
+fn a_locked_folder_is_said_to_be_unread_and_never_named() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (dir, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_tree(Path::new(FIXTURE), &dir.path().join("Skeleton.app"));
+    let locked = dir.path().join("Canarylocked");
+    copy_tree(Path::new(FIXTURE), &locked.join("Other.app"));
+    let mode = |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
+
+    mode(0o000);
+    if fs::read_dir(&locked).is_ok() {
+        // Run with privileges that ignore the folder's mode.
+        mode(0o700);
+        return;
+    }
+    let (output, report, page) = scan_all(dir.path(), out.path(), &["--fail-on", "headline"]);
+    // A folder that can be listed and not looked into hides as much.
+    mode(0o400);
+    let (_, listed, _) = scan_all(dir.path(), out.path(), &[]);
+    mode(0o700);
+    let (open, unlocked, _) = scan_all(dir.path(), out.path(), &["--fail-on", "headline"]);
+
+    let notes = |report: &Report| {
+        report
+            .evidence
+            .iter()
+            .filter_map(|(_, record)| match record {
+                Record::Coverage(note) => Some((
+                    note.subject.id.clone(),
+                    serde_json::to_value(note.reason).unwrap(),
+                    note.count,
+                    note.location.is_some(),
+                )),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let expected = [(String::from("given"), "no_privilege".into(), 1, false)];
+    assert_eq!(notes(&report), expected);
+    assert_eq!(notes(&listed), expected);
+    assert_eq!(notes(&unlocked), []);
+
+    let sentence = "1 folder in a folder that was given. The scan was not allowed to look inside, \
+                    so no app in there is in this report.";
+    assert!(flat(&output.stdout).contains(sentence), "{}", flat(&output.stdout));
+    assert!(flat(&output.stderr).contains(&format!("not checked: {sentence}")));
+    assert!(flat(page.as_bytes()).contains(sentence));
+    let gate = "fail-on: part of what was to be scanned could not be read";
+    assert!(stderr(&output).contains(gate), "{}", stderr(&output));
+    assert!(!stderr(&open).contains(gate));
+    let json = serde_json::to_string(&report).unwrap();
+    for said in [&json, &page, &stderr(&output), &flat(&output.stdout)] {
+        assert!(!said.contains("Canary"), "{said}");
+    }
+}
+
+/// A bundle that looks like a launcher is said to be one: the app it
+/// fetches was not scanned. A bundle with the app's own code is not, nor is
+/// one that lacks either of the two signs.
+#[test]
+fn a_launcher_is_said_to_keep_its_app_elsewhere() {
+    let (dir, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let app = dir.path().join("Skeleton.app");
+    copy_tree(Path::new(FIXTURE), &app);
+    let contents = app.join("Contents");
+    let put = |path: &str| {
+        let path = contents.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "channel = \"stable\"\n").unwrap();
+    };
+    let sentence = "the code that 1 app that looks like a launcher fetches and keeps outside the \
+                    bundle that was scanned";
+    let said = || {
+        let (output, report, page) = scan_all(dir.path(), out.path(), &[]);
+        let notes: Vec<_> = report
+            .evidence
+            .iter()
+            .filter_map(|(_, record)| match record {
+                Record::Coverage(note) => Some(format!(
+                    "{:?} {:?}",
+                    note.reason,
+                    note.location.as_ref().unwrap().as_str()
+                )),
+                _ => None,
+            })
+            .collect();
+        let everywhere = [
+            flat(&output.stdout).contains(&format!("{sentence} (Skeleton)")),
+            flat(&output.stderr).contains(sentence),
+            flat(page.as_bytes()).contains(&format!("{sentence} (Skeleton).")),
+        ];
+        assert!(everywhere.iter().all(|one| *one == everywhere[0]), "{everywhere:?}");
+        assert_eq!(everywhere[0], !notes.is_empty());
+        notes
+    };
+
+    assert!(said().is_empty());
+    put("Resources/launcher.conf");
+    assert!(said().is_empty(), "settings alone");
+    put("Helpers/updater_bootstrap");
+    assert_eq!(said(), [r#"CodeNotRead "Contents/Resources/launcher.conf""#]);
+    put("Resources/app/index.js");
+    assert!(said().is_empty(), "the app's own code is in the bundle");
+}
+
+/// Two scans that did not read the same things are said to differ in that,
+/// so that a finding only one of them looked for is not taken for a change.
+#[test]
+fn diff_says_when_the_two_scans_read_different_things() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = dir.path().join("plain.json");
+    let more = dir.path().join("more.json");
+    exposure(&["scan", FIXTURE, "--json", text(&plain)]);
+    let mut report: serde_json::Value = serde_json::from_slice(&fs::read(&plain).unwrap()).unwrap();
+    report["also_read"] = serde_json::json!(["app_cache"]);
+    fs::write(&more, serde_json::to_vec(&report).unwrap()).unwrap();
+    let warning = "the two scans did not read the same things";
+
+    let same = exposure(&["diff", text(&plain), text(&plain), "--json", "-"]);
+    assert!(!stderr(&same).contains(warning));
+    let document: serde_json::Value = serde_json::from_str(&stdout(&same)).unwrap();
+    assert_eq!(document["same_reads"], true);
+
+    let output = exposure(&["diff", text(&plain), text(&more), "--json", "-"]);
+    let printed = stderr(&output);
+    assert!(printed.contains(warning), "{printed}");
+    assert!(printed.contains("only the new one looked for the HTTP cache"), "{printed}");
+    let document: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(document["same_reads"], false);
+    assert_eq!(document["old"]["also_read"], serde_json::json!([]));
+    assert_eq!(document["new"]["also_read"], serde_json::json!(["app_cache"]));
+    assert_eq!(document["new"]["scope"], "given");
+
+    // A scan of the installed apps against one of a path.
+    report["scope"] = "installed".into();
+    fs::write(&more, serde_json::to_vec(&report).unwrap()).unwrap();
+    let printed = stderr(&exposure(&["diff", text(&more), text(&plain)]));
+    assert!(printed.contains("only the old one looked for the HTTP cache"), "{printed}");
+    assert!(
+        printed.contains(
+            "the old one covered the installed apps, and the new one covered the paths it was \
+             given"
+        ),
+        "{printed}"
+    );
+}

@@ -407,7 +407,7 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
     }
     let unread: Vec<String> = xs_render::not_read(&outcome.evidence, &outcome.also_read)
         .into_iter()
-        .map(|kind| format!("{} ({} reads it)", kind.unread_words(), kind.flag()))
+        .map(|item| item.sentence())
         .collect();
     if !unread.is_empty() {
         let _ = writeln!(std::io::stderr(), "exposure: not read: {}", unread.join("; "));
@@ -463,6 +463,14 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         let opened = args.open && std::io::stdout().is_terminal() && open_in_browser(&page);
         print(&summary(&report, &scanned, &page, opened))?;
     }
+    if !conditions.is_empty() && !report.unchecked.is_empty() {
+        // A gate that stays open must not look like one that saw it all.
+        let _ = writeln!(
+            std::io::stderr(),
+            "exposure: fail-on: part of what was to be scanned could not be read, and no \
+             condition was checked against that part"
+        );
+    }
     Ok(close_on(&conditions, report.findings.iter().map(|claim| (claim, None)), None))
 }
 
@@ -494,18 +502,19 @@ fn environment(name: &str) -> Option<std::ffi::OsString> {
 
 /// The lines of the terminal summary on standard error about what the scan
 /// could not look at at all, so that it is not read as clean (security
-/// review, M7). A browser is named; an extension or an app is not, and is
-/// counted, since these lines name no extension or app.
+/// review, M7). A browser is named, and a folder that was searched is said to
+/// be in the one it is in; an extension or an app is not, and is counted,
+/// since these lines name no extension or app.
 fn not_checked_lines(unchecked: &[xs_render::NotChecked]) -> Vec<String> {
     let mut lines: Vec<String> = unchecked
         .iter()
-        .filter(|item| item.browser.is_some())
+        .filter(|item| item.browser.is_some() || item.kind == SubjectKind::Folders)
         .map(|item| format!("exposure: not checked: {}", item.sentence()))
         .collect();
     for (extension, noun) in [(true, "extension"), (false, "app")] {
         let count = unchecked
             .iter()
-            .filter(|item| item.browser.is_none())
+            .filter(|item| item.browser.is_none() && item.kind != SubjectKind::Folders)
             .filter(|item| (item.kind == SubjectKind::Extension) == extension)
             .count() as u64;
         if count > 0 {
@@ -799,6 +808,13 @@ pub(crate) fn diff(args: &args::Diff) -> Result<Gate> {
             std::io::stderr(),
             "exposure: the two reports were made with different rule packs, so a difference \
              may come from the rules rather than from the apps"
+        );
+    }
+    if let Some(differ) = diff.reads_differ() {
+        let _ = writeln!(
+            std::io::stderr(),
+            "exposure: the two scans did not read the same things, so a difference may come from \
+             that rather than from the apps: {differ}"
         );
     }
     let describe =

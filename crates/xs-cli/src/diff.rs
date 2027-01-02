@@ -20,7 +20,7 @@ use serde::Serialize;
 use xs_model::claim::{self, ClaimKey, ClaimObject, Party};
 use xs_model::pack::PackRef;
 use xs_model::record::{EdgeType, Grade, Platform, Record};
-use xs_model::report::Scanner;
+use xs_model::report::{AlsoRead, ScanScope, Scanner};
 use xs_model::{Claim, Pack, Report, access, permission};
 
 /// The schema tag of a diff document.
@@ -160,6 +160,12 @@ pub(crate) struct Totals {
 pub(crate) struct Made<'a> {
     pub(crate) scanner: &'a Scanner,
     pub(crate) packs: &'a [PackRef],
+    /// Where the scan looked for apps. Left out for a report that does not
+    /// say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) scope: Option<ScanScope>,
+    /// What the scan read besides the apps.
+    pub(crate) also_read: &'a [AlsoRead],
 }
 
 /// The comparison of two reports.
@@ -170,6 +176,10 @@ pub(crate) struct Diff<'a> {
     pub(crate) new: Made<'a>,
     /// Whether the two reports were derived with the same rule packs.
     pub(crate) same_rules: bool,
+    /// Whether the two scans covered the same kind of place and read the
+    /// same things besides the apps. If not, a finding can be in one report
+    /// alone because only one scan looked for it.
+    pub(crate) same_reads: bool,
     pub(crate) totals: Totals,
     /// The apps with a change, ordered by name as a reader sees it.
     pub(crate) apps: Vec<AppDiff<'a>>,
@@ -249,9 +259,10 @@ pub(crate) fn compare<'a>(old: &'a Report, new: &'a Report) -> Diff<'a> {
     });
     Diff {
         schema: SCHEMA,
-        old: Made { scanner: &old.scanner, packs: &old.packs },
-        new: Made { scanner: &new.scanner, packs: &new.packs },
+        old: made(old),
+        new: made(new),
         same_rules: old.packs == new.packs,
+        same_reads: old.scope == new.scope && old.also_read == new.also_read,
         totals,
         apps,
         pairs,
@@ -259,7 +270,47 @@ pub(crate) fn compare<'a>(old: &'a Report, new: &'a Report) -> Diff<'a> {
     }
 }
 
+fn made(report: &Report) -> Made<'_> {
+    Made {
+        scanner: &report.scanner,
+        packs: &report.packs,
+        scope: report.scope,
+        also_read: &report.also_read,
+    }
+}
+
 impl<'a> Diff<'a> {
+    /// What one of the two scans read and the other did not, in plain
+    /// words; `None` when they read the same things.
+    pub(crate) fn reads_differ(&self) -> Option<String> {
+        if self.same_reads {
+            return None;
+        }
+        let mut parts = Vec::new();
+        for kind in AlsoRead::ALL {
+            let which =
+                match (self.old.also_read.contains(&kind), self.new.also_read.contains(&kind)) {
+                    (true, false) => "old",
+                    (false, true) => "new",
+                    _ => continue,
+                };
+            parts.push(format!("only the {which} one {} {}", kind.verb(), kind.unread_words()));
+        }
+        if self.old.scope != self.new.scope {
+            let covered = |scope| match scope {
+                Some(ScanScope::Installed) => "covered the installed apps",
+                Some(ScanScope::Given) => "covered the paths it was given",
+                None => "does not say where it looked",
+            };
+            parts.push(format!(
+                "the old one {}, and the new one {}",
+                covered(self.old.scope),
+                covered(self.new.scope)
+            ));
+        }
+        Some(parts.join("; "))
+    }
+
     /// Each finding of the new report with the same finding in the old
     /// one, if it has it, for `--fail-on`.
     pub(crate) fn pairs(&self) -> impl Iterator<Item = (&'a Claim, Option<&'a Claim>)> + Clone {

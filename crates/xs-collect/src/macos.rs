@@ -821,6 +821,48 @@ struct Shipped {
     names: Vec<String>,
 }
 
+/// The settings file of a bundle that looks like a launcher: a small program
+/// that fetches the app and starts it from a folder outside the bundle.
+/// `None` for any other bundle.
+///
+/// Nothing in a bundle declares this, so three things must agree: settings
+/// named after a launcher, a program beside the main one named after
+/// updating or setting up, and no code of an app built on a browser engine
+/// in the bundle. Discord's download is such a bundle: 17 MB, with
+/// `Contents/Resources/launcher.conf` and
+/// `Contents/Helpers/updater_bootstrap`.
+fn launcher_settings(files: &[(RelPath, u64)], frameworks: &[String]) -> Option<RelPath> {
+    const PROGRAMS: [&str; 2] = ["Contents/Helpers/", "Contents/MacOS/"];
+    const SETTINGS: [&str; 8] = ["cfg", "conf", "ini", "json", "plist", "toml", "yaml", "yml"];
+    const FETCHES: [&str; 3] = ["bootstrap", "install", "updat"];
+    if frameworks.iter().any(|name| RUNTIME_FRAMEWORKS.contains(&name.as_str())) {
+        return None;
+    }
+    let mut settings = None;
+    let mut fetches = false;
+    for (path, _) in files {
+        let text = path.as_str();
+        if electron::classify(text) != electron::FileKind::Other {
+            return None;
+        }
+        if let Some(name) = text.strip_prefix("Contents/Resources/") {
+            let named = name.split_once('.').is_some_and(|(stem, extension)| {
+                stem.eq_ignore_ascii_case("launcher")
+                    && SETTINGS.iter().any(|known| extension.eq_ignore_ascii_case(known))
+            });
+            if named && settings.is_none() {
+                settings = Some(path);
+            }
+        }
+        if let Some(program) = PROGRAMS.iter().find_map(|folder| text.strip_prefix(folder)) {
+            // The program itself, or the bundle that holds it.
+            let name = program.split('/').next().unwrap_or_default().to_ascii_lowercase();
+            fetches |= FETCHES.iter().any(|word| name.contains(word));
+        }
+    }
+    settings.filter(|_| fetches).cloned()
+}
+
 /// Most names one such folder adds to a record's listing.
 const MAX_SHIPPED_NAMES: usize = 256;
 
@@ -945,6 +987,11 @@ pub(crate) fn finish(
         if item.region == Region::DirEntries {
             plan.manifest.listing(item.location.clone(), item.names.iter().map(String::as_str));
         }
+    }
+    // An app whose own code is not in the bundle must not read as one that
+    // was scanned and had nothing in it.
+    if let Some(settings) = launcher_settings(&plan.files, &plan.frameworks) {
+        plan.gaps.skipped(CoverageReason::CodeNotRead, Some(settings));
     }
     // Results arrive largest file first. Records are a set, but the lists
     // below are walked in path order so that nothing depends on sizes.

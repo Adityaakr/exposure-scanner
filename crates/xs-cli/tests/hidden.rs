@@ -1171,6 +1171,10 @@ fn an_app_with_no_cache_to_read_is_said_to_have_none() {
     let printed = String::from_utf8_lossy(&output.stderr);
     assert!(printed.contains("exposure: looked for: the HTTP cache"), "{printed}");
     assert!(printed.contains("exposure: app caches: read 0 entries of 0 apps"), "{printed}");
+    let unread = "the HTTP cache of 1 app: none was found where the scan looks for one";
+    assert!(printed.contains(unread), "{printed}");
+    assert!(words(&String::from_utf8_lossy(&output.stdout)).contains(unread));
+    assert!(words(&page).contains(unread));
     // With a cache that was read there is no such note.
     let (_, _, page) = Machine::new().scan(&["--app-cache"]);
     assert!(!words(&page).contains(sentence));

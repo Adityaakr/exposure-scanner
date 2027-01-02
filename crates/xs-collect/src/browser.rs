@@ -30,6 +30,10 @@
 //! becomes one `coverage` record that says the extensions of that browser
 //! were skipped, and why.
 //!
+//! An extension's scripts are not read either. What the extension does is in
+//! them, so every extension also has a `coverage` record, with the reason
+//! `code_not_read`, that says so.
+//!
 //! # Subjects
 //!
 //! An extension is a subject of its own, of the kind `extension`, on the
@@ -969,6 +973,18 @@ fn records(reading: Reading) -> Vec<Record> {
             },
         }));
     }
+    // What an extension does is in its scripts, which this collector does
+    // not open: what it asks for must not pass for all there is to say.
+    records.push(Record::Coverage(CoverageRecord {
+        v: V1,
+        collector: Collector::BrowserExtension,
+        subject: subject.clone(),
+        status: CoverageStatus::Skipped,
+        reason: CoverageReason::CodeNotRead,
+        location: None,
+        bytes: None,
+        count: 1,
+    }));
     if reading.superseded > 0 {
         records.push(Record::Coverage(CoverageRecord {
             v: V1,
@@ -1068,11 +1084,17 @@ mod tests {
             .collect()
     }
 
+    /// The gaps of one extension but for the one every extension has: that
+    /// its scripts were not read.
     fn gaps(records: &[Record]) -> Vec<String> {
+        let scripts = |gap: &CoverageRecord| gap.reason == CoverageReason::CodeNotRead;
+        let said =
+            records.iter().filter(|record| matches!(record, Record::Coverage(gap) if scripts(gap)));
+        assert_eq!(said.count(), 1);
         records
             .iter()
             .filter_map(|record| match record {
-                Record::Coverage(gap) => Some(format!(
+                Record::Coverage(gap) if !scripts(gap) => Some(format!(
                     "{:?} {:?} {}",
                     gap.status,
                     gap.reason,

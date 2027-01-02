@@ -854,8 +854,8 @@ fn legend(out: &mut Lines, pen: &Pen, grades: &BTreeSet<Grade>) {
 /// not look at at all, and how many coverage notes the report has.
 fn unread(out: &mut Lines, pen: &Pen, view: &View<'_>, evidence: &EvidenceSet, meta: &ReportMeta) {
     let mut items: Vec<String> = Vec::new();
-    for kind in not_read(evidence, &meta.also_read) {
-        items.push(format!("{} ({} reads it)", kind.unread_words(), kind.flag()));
+    for item in not_read(evidence, &meta.also_read) {
+        items.push(plain(&format!("{}{}", item.sentence(), item.named())));
     }
     for item in not_checked(evidence) {
         items.push(plain(&item.sentence()));

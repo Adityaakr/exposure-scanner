@@ -345,7 +345,7 @@ An evidence record has a `kind`:
 |---|---|
 | `edge` | One witness of a finding: `collector`, `subject`, `edge` (`channel` or `access`; a claim calls this `type`), `grade`, `object`, `rule`, and `proof` |
 | `artifact` | One app that was read: `subject` and `facts` (`name`, `files_scanned`, `bytes_scanned`, and where known `team_id`, `sandbox`, `publisher`, `homepage`, `browser`) |
-| `coverage` | Something that was not read or not understood: `subject`, `status` (`skipped`, `unrecognized`), `reason` (such as `unreadable`, `no_privilege`, `over_budget`, `parse_error`, `unsupported_format`, `encrypted_binary`, `compiled_script`, `shared_name`, `superseded_version`, `missing`), `count`, and where known `where` and `bytes` |
+| `coverage` | Something that was not read or not understood: `subject`, `status` (`skipped`, `unrecognized`), `reason` (such as `unreadable`, `no_privilege`, `over_budget`, `parse_error`, `unsupported_format`, `encrypted_binary`, `compiled_script`, `shared_name`, `superseded_version`, `missing`, and in the **next release** `code_not_read`), `count`, and where known `where` and `bytes` |
 
 A `proof` is what to quote: `matcher` (the kind of witness, such as
 `npm_package`, `macho_token`, `dex_string`, `cache_host`, `cache_alias`,
@@ -542,6 +542,10 @@ $ exposure diff old.json macos.json --json - | jq -c '{schema, same_rules, total
 An app is followed from one report to the other by its platform and app id,
 and a finding by its `key`. When `same_rules` is false the two reports were
 made with different rule packs, and a difference may come from the rules.
+When `same_reads` is false (**next release**) the two scans did not read the
+same things, such as only one with `--app-cache`: a finding can then be new
+only because it was not looked for before. Standard error says which scan
+read what.
 
 ## Reading a report for a person
 

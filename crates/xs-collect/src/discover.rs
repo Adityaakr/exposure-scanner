@@ -15,12 +15,17 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use xs_model::record::{Browser, CoverageReason};
+use xs_model::record::{
+    Browser, Collector, CoverageReason, CoverageRecord, CoverageStatus, FOLDERS_GIVEN,
+    FOLDERS_HOME, FOLDERS_INSIDE, FOLDERS_SYSTEM, Platform, Record, Subject, SubjectKind, V1,
+};
+use xs_model::{RelPath, SubjectDigest};
 
 use crate::ScanError;
 #[cfg(test)]
 use crate::ScanScope;
 use crate::browser::{self, Extension, Form};
+use crate::outside::refusal;
 
 /// How far below a folder artifacts are looked for: the folder's entries and
 /// the entries of its sub-folders, which covers `/Applications` and
@@ -62,6 +67,48 @@ pub struct Artifacts {
     /// its extensions were looked for, by the reason. Only a search of the
     /// browsers' own folders fills it.
     pub unlisted: BTreeMap<(Browser, CoverageReason), u32>,
+    /// How many folders inside the ones that were searched could not be
+    /// looked into, by where they are and the reason. What they hold is not
+    /// among the artifacts.
+    pub locked: BTreeMap<(Searched, CoverageReason), u32>,
+}
+
+/// Where a folder that was searched for artifacts is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Searched {
+    /// In a folder the scan was given.
+    Given,
+    /// In `/Applications`.
+    SharedApps,
+    /// In the `Applications` folder of the user who runs the scan.
+    UserApps,
+}
+
+/// The record that says `count` folders inside the one `searched` names
+/// could not be looked into for `reason`. It names none of them.
+#[must_use]
+pub fn locked(searched: Searched, reason: CoverageReason, count: u32) -> Record {
+    let (id, place) = match searched {
+        Searched::Given => (FOLDERS_GIVEN, None),
+        Searched::SharedApps => (FOLDERS_SYSTEM, Some(USER_APPS)),
+        Searched::UserApps => (FOLDERS_HOME, Some(USER_APPS)),
+    };
+    Record::Coverage(CoverageRecord {
+        v: V1,
+        collector: Collector::Discovery,
+        subject: Subject {
+            kind: SubjectKind::Folders,
+            platform: Platform::Macos,
+            id: id.to_owned(),
+            version: None,
+            digest: SubjectDigest::Unread,
+        },
+        status: CoverageStatus::Skipped,
+        reason,
+        location: place.and_then(|place| RelPath::new(&format!("{place}{FOLDERS_INSIDE}")).ok()),
+        bytes: None,
+        count,
+    })
 }
 
 /// What a search has found so far.
@@ -73,6 +120,9 @@ struct Found {
     /// Version folders of Chromium extensions found inside a folder, by the
     /// folder of their extension: of each, only the highest is scanned.
     versions: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    /// Folders that could not be looked into, each once, however many ways
+    /// led to it.
+    locked: BTreeSet<(Searched, CoverageReason, PathBuf)>,
 }
 
 impl Found {
@@ -84,11 +134,17 @@ impl Found {
                 self.extensions.insert(Extension { superseded, ..given });
             }
         }
+        let mut locked = BTreeMap::new();
+        for (searched, reason, _) in self.locked {
+            let count: &mut u32 = locked.entry((searched, reason)).or_default();
+            *count = count.saturating_add(1);
+        }
         Artifacts {
             bundles: self.bundles.into_iter().collect(),
             packages: self.packages.into_iter().collect(),
             extensions: self.extensions.into_iter().collect(),
             unlisted: BTreeMap::new(),
+            locked,
         }
     }
 
@@ -142,7 +198,8 @@ pub fn artifacts(paths: &[PathBuf]) -> Result<Artifacts, ScanError> {
         } else if browser::is_version_folder(&resolved) {
             found.extension(resolved, Form::Folder);
         } else {
-            search_folder(&resolved, MAX_FOLDER_DEPTH, &mut found).map_err(fail)?;
+            search_folder(&resolved, MAX_FOLDER_DEPTH, Searched::Given, &mut found)
+                .map_err(fail)?;
         }
     }
     Ok(found.finish())
@@ -200,7 +257,12 @@ fn in_roots(roots: &[PathBuf]) -> Result<Artifacts, ScanError> {
         let fail = |error| ScanError::Path { path: root.clone(), error };
         match fs::canonicalize(root) {
             Ok(resolved) => {
-                search_folder(&resolved, MAX_FOLDER_DEPTH, &mut found).map_err(fail)?;
+                let searched = if root == Path::new(SHARED_APPS) {
+                    Searched::SharedApps
+                } else {
+                    Searched::UserApps
+                };
+                search_folder(&resolved, MAX_FOLDER_DEPTH, searched, &mut found).map_err(fail)?;
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(fail(error)),
@@ -210,13 +272,29 @@ fn in_roots(roots: &[PathBuf]) -> Result<Artifacts, ScanError> {
 }
 
 /// Adds the artifacts inside `folder` to `found`. Sub-folders that cannot be
-/// listed are passed over: the user asked for the folder above them, and a
-/// locked sub-folder is not a reason to refuse the rest.
-fn search_folder(folder: &Path, depth: u32, found: &mut Found) -> io::Result<()> {
+/// looked into are noted in it and passed over: the user asked for the folder
+/// above them, and a locked sub-folder is not a reason to refuse the rest.
+fn search_folder(
+    folder: &Path,
+    depth: u32,
+    searched: Searched,
+    found: &mut Found,
+) -> io::Result<()> {
     for entry in fs::read_dir(folder)? {
         let path = entry?.path();
         // `metadata` follows a symbolic link, which is the "followed once".
-        let Ok(metadata) = fs::metadata(&path) else { continue };
+        let metadata = match fs::metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                // A folder can be listed and still not say what its entries
+                // are. An entry that is gone, or a link to nothing, is not
+                // something that was kept from the scan.
+                if error.kind() == io::ErrorKind::PermissionDenied {
+                    found.locked.insert((searched, refusal(&error), folder.to_path_buf()));
+                }
+                continue;
+            }
+        };
         let linked = || fs::symlink_metadata(&path).is_ok_and(|entry| entry.is_symlink());
         if metadata.is_file() {
             if is_package_name(&path)
@@ -249,7 +327,11 @@ fn search_folder(folder: &Path, depth: u32, found: &mut Found) -> io::Result<()>
             }
         } else if depth > 1 && !linked() {
             // Plain sub-folders only; a link to a folder is not descended into.
-            let _ = search_folder(&path, depth - 1, found);
+            if let Err(error) = search_folder(&path, depth - 1, searched, found)
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                found.locked.insert((searched, refusal(&error), path));
+            }
         }
     }
     Ok(())
@@ -320,6 +402,42 @@ mod tests {
             names(dir.path(), &found),
             ["Apps/One.app", "Apps/Two.APP", "Apps/Utilities/Three.app", "Elsewhere/Five.app"]
         );
+    }
+
+    /// A folder that cannot be looked into is counted by the folder it is in,
+    /// once, and the record about it names a fixed place or none.
+    #[test]
+    fn a_folder_that_cannot_be_looked_into_is_counted_and_not_named() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tree();
+        let locked = dir.path().join("Apps/Utilities");
+        let mode = |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
+        let apps = dir.path().join("Apps");
+        mode(0o000);
+        let given = artifacts(&[apps.clone(), apps.clone()]).unwrap();
+        let own = in_roots(std::slice::from_ref(&apps)).unwrap();
+        mode(0o700);
+        if given.bundles.len() == 3 {
+            // Run with privileges that ignore the folder's mode.
+            return;
+        }
+        let reason = CoverageReason::NoPrivilege;
+        assert_eq!(given.locked, BTreeMap::from([((Searched::Given, reason), 1)]));
+        assert_eq!(own.locked, BTreeMap::from([((Searched::UserApps, reason), 1)]));
+        assert!(artifacts(&[apps]).unwrap().locked.is_empty());
+
+        for (searched, id, place) in [
+            (Searched::Given, "given", None),
+            (Searched::SharedApps, "system", Some("Applications/*")),
+            (Searched::UserApps, "home", Some("Applications/*")),
+        ] {
+            let record = super::locked(searched, reason, 2);
+            record.validate().unwrap();
+            let Record::Coverage(note) = record else { panic!("not a coverage record") };
+            assert_eq!(note.subject.id, id);
+            assert_eq!(note.location.as_ref().map(RelPath::as_str), place);
+            assert_eq!(note.count, 2);
+        }
     }
 
     #[test]
