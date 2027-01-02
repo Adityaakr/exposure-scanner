@@ -24,7 +24,7 @@ on, so any statement in a report can be checked by hand against the app.
 | Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`. It shows that the service was reached, and by itself not what was sent. **Next release:** for a service whose rule explains its requests, the finding adds [which kinds of data the cached ones carried](scanning.md#what-the-requests-carried) |
 | Grade `declares` | The app's own files name the endpoint, such as an update feed, or a tracking domain in a privacy manifest |
 | Grade `requested` | For what an app may access, such as the camera, your files or a job at login: the app asks for it. Whether you allowed it is not read |
-| Confidence | How direct the best evidence is: `high` for a name read from a table the app declares, `medium` for text found in the app's code or a binary, `low` for text inside a dependency or a resource |
+| Confidence | How direct the best evidence is: `high` for a name read from a table the app declares, `medium` for text found in the app's code or a binary, or for a file outside the app that only names it, `low` for text inside a dependency or a resource |
 | Proof | Every finding cites its evidence records: the marker that was found, the file or table it was found in, and how often. In the HTML report they are under each finding; in JSON, each id under `evidence` is a record in the same file |
 | Coverage note | Something the scan could not read or did not understand, with the reason, such as `skipped`, `unreadable` or `unrecognized`, `compiled_script`. It is never passed off as "nothing found" |
 | Headline | Three counts and no score. They count findings in five categories only, listed under [The headline](#the-headline) |
@@ -70,7 +70,7 @@ A channel claim:
 | `party` | `first`, `third` or `unknown` (see [Whose it is](#whose-it-is)) |
 | `vendor` | Who publishes the app and what `party` rests on: the company the pack lists it under and by which identifier (Team ID or app id), and the domain the app id spells |
 | `grade` | The highest rung the evidence reaches; `rungs` lists every rung that has evidence |
-| `confidence` | The highest confidence any single witness earns: `high` for a name read from a parsed table, `medium` for a literal in app code or a binary, `low` for a literal inside a dependency or resource |
+| `confidence` | The highest confidence any single witness earns: `high` for a name read from a parsed table, `medium` for a literal in app code or a binary, or for a job file that only names the app (`names_app`), `low` for a literal inside a dependency or resource |
 | `witnesses` | How many distinct kinds of evidence (matchers) agree |
 | `evidence` | The ids of the records the claim rests on, each present in the same file |
 | `notes` | Remarks carried over from the rule, such as `retired:2025-03-31`; `claims-vendor:<company>` when the app's id names a listed company the scan could not confirm as its publisher (see [Whose it is](#whose-it-is)); `party-not-listed` on a third party behind a first-party name whose domain the rule pack lists under no company |

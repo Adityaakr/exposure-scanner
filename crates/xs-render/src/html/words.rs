@@ -129,8 +129,8 @@ pub(crate) const fn confidence_meaning(confidence: Confidence) -> &'static str {
     match confidence {
         Confidence::High => "a name read from a structured table, or the app's own declaration",
         Confidence::Medium => {
-            "text found in the app's own code or in a binary's data, or the shape of a request \
-             in the app's cache"
+            "text found in the app's own code or in a binary's data, the shape of a request in \
+             the app's cache, or a file outside the app that only names it"
         }
         Confidence::Low => "text found inside a bundled library or a resource",
     }

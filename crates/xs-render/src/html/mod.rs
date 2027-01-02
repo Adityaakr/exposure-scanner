@@ -745,7 +745,8 @@ fn reading(page: &mut Markup, input: &Input<'_>) -> Result<(), RenderError> {
         "</tbody>\n</table>\n</div>\n<dl class=\"terms\">\n\
          <dt>Confidence</dt>\n<dd>How unlikely it is that a marker matched by coincidence. High \
          for a name read from a structured table, medium for text in the app's own code or in \
-         a binary's data, low for text inside a bundled library. It is not a score.</dd>\n\
+         a binary's data, or for a file outside the app that only names it, low for \
+         text inside a bundled library. It is not a score.</dd>\n\
          <dt>Kinds of evidence</dt>\n<dd>How many independent kinds of marker agree, such as a \
          class name and an entry in the app's manifest.</dd>\n\
          <dt>First party, third party</dt>\n<dd>First party: the company is the app's own \

@@ -82,7 +82,8 @@ Keep its wording when you pass a finding on. These are rules, not style.
   ranking of apps.
 - Confidence is how direct the evidence is: `high` for a name read from a
   table the app declares, `medium` for text in the app's code or a binary,
-  `low` for text inside a dependency or a resource. It is not a probability.
+  or for a file outside the app that only names it, `low` for text inside a
+  dependency or a resource. It is not a probability.
 
 ## Install and check
 

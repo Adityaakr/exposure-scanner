@@ -318,6 +318,35 @@ fn every_finding_shows_its_grade_its_confidence_and_its_raw_records() {
     assert_eq!(shown, claims.len());
 }
 
+/// A job file that only names the app is no text in the app's code: the
+/// finding, and the page's own explanation, say what it rests on.
+#[test]
+fn a_file_that_only_names_the_app_is_given_as_the_reason_for_medium_confidence() {
+    let pack = advised_pack();
+    let notes = subject(Platform::Macos, "org.example.notes", 1);
+    let Record::Edge(mut edge) = asks(&notes, "NSCameraUsageDescription") else { unreachable!() };
+    edge.collector = Collector::MacosInstalledItems;
+    edge.object.id = "launch-agent".into();
+    edge.rule = xs_model::access::rule::INSTALLED_ITEM.into();
+    edge.proof.matcher = MatcherKind::InstalledItem;
+    edge.proof.token = xs_model::access::item::LAUNCH_AGENTS.into();
+    edge.proof.location = RelPath::new("Library/LaunchAgents/x.plist").unwrap();
+    edge.proof.region = Region::HomeFolder;
+    edge.proof.state = Some(xs_model::record::ItemState::NamesApp);
+    let evidence = set([artifact(&notes, "Notes", None), Record::Edge(edge)]);
+    let claims = claims(&evidence, &pack);
+    assert_eq!(claims.len(), 1);
+
+    let root = render(&claims, &evidence, &meta(&pack), &pack);
+    let text = finding(&root, &claims, "org.example.notes", "launch-agent").text();
+    let (_, reason) = text.split_once("Confidencemedium: ").unwrap_or_else(|| panic!("{text}"));
+    let (reason, _) = reason.split_once("Kinds of evidence").unwrap_or((reason, ""));
+    assert!(reason.contains("a file outside the app that only names it"), "{reason}");
+
+    let terms = root.descendants().into_iter().find(|e| e.has_class("terms")).unwrap().text();
+    assert!(terms.contains("or for a file outside the app that only names it, low"), "{terms}");
+}
+
 /// The document carries the whole evidence set, not only what is cited, and
 /// each record under its own id.
 #[test]

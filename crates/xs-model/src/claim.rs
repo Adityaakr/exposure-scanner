@@ -314,14 +314,16 @@ pub enum Party {
 
 /// How much a witness can be trusted not to have hit by coincidence.
 ///
-/// Confidence comes from the matcher kind and the place of the hit, not from
-/// a score. The variants are declared in ascending order.
+/// Confidence comes from the matcher kind, the place of the hit and the state
+/// of an installed item, not from a score. The variants are declared in
+/// ascending order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Confidence {
     /// A content literal inside a dependency or resource.
     Low,
-    /// A content literal in app code, or a token in a binary.
+    /// A content literal in app code, a token in a binary, or a file outside
+    /// the app that only names it.
     Medium,
     /// A name read from a parsed table.
     High,

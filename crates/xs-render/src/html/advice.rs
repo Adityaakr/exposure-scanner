@@ -793,7 +793,7 @@ fn access_step(page: &mut Markup, app: &App<'_>, finding: &Finding<'_>) {
             page.raw(" to Don't allow. Phone makers can name these menus differently.");
         }
         Place::Nowhere(why) => page.raw(why),
-        Place::Steps(steps) => page.raw(steps),
+        Place::Steps(steps) => page.text(steps),
     });
 }
 
