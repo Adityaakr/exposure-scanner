@@ -348,7 +348,8 @@ a scan with a `PATH` reads them only with `--installed-items`.
 
 None of these files says which app put it there, and the scanner does not
 guess. A file is reported for an app only when it names that app: the
-program it starts is inside the app's bundle, a job lists the app's id under
+program it starts is inside the app's bundle (a path with a `..` in it is
+not taken for one), a job lists the app's id under
 `AssociatedBundleIdentifiers`, or the app's own `Info.plist` names the helper
 tool. A file that names no scanned app is passed over and never recorded.
 
@@ -361,7 +362,10 @@ Each finding is an access claim graded `requested`: the file asks the system
 to start something, and whether it ever did is not in the file. A record's
 `where` is the file's place from the home folder on (`region`:
 `home_folder`) or from the root of the disk on (`system_folder`), never the
-path of the home folder.
+path of the home folder. A folder of `Library/Application Support` that is
+not a known browser's can have a name the person chose, so it is written as
+`<folder>`, and what several such folders hold alike is one record with
+their number as its count.
 
 For a Native Messaging manifest there is one record per extension id it
 lists, and each says in `state` what was found of the other side:
@@ -429,8 +433,11 @@ answer was in.
 
 What is never read: the body of an answer, its headers and so its cookies,
 the value of any parameter, and the other names a certificate lists (they
-are a vendor's other customers). A path is kept as a shape, with numbers and
-identifiers taken out: `s-cdn.example.com/images/<n>.gif`. A host is
+are a vendor's other customers). A path is kept as a shape, with numbers,
+parts that hold a digit and long parts taken out:
+`s-cdn.example.com/images/<n>.gif`. A short part made of letters stays,
+and so would a user name such as `first-last` or `first.last`; a path is only
+kept for a request that has the shape of a beacon. A host is
 recorded only if a rule names it or it is under the app's own domain; every
 other host in the cache is counted and forgotten, because an app that shows
 web pages caches what its user looked at.
@@ -456,7 +463,7 @@ whatever is in the home folder of whoever scans it.
 ```console
 $ exposure scan /Applications/Notes.app --app-cache --json report.json
 ...
-exposure: also read: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container: of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
+exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
 exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it)
 exposure: app caches: read 5 entries of 1 app
 ```
@@ -484,6 +491,7 @@ as "nothing found":
 | An `Info.plist` that names more than 64 helper tools under `SMPrivilegedExecutables` | `skipped`, `over_budget`, at `Contents/Info.plist`; the first 64 are kept |
 | JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
 | A cache entry that is damaged; a cache entry whose fields after the certificate this build cannot read, so that its DNS aliases are not known (its host and its certificate are still used); a cache folder, the app's data folder, or its container, that cannot be listed or entered (`Library/Application Support` itself is every app's, and is said once for the scan as in the row after next); a cache in Chromium's older block-file layout, or kept as databases as newer Chromium keeps it, which this build has no reader for | `unrecognized`, `parse_error`; `unrecognized`, `unsupported_format`, with how many entries; `skipped`, `unreadable` or `no_privilege`; `skipped`, `unsupported_format`; each under the app, by collector `macos.http_cache` |
+| An app no HTTP cache was found for, in a scan with `--app-cache`: it keeps none where the scan looks, as an app that is not built on Chromium does not | `skipped`, `missing`, under the app, by collector `macos.http_cache`. The report does not show who that app contacted |
 | A data folder that scanned apps with different ids declare the name of | `skipped`, `shared_name`, under each of those apps: what it holds could not be said to be one app's |
 | A job file or a Native Messaging manifest that names a scanned app and cannot be parsed | `unrecognized`, `parse_error`, or `skipped`, `unreadable` or `over_budget`, under the app, by collector `macos.installed_items` |
 | One of the folders above that cannot be listed or entered, or holds more than is looked at; folders of `Library/Application Support` like that, which macOS keeps a few of from every program; a browser's profiles like that, so that whether an extension is installed is not said | `skipped`, `no_privilege`, `unreadable` or `over_budget`, at the folder when it is that folder itself, or at the place they are in followed by `/*`, such as `Library/Application Support/*`, with how many folders inside it, none of them named: the report says "1 folder in" or "10 folders in" that place. Said once for the scan and not under an app: the subject is of the kind `folders`, with the id `home` for the user's own folders and `system` for the ones every user shares, and the report calls them "Your home folder" and "This computer's shared folders" |

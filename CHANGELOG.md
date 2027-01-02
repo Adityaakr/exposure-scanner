@@ -65,7 +65,8 @@ that the service was reached, and not what was sent, when or how often.
   certificate; never a page, a cookie, a header or the value of a parameter.
   A host is kept only if a rule names it or it is under the app's own domain.
   The name of a partition, which can be an account name or an email address,
-  is never kept: a report says `<partition>`.
+  is never kept: a report says `<partition>`. An app no cache was found for
+  has a coverage note that says so.
   This is the first evidence graded `contacts`.
 - **A third party behind a first-party name** (`cloaked_host`): a host under
   the app's own domain that a name under another domain answers for, by a DNS
@@ -87,7 +88,9 @@ that the service was reached, and not what was sent, when or how often.
   `/Library/LaunchDaemons`, helper tools in `/Library/PrivilegedHelperTools`,
   and Native Messaging manifests in the folders of browsers, with the
   extension ids each lets in and whether that browser and that extension are
-  there; and the login items, jobs and helper tools a bundle ships. Each is an
+  there; and the login items, jobs and helper tools a bundle ships. A folder
+  that is no known browser's is written as `<folder>`, since a person may have
+  named it. Each is an
   access claim in the new category `background`. Read by a scan without a
   `PATH`, and for a `PATH` with `--installed-items`. A file is reported for an
   app only when it names that app. A folder there that the system keeps

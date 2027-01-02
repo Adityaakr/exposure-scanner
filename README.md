@@ -282,7 +282,7 @@ $ exposure scan Applications/Notes.app --app-cache --html notes.html
 exposure: scanned 1 app (3 files, 1221 bytes): 10 claims, 1 coverage note
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
-exposure: also read: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container: of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
+exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
 exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it)
 exposure: app caches: read 5 entries of 1 app
 exposure: beside the headline: 2 companies with a recorded connection, in categories the headline does not count

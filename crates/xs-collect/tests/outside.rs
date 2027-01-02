@@ -1422,7 +1422,11 @@ fn the_name_of_a_bundle_folder_gives_an_app_no_data_folder() {
     machine.install("Applications/Tools/Example.app", "org.example.tool", "Tool", "Tool");
     let outcome = machine.scan_with(true, false);
     assert_eq!(cached_for(&outcome.evidence), ["com.example.app"]);
-    assert_eq!(gaps(&outcome.evidence, Collector::MacosHttpCache), []);
+    // The other app has no cache, which is said of it.
+    assert_eq!(
+        gaps(&outcome.evidence, Collector::MacosHttpCache),
+        [(CoverageStatus::Skipped, CoverageReason::Missing, None, 1)]
+    );
 
     let alone = machine.without_the_first().scan_with(true, false);
     assert_eq!(cached_for(&alone.evidence), [""; 0]);

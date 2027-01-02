@@ -468,7 +468,7 @@ fn a_fraud_service_behind_the_app_s_own_host_is_named_with_its_proof() {
         "b-0.hexagon-cdn.com (Sift Science, Inc.)",
         "Block this host for Notes with an outbound firewall",
         "s-cdn.example.com",
-        "It also read the HTTP cache each scanned app keeps",
+        "It looked for the HTTP cache each scanned app keeps",
     ] {
         assert!(text.contains(sentence), "the page lacks {sentence:?}");
     }
@@ -586,16 +586,17 @@ fn no_value_a_request_carried_and_no_other_site_reaches_any_output() {
         assert!(!text.contains("private-site"), "{name} names a site that is nobody's business");
     }
     // What was read is said where the person sees it.
-    assert!(printed.contains("exposure: also read: the HTTP cache each scanned app keeps"));
+    assert!(printed.contains("exposure: looked for: the HTTP cache each scanned app keeps"));
     assert!(printed.contains("exposure: app caches: read 5 entries of 1 app"));
     // Both were read, so nothing is said to be unread.
     assert!(!printed.contains("not read:"), "{printed}");
     assert!(!words(&page).contains("This scan did not read"));
 }
 
-/// Every file below `folder`, with its path.
+/// Every file below `folder`, with its path, but for folders a test locked.
 fn files_below(folder: &Path, files: &mut Vec<PathBuf>) {
-    for entry in fs::read_dir(folder).unwrap() {
+    let Ok(entries) = fs::read_dir(folder) else { return };
+    for entry in entries {
         let entry = entry.unwrap();
         if entry.file_type().unwrap().is_dir() {
             files_below(&entry.path(), files);
@@ -644,57 +645,165 @@ fn the_name_of_a_partition_reaches_no_output() {
     assert!(counts.contains(&(place, 2)), "{counts:?}");
     assert!(page.contains("Partitions/&lt;partition&gt;/Cache"));
 
+    assert_no_output_holds(&machine, &["--app-cache", "--installed-items"], "canary");
+    set_mode(0o755);
+}
+
+/// Runs every command that prints or writes something about the app, with
+/// `options` for the scans, and requires that none of it holds `mark`: not
+/// what is printed, and no file that was not there before.
+fn assert_no_output_holds(machine: &Machine, options: &[&str], mark: &str) {
+    // The reports come first, so the files that hold the mark are those
+    // that were there before any scan.
+    let _ = fs::remove_dir_all(machine.home.join("out"));
+    let files = || {
+        let mut files = Vec::new();
+        files_below(&machine.home, &mut files);
+        files
+    };
+    let before = files();
+    machine.scan(options);
     let out = machine.home.join("out");
     fs::copy(out.join("report.json"), out.join("first.json")).unwrap();
-    let mut printed = Vec::new();
     // A result is kept only of an app nothing touched for two seconds.
     std::thread::sleep(std::time::Duration::from_secs(4));
     // With the results cache empty and full, to the default place, as the
     // whole table, as JSON on standard output, and by the other commands.
-    let app = machine.app.to_str().unwrap();
-    let first = out.join("first.json");
-    let first = first.to_str().unwrap();
-    let again = out.join("again.html");
-    let commands: [&[&str]; 6] = [
-        &["scan", "--app-cache", "--no-open", app],
-        &["scan", "--app-cache", "--no-open", app],
-        &["scan", "--app-cache", "--table-only", app],
-        &["scan", "--app-cache", "--json", "-", app],
-        &["report", first, "--html", again.to_str().unwrap()],
-        &["diff", first, first, "--json", "-"],
+    let scan = |more: &[&'static str]| -> Vec<String> {
+        let words = ["scan", "--no-open"].iter().chain(options).chain(more);
+        words.map(|word| (*word).to_owned()).chain([machine.app.display().to_string()]).collect()
+    };
+    let first = out.join("first.json").display().to_string();
+    let again = out.join("again.html").display().to_string();
+    let commands = [
+        scan(&[]),
+        scan(&[]),
+        scan(&["--table-only"]),
+        scan(&["--json", "-"]),
+        vec!["report".into(), first.clone(), "--html".into(), again],
+        vec!["diff".into(), first.clone(), first, "--json".into(), "-".into()],
     ];
     for arguments in commands {
         let output = Command::new(env!("CARGO_BIN_EXE_exposure"))
             .env("HOME", &machine.home)
             .env_remove("XDG_CACHE_HOME")
             .env_remove("XDG_DATA_HOME")
-            .args(arguments)
+            .args(&arguments)
             .output()
             .unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-        printed.push((arguments.join(" "), [output.stdout, output.stderr].concat()));
-    }
-    set_mode(0o755);
-    for (command, text) in &printed {
-        assert!(!String::from_utf8_lossy(text).contains("canary"), "printed by {command}");
+        let printed = [output.stdout, output.stderr].concat();
+        let printed = String::from_utf8_lossy(&printed);
+        assert!(!printed.contains(mark), "printed by {arguments:?}: {printed}");
     }
 
-    // Everything in the home folder but the app's own data: the reports,
-    // the one in the default place, and the results cache.
-    let mut files = Vec::new();
-    files_below(&machine.home, &mut files);
-    files.retain(|file| !file.starts_with(&data));
-    let written =
-        |part: &str| files.iter().filter(|file| file.to_string_lossy().contains(part)).count();
-    // The cache has one entry at least, where the system keeps caches.
-    assert!(written(".entry") >= 1, "no results cache: {files:?}");
-    assert!(written("exposure/report.html") == 1, "no default report: {files:?}");
-    assert_eq!(written("/out/"), 4);
-    for file in &files {
-        assert!(!file.to_string_lossy().contains("canary"), "{}", file.display());
+    // The reports, the one in the default place, and the results cache.
+    let mut written = files();
+    written.retain(|file| !before.contains(file));
+    let count =
+        |part: &str| written.iter().filter(|file| file.to_string_lossy().contains(part)).count();
+    assert!(count(".entry") >= 1, "no results cache: {written:?}");
+    assert_eq!(count("exposure/report.html"), 1, "no default report: {written:?}");
+    assert_eq!(count("/out/"), 4, "{written:?}");
+    for file in &written {
+        assert!(!file.to_string_lossy().contains(mark), "{}", file.display());
         let bytes = fs::read(file).unwrap();
-        assert!(!String::from_utf8_lossy(&bytes).contains("canary"), "{}", file.display());
+        assert!(!String::from_utf8_lossy(&bytes).contains(mark), "{}", file.display());
     }
+}
+
+/// The places of what was set up outside the app, each with its count.
+fn items_of<'a>(report: &'a Report, object: &str) -> Vec<(&'a str, u32)> {
+    evidence(report, claim(report, object))
+        .iter()
+        .map(|edge| (edge.proof.location.as_str(), edge.proof.count))
+        .collect()
+}
+
+/// A path that starts in the bundle and climbs out of it names a program
+/// that is not the app's, which can be in a person's own folder.
+#[test]
+fn a_program_path_that_climbs_out_of_the_bundle_is_nobody_s_and_is_not_told() {
+    let machine = Machine::new();
+    let (_, before, _) = machine.scan(&["--installed-items"]);
+    let program = format!("{}/../../Users/canary.person/bin/agent", machine.app.display());
+    write(&machine.home.join("Library/LaunchAgents/com.example.climb.plist"), job_file(&program));
+    write(
+        &machine
+            .home
+            .join("Library/Application Support/Google/Chrome/NativeMessagingHosts/climb.json"),
+        bridge_manifest(&program),
+    );
+    let (_, after, _) = machine.scan(&["--installed-items"]);
+    for object in ["launch-agent", "browser-bridge"] {
+        assert_eq!(items_of(&after, object), items_of(&before, object));
+    }
+    assert_no_output_holds(&machine, &["--installed-items"], "canary");
+}
+
+/// A folder that holds Native Messaging manifests and is no known browser's
+/// can be named after a person, such as a second data folder of a browser.
+/// What is in it is told, and its name is not.
+#[test]
+fn a_folder_that_is_no_known_browser_s_is_not_named() {
+    let machine = Machine::new();
+    let support = machine.home.join("Library/Application Support");
+    let manifest =
+        bridge_manifest(machine.app.join("Contents/Helpers/native-host").to_str().unwrap());
+    for folder in ["canary person", "canary person/canary work", "Google/canary"] {
+        let hosts = support.join(folder).join("NativeMessagingHosts");
+        write(&hosts.join("com.example.notes.bridge.json"), &manifest);
+        // One that is named after the app and cannot be read is noted.
+        write(&hosts.join("com.example.notes.broken.json"), b"{ not json");
+    }
+    let (_, report, page) = machine.scan(&["--installed-items"]);
+    let hosts = "Library/Application Support/<folder>/NativeMessagingHosts";
+    let place = format!("{hosts}/com.example.notes.bridge.json");
+    let told = items_of(&report, "browser-bridge");
+    // Per extension: the first folder holds another beside the manifests'
+    // and so counts as used, and the other two do not.
+    let all: u32 = told.iter().filter(|(at, _)| *at == place).map(|(_, count)| count).sum();
+    assert_eq!(all, 6, "{told:?}");
+    // The known browser keeps its name.
+    assert!(told.iter().any(|(at, _)| at.contains("/Google/Chrome/NativeMessagingHosts/")));
+    let notes: Vec<(&str, u32)> = report
+        .evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Coverage(gap) if gap.reason == CoverageReason::ParseError => {
+                Some((gap.location.as_ref()?.as_str(), gap.count))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes, [(format!("{hosts}/com.example.notes.broken.json").as_str(), 3)]);
+    assert!(page.contains("Application Support/&lt;folder&gt;/NativeMessagingHosts"));
+    assert_no_output_holds(&machine, &["--installed-items"], "canary");
+}
+
+/// A scan that looked for a cache and found none says so: it must not read
+/// as a cache that was read and named nobody.
+#[test]
+fn an_app_with_no_cache_to_read_is_said_to_have_none() {
+    let machine = Machine::new();
+    fs::remove_dir_all(machine.home.join("Library/Application Support/Notes")).unwrap();
+    let (output, report, page) = machine.scan(&["--app-cache"]);
+    let notes = report.evidence.iter().filter(|(_, record)| {
+        matches!(record, Record::Coverage(gap)
+            if gap.collector == Collector::MacosHttpCache
+                && gap.subject.id == "com.example.notes"
+                && gap.status == CoverageStatus::Skipped
+                && gap.reason == CoverageReason::Missing)
+    });
+    assert_eq!(notes.count(), 1);
+    let sentence = "this report does not show who the app contacted";
+    assert!(words(&page).contains(sentence));
+    let printed = String::from_utf8_lossy(&output.stderr);
+    assert!(printed.contains("exposure: looked for: the HTTP cache"), "{printed}");
+    assert!(printed.contains("exposure: app caches: read 0 entries of 0 apps"), "{printed}");
+    // With a cache that was read there is no such note.
+    let (_, _, page) = Machine::new().scan(&["--app-cache"]);
+    assert!(!words(&page).contains(sentence));
 }
 
 /// A comparison names a category as the report does: a domain nobody lists

@@ -397,7 +397,7 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         outcome.scope.words(&xs_render::unread_browsers(&report.unchecked)),
     );
     for also in &outcome.also_read {
-        let _ = writeln!(std::io::stderr(), "exposure: also read: {}", also.words());
+        let _ = writeln!(std::io::stderr(), "exposure: {}: {}", also.verb(), also.words());
     }
     let unread: Vec<String> = xs_render::not_read(&outcome.evidence, &outcome.also_read)
         .into_iter()

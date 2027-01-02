@@ -140,8 +140,19 @@ impl AlsoRead {
         }
     }
 
-    /// What was read and what was not, as a clause after "This scan also
-    /// read".
+    /// What the scan did about this, before [`words`](Self::words). An app
+    /// keeps its cache where the scan looks, or it does not: that it was
+    /// looked for is so for each, and that it was read is not.
+    #[must_use]
+    pub const fn verb(self) -> &'static str {
+        match self {
+            Self::InstalledItems => "also read",
+            Self::AppCache => "looked for",
+        }
+    }
+
+    /// What was read and what was not, as a clause after
+    /// [`verb`](Self::verb).
     #[must_use]
     pub const fn words(self) -> &'static str {
         match self {
@@ -155,7 +166,7 @@ impl AlsoRead {
             }
             Self::AppCache => {
                 "the HTTP cache each scanned app keeps in your home folder, under \
-                 ~/Library/Application Support or in the app's container: of each cached \
+                 ~/Library/Application Support or in the app's container, to read of each cached \
                  answer the host, the shape of the path, the names of the query parameters, \
                  the DNS aliases and the names on the certificate, and never a page, a cookie, \
                  a header or the value of a parameter; a host is kept only if a rule names it \

@@ -199,7 +199,7 @@ their wording can change, and the table is cut to what a person takes in.
 | Stream | What is on it |
 |---|---|
 | Standard output | The findings table. After it, where the reports are. When the report went to the default place, also the checklist and the headline counts. With `--json -`, the JSON report and nothing else |
-| Standard error | Lines that start with `exposure:`: how much was read, the headline counts, the scope, what was also read, what was not read, what could not be checked, what the results cache did, and what each `--fail-on` condition met. Of a scan they name no app and no path; an error names the path it is about, and of a `diff` the `--fail-on` lines name each finding and its app. `--table-only` prints none of them except the `--fail-on` lines |
+| Standard error | Lines that start with `exposure:`: how much was read, the headline counts, the scope, what was also read or looked for, what was not read, what could not be checked, what the results cache did, and what each `--fail-on` condition met. Of a scan they name no app and no path; an error names the path it is about, and of a `diff` the `--fail-on` lines name each finding and its app. `--table-only` prints none of them except the `--fail-on` lines |
 
 | Option | Effect |
 |---|---|
@@ -267,7 +267,7 @@ scope give the same bytes on any machine.
 | `scanner` | `{name, version}` of the build that made it |
 | `packs` | The rule-pack layers in use: `layer`, `version`, `sha256` |
 | `scope` | `installed` (no `PATH` was given) or `given` |
-| `also_read` | What was read besides the apps: `installed_items`, `app_cache`. Left out when empty |
+| `also_read` | What was looked at besides the apps: `installed_items`, `app_cache`. Left out when empty. With `app_cache`, an app no cache was found for has a `coverage` record with the reason `missing` from the collector `macos.http_cache`: say that its contacts are not known, not that it has none |
 | `headline` | `companies_contacts`, `companies_contains`, `apps_third_party` |
 | `claims` | The findings, in a fixed order |
 | `evidence` | Every record, as an object keyed by record id |
@@ -541,7 +541,7 @@ exposure: scanned 1 app (3 files, 1221 bytes): 12 claims, 2 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
 exposure: also read: what the scanned apps set up outside their bundles to be started without being opened: the job files in ~/Library/LaunchAgents, /Library/LaunchAgents and /Library/LaunchDaemons, the helper tools in /Library/PrivilegedHelperTools, and the Native Messaging manifests in the folders of browsers, of each only the keys that name a program, an app or an extension
-exposure: also read: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container: of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
+exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
 exposure: app caches: read 5 entries of 1 app
 exposure: beside the headline: 2 companies with a recorded connection, in categories the headline does not count
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 app read

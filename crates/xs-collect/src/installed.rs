@@ -22,6 +22,11 @@
 //! list names the helper tool under `SMPrivilegedExecutables`. A file that
 //! names no scanned app is passed over and never recorded.
 //!
+//! A record names no folder a person could have named: a folder of
+//! `Library/Application Support` that is no known browser's is told as
+//! [`FOLDER`], and a program whose path climbs out of a folder with `..` is
+//! not taken for one inside the bundle it seems to start in.
+//!
 //! For a Native Messaging manifest the report also says what it found of
 //! the other side: whether the browser whose folder holds the file has any
 //! data on this account, and whether a profile of it holds the extension
@@ -38,13 +43,14 @@
 //! the file.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use xs_formats::{launchd, native_messaging};
 use xs_model::record::{Collector, CoverageReason, CoverageStatus, ItemState, Record, Region};
-use xs_model::{MatcherKind, access, text};
+use xs_model::{MatcherKind, RelPath, access, text};
 
 use crate::access::Asked;
+use crate::browser;
 use crate::outside::{self, App, Device, Listing, Small};
 
 /// Most files looked at in one folder.
@@ -57,6 +63,9 @@ pub const MAX_PROFILES: usize = 256;
 
 const NATIVE_MESSAGING: &str = "NativeMessagingHosts";
 const EXTENSIONS: &str = "Extensions";
+/// What stands for a folder of `Library/Application Support` that is no
+/// known browser's: its name can be one a person chose, such as their own.
+const FOLDER: &str = "<folder>";
 /// The folders of the computer itself, besides those in `Library/Application
 /// Support`, in which a browser looks for manifests that apply to every
 /// user (Chrome for Developers, "Native messaging").
@@ -76,7 +85,13 @@ struct Base<'a> {
 /// Reads what the `apps` set up outside their bundles and returns the
 /// records.
 pub(crate) fn read(device: &Device<'_>, apps: &[App]) -> Vec<Record> {
-    let mut out = Out { apps, records: Vec::new(), unlisted: BTreeMap::new() };
+    let mut out = Out {
+        apps,
+        records: Vec::new(),
+        edges: BTreeMap::new(),
+        gaps: BTreeMap::new(),
+        unlisted: BTreeMap::new(),
+    };
     let home = device.home.map(|path| Base { path, region: Region::HomeFolder });
     let root = Base { path: device.root, region: Region::SystemFolder };
     for (base, folder, key) in [
@@ -90,10 +105,11 @@ pub(crate) fn read(device: &Device<'_>, apps: &[App]) -> Vec<Record> {
     }
     out.helper_tools(root);
     for base in home.into_iter().chain([root]) {
-        for (folder, place, noted) in out.browser_folders(base) {
-            out.manifests(base, &folder, &place, noted);
+        for browser in out.browser_folders(base) {
+            out.manifests(base, &browser);
         }
     }
+    out.tell();
     for ((region, place, inside, reason), folders) in std::mem::take(&mut out.unlisted) {
         out.records.push(outside::unlisted(
             Collector::MacosInstalledItems,
@@ -106,9 +122,30 @@ pub(crate) fn read(device: &Device<'_>, apps: &[App]) -> Vec<Record> {
     out.records
 }
 
+/// A folder that holds Native Messaging manifests.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct BrowserFolder {
+    path: PathBuf,
+    /// The place a record names it by.
+    place: String,
+    /// The place a refusal in it is noted at.
+    noted: &'static str,
+    /// Whether it is a known browser's, so that `place` is its own name.
+    known: bool,
+}
+
+/// What one edge says: the app by its index, the key, the region, the
+/// place, the example and the state.
+type Said = (usize, &'static str, Region, RelPath, Option<String>, Option<ItemState>);
+
 struct Out<'a> {
     apps: &'a [App],
     records: Vec<Record>,
+    /// The edges, each with how many items say the same. Two folders that
+    /// are told as [`FOLDER`] can: as equal records they would be one.
+    edges: BTreeMap<Said, u32>,
+    /// What could not be read of an app, counted in the same way.
+    gaps: BTreeMap<(usize, Option<RelPath>, CoverageReason), u64>,
     /// The folders outside the apps that could not be looked into, by where
     /// they are, whether they are inside that place or are the folder there
     /// itself, and why. That is so for the scan, not for one app: each is
@@ -116,9 +153,15 @@ struct Out<'a> {
     unlisted: BTreeMap<(Region, String, bool, CoverageReason), BTreeSet<PathBuf>>,
 }
 
-/// The path of `program` inside the bundle at `root`, if it is in it.
+/// The path of `program` inside the bundle at `root`, if it is in it. A
+/// path with a `..` is not: it can start in the bundle and lead anywhere,
+/// and what it then names is not the app's to be reported.
 fn inside(program: &str, root: &Path) -> Option<String> {
-    let rest = Path::new(program).strip_prefix(root).ok()?;
+    let program = Path::new(program);
+    if program.components().any(|part| part == Component::ParentDir) {
+        return None;
+    }
+    let rest = program.strip_prefix(root).ok()?;
     let rest = rest.to_str()?;
     (!rest.is_empty()).then(|| rest.to_owned())
 }
@@ -126,31 +169,56 @@ fn inside(program: &str, root: &Path) -> Option<String> {
 impl Out<'_> {
     fn edge(
         &mut self,
-        app: &App,
-        key: &str,
+        app: usize,
+        key: &'static str,
         region: Region,
         place: &str,
         example: Option<&str>,
         state: Option<ItemState>,
     ) {
         let Some(location) = outside::place(place) else { return };
-        let asked = Asked {
-            collector: Collector::MacosInstalledItems,
-            matcher: MatcherKind::InstalledItem,
-            key,
-            count: 1,
-            purpose: example,
-            location: &location,
-            region,
-            max_sdk: None,
-            state,
-        };
-        self.records.extend(asked.edge(&app.subject));
+        let said = (app, key, region, location, example.map(str::to_owned), state);
+        let count = self.edges.entry(said).or_insert(0);
+        *count = count.saturating_add(1);
     }
 
-    /// The folders below `base` that may hold a browser's Native Messaging
-    /// folder, each with its place and the place a refusal in it is noted
-    /// at: every folder of `Library/Application Support` and every folder
+    /// Makes the records of what was found and not read of each app.
+    fn tell(&mut self) {
+        for ((app, key, region, location, example, state), count) in &self.edges {
+            let Some(app) = self.apps.get(*app) else { continue };
+            let asked = Asked {
+                collector: Collector::MacosInstalledItems,
+                matcher: MatcherKind::InstalledItem,
+                key,
+                count: *count,
+                purpose: example.as_deref(),
+                location,
+                region: *region,
+                max_sdk: None,
+                state: *state,
+            };
+            self.records.extend(asked.edge(&app.subject));
+        }
+        for ((app, location, reason), count) in &self.gaps {
+            let Some(app) = self.apps.get(*app) else { continue };
+            let status = if *reason == CoverageReason::ParseError {
+                CoverageStatus::Unrecognized
+            } else {
+                CoverageStatus::Skipped
+            };
+            self.records.push(outside::gap(
+                Collector::MacosInstalledItems,
+                &app.subject,
+                status,
+                *reason,
+                location.clone(),
+                *count,
+            ));
+        }
+    }
+
+    /// The folders below `base` that hold a browser's Native Messaging
+    /// folder: every folder of `Library/Application Support` and every folder
     /// one level below those, which is where the Chromium family and
     /// Firefox keep theirs, and the two shared ones that are elsewhere.
     ///
@@ -158,7 +226,7 @@ impl Out<'_> {
     /// looked into are one note with their number, which names none of
     /// them: macOS keeps a few of them from every program, and they are
     /// other programs' folders.
-    fn browser_folders(&mut self, base: Base<'_>) -> Vec<(PathBuf, String, &'static str)> {
+    fn browser_folders(&mut self, base: Base<'_>) -> Vec<BrowserFolder> {
         let mut found = Vec::new();
         let support = outside::APPLICATION_SUPPORT;
         if let Some(folder) = self.folder(base, support) {
@@ -167,14 +235,22 @@ impl Out<'_> {
             for name in names {
                 let first = folder.join(&name);
                 let below = self.listed(base, &first, support, true, MAX_FOLDERS);
-                candidates.extend(
-                    below.iter().map(|sub| (first.join(sub), format!("{support}/{name}/{sub}"))),
-                );
-                candidates.push((first, format!("{support}/{name}")));
+                candidates
+                    .extend(below.iter().map(|sub| (first.join(sub), format!("{name}/{sub}"))));
+                candidates.push((first, name));
             }
-            for (candidate, place) in candidates {
+            for (candidate, name) in candidates {
                 match outside::real_dir(&candidate.join(NATIVE_MESSAGING)) {
-                    Ok(true) => found.push((candidate, place, support)),
+                    Ok(true) => {
+                        let known = name == MOZILLA || browser::is_known_folder(&name);
+                        let shown = if known { name.as_str() } else { FOLDER };
+                        found.push(BrowserFolder {
+                            path: candidate,
+                            place: format!("{support}/{shown}"),
+                            noted: support,
+                            known,
+                        });
+                    }
                     Ok(false) => {}
                     Err(reason) => self.unlisted(base, reason, support, &candidate),
                 }
@@ -185,7 +261,12 @@ impl Out<'_> {
                 if let Some(folder) = self.folder(base, place)
                     && self.folder(base, &format!("{place}/{NATIVE_MESSAGING}")).is_some()
                 {
-                    found.push((folder, place.to_owned(), place));
+                    found.push(BrowserFolder {
+                        path: folder,
+                        place: place.to_owned(),
+                        noted: place,
+                        known: true,
+                    });
                 }
             }
         }
@@ -242,22 +323,6 @@ impl Out<'_> {
             .insert(folder.to_path_buf());
     }
 
-    fn gap(&mut self, app: &App, reason: CoverageReason, place: &str) {
-        let status = if reason == CoverageReason::ParseError {
-            CoverageStatus::Unrecognized
-        } else {
-            CoverageStatus::Skipped
-        };
-        self.records.push(outside::gap(
-            Collector::MacosInstalledItems,
-            &app.subject,
-            status,
-            reason,
-            outside::place(place),
-            1,
-        ));
-    }
-
     /// The apps a file that could not be read is named after: those whose
     /// id its name starts with. Nothing else ties an unread file to an app.
     fn unread(&mut self, name: &str, reason: CoverageReason, place: &str) {
@@ -270,14 +335,13 @@ impl Out<'_> {
             })
             .collect();
         for index in named {
-            if let Some(app) = self.apps.get(index) {
-                self.gap(app, reason, place);
-            }
+            let count = self.gaps.entry((index, outside::place(place), reason)).or_insert(0);
+            *count = count.saturating_add(1);
         }
     }
 
     /// The job files of one folder.
-    fn jobs(&mut self, base: Base<'_>, place: &str, key: &str) {
+    fn jobs(&mut self, base: Base<'_>, place: &str, key: &'static str) {
         let Some(folder) = self.folder(base, place) else { return };
         let mut names = self.listed(base, &folder, place, false, MAX_FILES);
         names.retain(|name| name.ends_with(".plist"));
@@ -311,7 +375,7 @@ impl Out<'_> {
                 // one a reader can check.
                 let Some(example) = program.as_deref().or(label) else { continue };
                 let example = text::clean(example, text::MAX_EXAMPLE_BYTES);
-                self.edge(app, key, base.region, &place, Some(&example), None);
+                self.edge(index, key, base.region, &place, Some(&example), None);
             }
         }
     }
@@ -327,17 +391,18 @@ impl Out<'_> {
                 if app.helpers.contains(&name) {
                     let place = format!("{place}/{name}");
                     let key = access::item::PRIVILEGED_HELPER_TOOLS;
-                    self.edge(app, key, root.region, &place, None, None);
+                    self.edge(index, key, root.region, &place, None, None);
                 }
             }
         }
     }
 
     /// The Native Messaging manifests in the folder of one browser.
-    fn manifests(&mut self, base: Base<'_>, browser: &Path, browser_place: &str, noted: &str) {
+    fn manifests(&mut self, base: Base<'_>, found: &BrowserFolder) {
+        let browser = found.path.as_path();
         let folder = browser.join(NATIVE_MESSAGING);
-        let place = format!("{browser_place}/{NATIVE_MESSAGING}");
-        let mut names = self.listed(base, &folder, noted, false, MAX_FILES);
+        let place = format!("{}/{NATIVE_MESSAGING}", found.place);
+        let mut names = self.listed(base, &folder, found.noted, false, MAX_FILES);
         names.retain(|name| name.ends_with(".json"));
         for name in names {
             let place = format!("{place}/{name}");
@@ -372,7 +437,7 @@ impl Out<'_> {
                 let used = own.then(|| is_used(browser, host.firefox));
                 if host.extensions.is_empty() {
                     let state = (used == Some(false)).then_some(ItemState::BrowserUnused);
-                    self.edge(app, key, base.region, &place, None, state);
+                    self.edge(index, key, base.region, &place, None, state);
                 }
                 for id in &host.extensions {
                     let state = match used {
@@ -383,7 +448,13 @@ impl Out<'_> {
                             Ok(false) => Some(ItemState::ExtensionAbsent),
                             // Whether it is there is not known, and not said.
                             Err(unread) => {
-                                let profiles = profiles_place(browser_place, host.firefox);
+                                // A folder that is not named is one more
+                                // of those inside the place.
+                                let profiles = if found.known {
+                                    profiles_place(&found.place, host.firefox)
+                                } else {
+                                    found.noted.to_owned()
+                                };
                                 for (reason, folder) in unread {
                                     self.unlisted(base, reason, &profiles, &folder);
                                 }
@@ -391,7 +462,7 @@ impl Out<'_> {
                             }
                         },
                     };
-                    self.edge(app, key, base.region, &place, Some(id), state);
+                    self.edge(index, key, base.region, &place, Some(id), state);
                 }
             }
         }

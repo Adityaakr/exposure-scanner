@@ -1042,7 +1042,8 @@ pub enum CoverageReason {
     UnsupportedFormat,
     /// A file the artifact's own declarations name is not in it as a file:
     /// nothing is there, or a link, which is never followed. An app's
-    /// `Info.plist` names its main executable, for one.
+    /// `Info.plist` names its main executable, for one. From the collector
+    /// of HTTP caches: no cache of the app was found where one is looked for.
     Missing,
     /// JavaScript that V8 has already compiled (a code cache, `.jsc`). It
     /// is searched as bytes for the text it stores as plain characters, and

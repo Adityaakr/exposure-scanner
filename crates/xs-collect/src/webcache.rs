@@ -198,8 +198,15 @@ pub(crate) fn assign(home: &Path, apps: &[App]) -> (Vec<Folders>, Option<Coverag
     (assigned, refused)
 }
 
-/// Reads the HTTP caches in the data `folders` of `app`.
-pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Outcome {
+/// Reads the HTTP caches in the data `folders` of `app`. When there is none
+/// and nothing says why, a note says that none was found, if `searched`:
+/// if the folder every app keeps its data in could be looked into at all.
+pub(crate) fn read(
+    app: &App,
+    folders: &Folders,
+    searched: bool,
+    matchers: &Matchers<'_>,
+) -> Outcome {
     let mut outcome = Outcome::default();
     let own = own_domain(&app.subject.id);
     let mut left = MAX_ENTRIES;
@@ -282,6 +289,11 @@ pub(crate) fn read(app: &App, folders: &Folders, matchers: &Matchers<'_>) -> Out
                 Err(reason) => outcome.gap(reason, &place, 1),
             }
         }
+    }
+    if searched && !outcome.found && outcome.gaps.is_empty() {
+        // Without this, a scan that read nothing of the app would look like
+        // one that read its cache and found nobody in it.
+        outcome.add_gap(None, CoverageStatus::Skipped, CoverageReason::Missing, 1);
     }
     for (place, tally) in &tallies {
         outcome.tell(app, place, tally, matchers);

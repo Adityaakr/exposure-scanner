@@ -131,6 +131,11 @@ and fuzzed, and both are held to less than they could read:
   recorded at all.
 - **No path of the machine.** A record names a place from the home folder
   on, or from the root of the disk on, never the home folder itself.
+- **No name of a folder a person may have chosen.** Of a browser's folder
+  only a name that is the same on every Mac is written; any other folder
+  that holds Native Messaging manifests is `<folder>`. A program path with a
+  `..` in it is nobody's, so it cannot carry the name of a home folder into
+  a report.
 - **No name of a partition.** An app can name a partition of its cache after
   an account or an email address. The name opens the folder; everything that
   is kept or printed says `<partition>` instead. A test names one after an

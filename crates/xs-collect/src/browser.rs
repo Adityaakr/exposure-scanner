@@ -126,6 +126,27 @@ const PROFILE_ROOTS: [(Browser, &str); 8] = [
     (Browser::Vivaldi, "Vivaldi"),
 ];
 
+/// Folders of the same browsers' other release channels, and of Opera,
+/// whose extensions are not scanned and whose folder names are as fixed.
+const OTHER_BROWSER_FOLDERS: [&str; 9] = [
+    "BraveSoftware/Brave-Browser-Beta",
+    "BraveSoftware/Brave-Browser-Nightly",
+    "Google/Chrome Beta",
+    "Google/Chrome Canary",
+    "Google/Chrome Dev",
+    "Microsoft Edge Beta",
+    "Microsoft Edge Canary",
+    "Microsoft Edge Dev",
+    "com.operasoftware.Opera",
+];
+
+/// Whether `folder`, a place below the folder applications keep their data
+/// in, is one a browser uses on every Mac. Such a name tells nothing about
+/// the person; that of any other folder can be one they chose.
+pub(crate) fn is_known_folder(folder: &str) -> bool {
+    PROFILE_ROOTS.iter().any(|(_, root)| *root == folder) || OTHER_BROWSER_FOLDERS.contains(&folder)
+}
+
 /// The folder, below a user's home folder, that applications keep their
 /// data in on macOS.
 const APPLICATION_SUPPORT: &str = "Library/Application Support";
