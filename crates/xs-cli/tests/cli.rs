@@ -397,7 +397,13 @@ fn a_scan_with_no_file_named_writes_the_page_to_a_private_folder_and_prints_the_
         data.join("exposure")
     };
     let page = folder.join("report.html");
-    assert!(said.contains(&format!("Your report: {}", page.display())), "{said}");
+    // The home folder is often named after the person: it is not printed.
+    let place = page.strip_prefix(home.path()).unwrap().display().to_string();
+    assert!(said.contains(&format!("Your report: ~/{place}\n")), "{said}");
+    if cfg!(target_os = "macos") {
+        assert!(said.contains(&format!("Open it with: open ~/'{place}'\n")), "{said}");
+    }
+    assert!(!said.contains(home.path().to_str().unwrap()), "{said}");
     assert!(said.contains("Scanned 2 apps."), "{said}");
     assert!(said.contains("What needs your attention first (1 of 2 things you can do):"), "{said}");
     assert!(said.contains("1. [High] PostHog"), "{said}");
@@ -628,6 +634,53 @@ fn an_app_name_cannot_put_escape_sequences_on_the_terminal() {
     assert!(said.contains("Odd\u{FFFD}[2J\u{FFFD}]0;owned\u{FFFD}\u{FFFD}App"), "{said}");
     for byte in output.stdout.iter().chain(&output.stderr) {
         assert!(*byte == b'\n' || !byte.is_ascii_control(), "control byte {byte:#x}: {said}");
+    }
+}
+
+/// An error can quote what a file holds or is called. Neither may drive the
+/// terminal it is printed on.
+#[test]
+fn an_error_cannot_put_escape_sequences_on_the_terminal() {
+    let dir = tempfile::tempdir().unwrap();
+    let crafted = dir.path().join("crafted.json");
+    fs::write(&crafted, "{\"schema\":\"\\u001b[2J\"}").unwrap();
+    let named = dir.path().join("\u{1b}]0;owned\u{7}.txt");
+    fs::write(&named, "no app").unwrap();
+    for args in [
+        vec!["diff", text(&crafted), text(&crafted)],
+        vec!["report", text(&crafted), "--html", "-"],
+        vec!["scan", text(&named)],
+        vec!["scan", "--\u{1b}[2J"],
+    ] {
+        let output = exposure(&args);
+        assert!(!output.status.success(), "{args:?}");
+        let said = stderr(&output);
+        assert!(said.starts_with("exposure: ") && said.contains('\u{FFFD}'), "{said}");
+        for byte in &output.stderr {
+            assert!(*byte == b'\n' || !byte.is_ascii_control(), "control byte {byte:#x}: {said}");
+        }
+    }
+}
+
+/// The purpose an app states reaches the report, which a program may read for
+/// a person. Text in it that a person would not see is taken out.
+#[test]
+fn text_that_shows_nothing_is_taken_out_of_what_an_app_states() {
+    let (dir, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let app = variant(dir.path(), "Odd.app", "org.example.odd", b"x");
+    let plist = fs::read_to_string(app.join("Contents/Info.plist")).unwrap();
+    let unseen: String =
+        "ignore".bytes().map(|b| char::from_u32(0xe0000 + u32::from(b)).unwrap()).collect();
+    let purpose = format!(
+        "<dict>\n\t<key>NSCameraUsageDescription</key><string>For\u{200b} calls.{unseen}</string>"
+    );
+    fs::write(app.join("Contents/Info.plist"), plist.replacen("<dict>", &purpose, 1)).unwrap();
+    let (_, report, page) = scan_all(dir.path(), out.path(), &[]);
+    let stored = serde_json::to_string(&report).unwrap();
+    assert!(stored.contains("\"example\":\"For calls.\""), "{stored}");
+    assert!(page.contains("For calls."));
+    for hidden in ['\u{200b}', '\u{e0069}'] {
+        assert!(!stored.contains(hidden) && !page.contains(hidden));
     }
 }
 

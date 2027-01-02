@@ -361,7 +361,9 @@ fn a_cache_that_cannot_be_used_is_said_and_does_not_fail_the_scan() {
     let scanned = scan_cached(&paths, home.path());
     assert_eq!(scanned.report, off.report);
     let said = scanned.cache().unwrap();
-    assert!(said.starts_with(&format!("not used: cannot use {}: ", cache.display())), "{said}");
+    // The home folder is often named after the person: it is not printed.
+    let place = cache.strip_prefix(home.path()).unwrap().display();
+    assert!(said.starts_with(&format!("not used: cannot use ~/{place}: ")), "{said}");
     assert_eq!(fs::read(file).unwrap(), b"in the way");
 }
 

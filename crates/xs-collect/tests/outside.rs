@@ -1038,6 +1038,50 @@ fn a_linked_cache_folder_is_not_followed() {
     let outcome = machine.scan_with(true, false);
     assert!(edges(&outcome.evidence, Collector::MacosHttpCache).is_empty());
     assert_eq!(outcome.stats.cache_entries, 0);
+    let skipped = CoverageStatus::Skipped;
+    let link = |place: &str| (skipped, CoverageReason::Link, Some(place.to_owned()), 1);
+    let place = "Library/Application Support/Example/Cache";
+    assert_eq!(gaps(&outcome.evidence, Collector::MacosHttpCache), [link(place)]);
+
+    // The same for the folder below it, and for an entry.
+    fs::remove_file(support.join("Example/Cache")).unwrap();
+    fs::create_dir(support.join("Example/Cache")).unwrap();
+    let (data, other) = (support.join("Example/Cache/Cache_Data"), machine.home.join(elsewhere));
+    std::os::unix::fs::symlink(&other, &data).unwrap();
+    let place = format!("{place}/Cache_Data");
+    let evidence = machine.cache();
+    assert!(edges(&evidence, Collector::MacosHttpCache).is_empty());
+    assert_eq!(gaps(&evidence, Collector::MacosHttpCache), [link(&place)]);
+
+    fs::remove_file(&data).unwrap();
+    fs::create_dir(&data).unwrap();
+    let entry = fs::read_dir(&other).unwrap().next().unwrap().unwrap();
+    std::os::unix::fs::symlink(entry.path(), data.join(entry.file_name())).unwrap();
+    let evidence = machine.cache();
+    assert!(edges(&evidence, Collector::MacosHttpCache).is_empty());
+    assert_eq!(gaps(&evidence, Collector::MacosHttpCache), [link(&place)]);
+}
+
+/// A job file whose name holds a line break or a mark that reorders text is
+/// there for the app all the same. No record can carry the name, and a note
+/// says that something is there.
+#[cfg(unix)]
+#[test]
+fn a_job_file_whose_name_cannot_be_told_is_counted() {
+    let machine = Machine::new();
+    let program = machine.app.join("Contents/Helpers/agent");
+    for name in ["com.example.agent\n.plist", "com.example.\u{202e}agent.plist"] {
+        write(
+            &machine.home.join("Library/LaunchAgents").join(name),
+            job("com.example.agent", program.to_str().unwrap(), ""),
+        );
+    }
+    let evidence = machine.items();
+    assert!(items(&evidence).is_empty());
+    assert_eq!(
+        gaps(&evidence, Collector::MacosInstalledItems),
+        [(CoverageStatus::Skipped, CoverageReason::Unreadable, None, 2)]
+    );
 }
 
 fn job(label: &str, program: &str, extra: &str) -> String {
@@ -1111,6 +1155,7 @@ fn job_files_that_name_the_app_are_found_and_others_are_passed_over() {
 
     let evidence = machine.items();
     let told = items(&evidence);
+    // Only the file itself says that the second is the app's.
     let row = |permission: &str, key: &str, region, place: &str, example: Option<&str>| {
         (
             permission.to_owned(),
@@ -1118,7 +1163,7 @@ fn job_files_that_name_the_app_are_found_and_others_are_passed_over() {
             region,
             place.to_owned(),
             example.map(str::to_owned),
-            None,
+            place.contains("shared").then_some(ItemState::NamesApp),
         )
     };
     assert_eq!(

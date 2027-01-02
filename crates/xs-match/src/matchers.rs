@@ -141,8 +141,12 @@ impl<'p> Matchers<'p> {
 
         let mut kinds = BTreeMap::new();
         for (matcher, draft) in drafts {
-            let content = ContentEngine::new(&draft.literals)
-                .map_err(|error| BuildError::Automaton(matcher, error))?;
+            let content = if matcher == MatcherKind::ContentLiteral {
+                ContentEngine::in_place(&draft.literals)
+            } else {
+                ContentEngine::new(&draft.literals)
+            }
+            .map_err(|error| BuildError::Automaton(matcher, error))?;
             let prefix = PrefixTable::new(draft.prefix);
             kinds.insert(matcher, KindMatchers { exact: draft.exact, prefix, content });
         }

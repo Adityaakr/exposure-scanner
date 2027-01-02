@@ -450,9 +450,11 @@ pub(crate) fn about_category(category: &str, named: bool) -> Option<&'static str
         )
     } else if is_content_delivery(category) {
         Some(
-            "A delivery network or hosting platform that a host of the app's own is served \
-             through. It carries the app's traffic for the app's publisher, and sees the \
-             addresses of the devices that connect.",
+            "A delivery network or hosting platform that answers for a host of the app's own. \
+             It sees the addresses of the devices that connect. The network is known; whose \
+             server is behind it is not. Mostly it is the publisher's own. It can also be \
+             another company's, such as a tracking service that was given a name under the \
+             publisher's domain.",
         )
     } else if is_device_inspection(category) {
         Some(
@@ -553,8 +555,9 @@ fn channel_steps(
     if is_content_delivery(&claim.category) {
         step(page, |page| {
             page.raw(
-                "Nothing to do: this is how the app's own servers are reached. Blocking it \
-                 would cut the app off from its own publisher.",
+                "Nothing to do on this report's word: it does not show whose server is behind \
+                 the network. Most hosts served this way are the publisher's own, and \
+                 blocking the network would cut the app off from them.",
             );
         });
         return;

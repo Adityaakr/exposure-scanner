@@ -546,6 +546,8 @@ fn scan_archive(
     // How many of the archive's data bytes have been read.
     let mut position: u64 = 0;
     let mut unreadable: usize = 0;
+    // How many files are lists of hosts, or hold one.
+    let mut lists: usize = 0;
     let mut rest = members.as_slice();
     while let Some(first) = rest.first().copied() {
         // Entries that name the very same bytes are one file under several
@@ -582,6 +584,9 @@ fn scan_archive(
         for member in group {
             tables.file(member.scope, &header.path(member.entry), &verdict);
         }
+        if verdict.is_list_like() {
+            lists = lists.saturating_add(group.len());
+        }
     }
 
     let unrecognized = CoverageStatus::Unrecognized;
@@ -589,6 +594,7 @@ fn scan_archive(
     let unusable = usize::try_from(header.unusable()).unwrap_or(usize::MAX);
     add_gap(&mut gaps, unrecognized, CoverageReason::ParseError, unusable);
     add_gap(&mut gaps, unrecognized, CoverageReason::CompiledScript, bytecode);
+    add_gap(&mut gaps, CoverageStatus::Unrecognized, CoverageReason::HostList, lists);
     Ok((tables, gaps))
 }
 
@@ -669,6 +675,8 @@ impl Roots {
         let verdict = matchers.judge(hits);
         if let Some(root) = self.root(root) {
             root.tables.file(scope, inner, &verdict);
+            let lists = usize::from(verdict.is_list_like());
+            add_gap(&mut root.gaps, CoverageStatus::Unrecognized, CoverageReason::HostList, lists);
         }
     }
 
@@ -1155,7 +1163,9 @@ mod tests {
         assert!(found.contains(&row("sentry.javascript.", 1, "js/main.js")));
         assert!(found.contains(&row("collect.vendor-0.example", 1, "js/seven.js")));
         assert!(!found.iter().any(|(token, ..)| token == "collect.vendor-7.example"));
-        assert!(gaps.is_empty());
+        // The list was read, and is said to have been set aside.
+        let set_aside = (CoverageStatus::Unrecognized, CoverageReason::HostList, 1);
+        assert_eq!(gaps, gaps_of(&[set_aside]));
     }
 
     /// A literal must not be found across the edge of two files, and the

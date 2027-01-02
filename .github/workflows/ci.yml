@@ -118,6 +118,11 @@ jobs:
       - name: Dependency bans, licences and advisories
         run: cargo deny check
 
+      # The fuzz targets are a workspace of their own, with a lock file that
+      # nothing else reads. They are never shipped, so only advisories matter.
+      - name: Advisories for the fuzz targets
+        run: cargo deny --manifest-path fuzz/Cargo.toml check advisories
+
       - name: Rule pack is fresh, reproducible and signed
         run: cargo xtask pack check
 

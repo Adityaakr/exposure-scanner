@@ -567,13 +567,8 @@ Confidence is how direct the evidence is: high, medium or low.
     // Both were read, so the table does not list them as not read.
     assert!(!said.contains("reads it)"), "{said}");
     // Under the table, where the two reports the scan was asked for are.
-    let out = machine.home.join("out");
-    let reports = format!(
-        "\n\nYour report: {}\nJSON report: {}\n",
-        out.join("report.html").display(),
-        out.join("report.json").display()
-    );
-    assert!(said.ends_with(&reports), "{said}");
+    let reports = "\n\nYour report: ~/out/report.html\nJSON report: ~/out/report.json\n";
+    assert!(said.ends_with(reports), "{said}");
     assert!(!output.stdout.contains(&0x1b), "piped output is plain text: {said:?}");
 
     // Not asked to read them, the scan says so in the table as well.
@@ -614,6 +609,61 @@ fn an_own_host_aliased_to_a_hosting_platform_s_documented_name_is_content_delive
     );
     assert!(!objects(&report).contains(&"vercel-dns.com"));
     assert!(words(&page).contains("Vercel"));
+}
+
+/// Whose server is behind a delivery network the cache does not show, and a
+/// tracking service can have a name under the publisher's domain.
+#[test]
+fn the_page_does_not_say_whose_server_is_behind_a_delivery_network() {
+    let (_, report, page) = Machine::new().scan(&["--app-cache"]);
+    assert_eq!(claim(&report, "sdk/cdn-aws").category, "content_delivery");
+    let said = words(&page);
+    assert!(said.contains("whose server is behind it is not"), "{said}");
+    assert!(!said.contains("how the app's own servers are reached"));
+}
+
+/// A page auditor ships a catalogue of third parties, with the hosts of many
+/// companies the rule pack knows. The app ships the code of none of them.
+#[test]
+fn a_catalogue_of_third_parties_in_a_script_names_nobody() {
+    let machine = Machine::new();
+    let others = |from: usize| -> String {
+        (from..from + 40)
+            .map(|n| format!("{{name:\"Vendor {n}\",domains:[\"*.vendor-{n}.com\"]}},"))
+            .collect()
+    };
+    let known = concat!(
+        r#"{name:"Hotjar",domains:["static.hotjar.com"]},"#,
+        r#"{name:"Mixpanel",domains:["api.mixpanel.com"]},"#,
+        r#"{name:"Segment",domains:["cdn.segment.com","api.segment.io"]},"#,
+    );
+    let catalogue = format!("const entities=[{}{known}{}];", others(0), others(40));
+    let sdk = r#"const host="https://app.posthog.com";fetch(host+"/e/");"#;
+    let archive = asar(&[
+        ("main.js", sdk.as_bytes()),
+        ("node_modules/page-auditor/index.js", catalogue.as_bytes()),
+        ("auditor.js", catalogue.as_bytes()),
+    ]);
+    write(&machine.app.join("Contents/Resources/app.asar"), archive);
+    let (_, report, page) = machine.scan(&[]);
+
+    assert!(objects(&report).contains(&"sdk/posthog"));
+    for listed in ["sdk/hotjar", "sdk/mixpanel", "sdk/segment"] {
+        assert!(!objects(&report).contains(&listed), "{listed}");
+    }
+    let notes: Vec<_> = report
+        .evidence
+        .iter()
+        .filter_map(|(_, record)| match record {
+            Record::Coverage(note) if note.reason == CoverageReason::HostList => {
+                Some((note.status, note.location.as_ref().map(|place| place.as_str()), note.count))
+            }
+            _ => None,
+        })
+        .collect();
+    let place = Some("Contents/Resources/app.asar");
+    assert_eq!(notes, [(CoverageStatus::Unrecognized, place, 2)]);
+    assert!(words(&page).contains("Read, set aside"));
 }
 
 /// A certificate shared by the customers of a hosting platform is named

@@ -1165,7 +1165,9 @@ pub(crate) fn finish(
         let file_scope = if found.has_script { Scope::Runtime } else { placed };
         // The hits of one file are judged together, whatever part of the
         // file each came from.
-        for finding in matchers.judge(&found.hits).edges {
+        let verdict = matchers.judge(&found.hits);
+        let lists = u32::from(verdict.is_list_like());
+        for finding in verdict.edges {
             let (region, scope) = match finding.matcher {
                 MatcherKind::MachoObjcClass => (Region::ObjcClassname, file_scope),
                 MatcherKind::MachoDylib => (Region::LoadCommands, file_scope),
@@ -1179,6 +1181,7 @@ pub(crate) fn finish(
             (CoverageStatus::Unrecognized, CoverageReason::ParseError, found.malformed),
             (CoverageStatus::Skipped, CoverageReason::OverBudget, found.over_budget),
             (CoverageStatus::Skipped, CoverageReason::UnsupportedFormat, found.unsupported),
+            (CoverageStatus::Unrecognized, CoverageReason::HostList, lists),
         ];
         for (status, reason, count) in gaps {
             plan.gaps.add(status, reason, Some(path.clone()), None, count);

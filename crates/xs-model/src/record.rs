@@ -669,9 +669,11 @@ impl EdgeRecord {
         {
             return Err(RecordError::BadMaxSdk);
         }
-        if self.proof.state.is_some()
+        let manifest = self.proof.token == access::item::NATIVE_MESSAGING_HOSTS;
+        if let Some(state) = self.proof.state
             && (self.proof.matcher != MatcherKind::InstalledItem
-                || self.proof.token != access::item::NATIVE_MESSAGING_HOSTS)
+                || manifest == (state == ItemState::NamesApp)
+                || self.proof.token == access::item::PRIVILEGED_HELPER_TOOLS)
         {
             return Err(RecordError::BadState);
         }
@@ -818,8 +820,10 @@ pub struct Proof {
     pub carried: Option<Carried>,
 }
 
-/// What the folder a Native Messaging manifest sits in says about the
-/// browser, and about the extension one proof names.
+/// What was found of the other side of an item outside the app: for a Native
+/// Messaging manifest, what the folder it sits in says about the browser, and
+/// about the extension one proof names; for a job file, that only the file
+/// itself ties it to the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemState {
@@ -831,6 +835,10 @@ pub enum ItemState {
     ExtensionAbsent,
     /// A profile of the browser holds the extension.
     ExtensionInstalled,
+    /// Of a job file: it lists the app's id as one it belongs to, and starts
+    /// no program inside the app. Any program can write such a file about
+    /// any app.
+    NamesApp,
 }
 
 /// The table or section a hit was found in.
@@ -1092,6 +1100,14 @@ pub enum CoverageReason {
     /// macOS bundles: the app itself, since the bundle looks like a launcher
     /// that fetches the app and starts it from outside the bundle.
     CodeNotRead,
+    /// A script that lists the hosts of many parties, such as the catalogue
+    /// of a page auditor or a filter list. A list is no sign that the app
+    /// ships the code of the companies in it, so a company found only there
+    /// was set aside. The count is how many files.
+    HostList,
+    /// A file or a folder outside the artifact is a link. A link there is
+    /// never followed, so that nothing can point the scan somewhere else.
+    Link,
 }
 
 #[cfg(test)]

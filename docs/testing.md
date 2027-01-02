@@ -27,6 +27,7 @@ target every night.
 $ cargo test --workspace --all-features
 $ cargo clippy --workspace --all-targets --all-features -- -D warnings
 $ cargo deny check               # dependency bans, licences, advisories
+$ cargo deny --manifest-path fuzz/Cargo.toml check advisories
 $ cargo xtask pack check         # rule sources, compiled pack and signature agree
 $ cargo xtask guardrails         # deliberate violations must fail the build
 $ cargo xtask no-network         # a scan opens no socket

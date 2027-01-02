@@ -1437,11 +1437,22 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
         None => page.raw("the app as a whole"),
     }
     page.close();
-    page.element("td", &[], words::status_words(note.status));
+    page.element(
+        "td",
+        &[],
+        match note.reason {
+            CoverageReason::HostList => "Read, set aside",
+            _ => words::status_words(note.status),
+        },
+    );
     page.open("td", &[]);
     page.raw(match (note.collector, note.reason) {
         (Collector::MacosHttpCache, CoverageReason::Missing) => words::NO_CACHE_FOUND,
         (Collector::BrowserExtension, CoverageReason::CodeNotRead) => words::SCRIPTS_NOT_READ,
+        (
+            Collector::MacosHttpCache | Collector::MacosInstalledItems,
+            CoverageReason::Unreadable,
+        ) if note.location.is_none() && !folders => words::NO_NAME_TO_TELL,
         (_, reason) => words::reason_words(reason),
     });
     if let Some(bytes) = note.bytes {
@@ -1451,7 +1462,7 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
     }
     if note.count > 1 && !(folders && note.location.is_none()) && note.folders_inside().is_none() {
         let (one, many) = match note.reason {
-            CoverageReason::CompiledScript => ("file", "files"),
+            CoverageReason::CompiledScript | CoverageReason::HostList => ("file", "files"),
             _ => ("item", "items"),
         };
         page.raw(" ");

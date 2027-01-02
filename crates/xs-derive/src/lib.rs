@@ -84,7 +84,8 @@ use xs_model::matcher::MatcherKind;
 use xs_model::pack::{Pack, Rule};
 use xs_model::permission::{self, ManifestKey, Permission};
 use xs_model::record::{
-    EdgeRecord, EdgeType, Grade, ObjectKind, ObjectRef, Record, RecordId, Scope, Subject, declared,
+    EdgeRecord, EdgeType, Grade, ItemState, ObjectKind, ObjectRef, Record, RecordId, Scope,
+    Subject, declared,
 };
 use xs_model::{EvidenceSet, SubjectDigest};
 
@@ -249,7 +250,12 @@ pub fn derive(evidence: &EvidenceSet, pack: &Pack) -> Result<Vec<Claim>, DeriveE
         };
         let origin = origin(record_id, edge, pack)?;
         let claim_id = ClaimId::of(edge.edge, &edge.subject, &edge.object)?;
-        let witness = confidence(edge.proof.matcher, edge.proof.scope);
+        let witness = match edge.proof.state {
+            // The file ties itself to the app, and anyone can write such a
+            // file. Nothing of the app's own says that it is the app's.
+            Some(ItemState::NamesApp) => Confidence::Medium,
+            _ => confidence(edge.proof.matcher, edge.proof.scope),
+        };
 
         let group = groups.entry(claim_id).or_insert_with(|| new_group(edge, origin));
         // Records in one group share a digest. Should they disagree on the
@@ -394,8 +400,11 @@ fn finish(
             },
         ),
     };
+    // Text inside a dependency or a resource alone is too weak to be counted:
+    // a library can name a company's host without shipping its code.
     let headline = group.edge == EdgeType::Channel
         && company.is_some()
+        && group.confidence > Confidence::Low
         && pack.category(category).is_some_and(|category| category.headline);
     let vendor = resolve::vendor(group.subject, signers, pack);
     let party = resolve::party(company.as_deref(), group.object, vendor.as_ref());
@@ -791,6 +800,32 @@ mod tests {
         assert_eq!(claim.witnesses, 1);
         assert_eq!(claim.notes, ["retired:2025-03-31"]);
         assert_eq!(claim.evidence, evidence.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+    }
+
+    /// A library can name a company's host, as a policy checker does, and
+    /// ship nothing of it.
+    #[test]
+    fn text_in_a_dependency_alone_does_not_count_in_the_headline() {
+        let edge = |matcher, scope| {
+            let Record::Edge(mut edge) =
+                framework_edge("com.example.tool", 1, "sdk/acme-analytics")
+            else {
+                unreachable!()
+            };
+            edge.proof.matcher = matcher;
+            edge.proof.scope = scope;
+            edge.proof.region = Region::Files;
+            Record::Edge(edge)
+        };
+        let weak = edge(MatcherKind::ContentLiteral, Scope::Dependency);
+        let counted = |records: Vec<Record>| {
+            let claims = derive(&set(records), &pack()).unwrap();
+            assert_eq!(claims.len(), 1);
+            (claims[0].confidence, claims[0].headline)
+        };
+        assert_eq!(counted(vec![weak.clone()]), (Confidence::Low, false));
+        let own = edge(MatcherKind::ContentLiteral, Scope::AppCode);
+        assert_eq!(counted(vec![weak, own]), (Confidence::Medium, true));
     }
 
     #[test]
@@ -1190,6 +1225,16 @@ mod tests {
         // A name that merely contains the domain is not.
         let claims = claims_of(app, None, &[], &["ranchero.com.example.net", "notranchero.com"]);
         assert!(claims.iter().all(|claim| claim.party == Party::Unknown), "{claims:#?}");
+    }
+
+    /// An app named after the site its code is kept on does not own the site.
+    #[test]
+    fn a_domain_many_app_ids_spell_is_no_app_s_own() {
+        let claims =
+            claims_of("com.github.someone.app", None, &["sdk/crashlytics"], &["raw.github.com"]);
+        assert_eq!(claim(&claims, "raw.github.com").party, Party::Unknown);
+        // Another company's code is as much another company's.
+        assert_eq!(claim(&claims, "sdk/crashlytics").party, Party::Third);
     }
 
     /// Build plan, task 10: an unmapped domain is shown and not counted.
@@ -1592,7 +1637,9 @@ mod tests {
                 prop_assert!(old.evidence.iter().all(|id| new.evidence.contains(id)));
                 prop_assert_eq!(&new.company, &old.company);
                 prop_assert_eq!(&new.category, &old.category);
-                prop_assert_eq!(new.headline, old.headline);
+                // A claim on weak evidence alone is not counted, and can
+                // become one that is.
+                prop_assert!(new.headline >= old.headline);
             }
         }
 

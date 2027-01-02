@@ -15,10 +15,17 @@ pub struct PatternId(pub u32);
 /// can tell that the value was cut.
 const EXAMPLE_BYTES: usize = text::MAX_EXAMPLE_BYTES + 1;
 
+/// How many occurrences of one pattern have their surroundings looked at.
+const MAX_LOOKS: u32 = 64;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Tally {
     count: u32,
     example: Option<Vec<u8>>,
+    /// Whether it was found outside a list of hosts.
+    placed: bool,
+    /// Whether it was found with more after it than the end of a string.
+    followed: bool,
 }
 
 impl Tally {
@@ -59,7 +66,37 @@ impl HitAcc {
 
     /// Records one occurrence of `pattern` in free-form bytes.
     pub fn hit(&mut self, pattern: PatternId) {
-        self.tally(pattern);
+        self.hit_at(pattern, false, false);
+    }
+
+    /// Records one occurrence of `pattern` in script text: whether it stands
+    /// in a list of hosts, and whether it stands bare (see
+    /// [`crate::surroundings`]).
+    pub(crate) fn hit_at(&mut self, pattern: PatternId, listed: bool, bare: bool) {
+        let tally = self.tally(pattern);
+        tally.placed |= !listed;
+        tally.followed |= !bare;
+    }
+
+    /// Whether the next occurrence of `pattern` can still change what its
+    /// surroundings say. After [`MAX_LOOKS`] occurrences it cannot: that
+    /// bounds the work on a file made of one host repeated.
+    pub(crate) fn wants_a_look(&self, pattern: PatternId) -> bool {
+        self.tallies
+            .get(&pattern)
+            .is_none_or(|tally| tally.count < MAX_LOOKS && !(tally.placed && tally.followed))
+    }
+
+    /// Whether every occurrence of `pattern` stands in a list of hosts.
+    #[must_use]
+    pub(crate) fn only_listed(&self, pattern: PatternId) -> bool {
+        self.tallies.get(&pattern).is_some_and(|tally| !tally.placed)
+    }
+
+    /// Whether every occurrence of `pattern` stands bare.
+    #[must_use]
+    pub(crate) fn only_bare(&self, pattern: PatternId) -> bool {
+        self.tallies.get(&pattern).is_some_and(|tally| !tally.followed)
     }
 
     /// Records that `value`, an entry of a parsed table, matched `pattern`.
@@ -69,7 +106,10 @@ impl HitAcc {
     /// accumulator large; cutting every value at the same length does not
     /// change which one is smallest.
     pub fn hit_value(&mut self, pattern: PatternId, value: &[u8]) {
-        self.tally(pattern).offer(value);
+        let tally = self.tally(pattern);
+        tally.placed = true;
+        tally.followed = true;
+        tally.offer(value);
     }
 
     /// Adds everything `other` saw, as if both had been one accumulator.
@@ -80,6 +120,8 @@ impl HitAcc {
         for (&pattern, theirs) in &other.tallies {
             let ours = self.tallies.entry(pattern).or_default();
             ours.count = ours.count.saturating_add(theirs.count);
+            ours.placed |= theirs.placed;
+            ours.followed |= theirs.followed;
             if let Some(example) = &theirs.example {
                 ours.offer(example);
             }

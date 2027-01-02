@@ -447,6 +447,9 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         (_, Some(_), Some(xs_collect::CacheError::Root)) => {
             Some(String::from("not used when run as root"))
         }
+        (_, Some(_), Some(xs_collect::CacheError::Folder { path, error })) => {
+            Some(format!("not used: cannot use {}: {error}", shown(path)))
+        }
         (_, Some(_), Some(error)) => Some(format!("not used: {error}")),
         (_, Some(_), None) => Some(format!(
             "{} unchanged since an earlier scan and not read again, {} read",
@@ -660,15 +663,38 @@ fn open_in_browser(_page: &Path) -> bool {
     false
 }
 
+/// The part of `path` below the person's home folder, if it is there.
+fn below_home(path: &Path) -> Option<PathBuf> {
+    let home = std::env::home_dir().filter(|home| home.is_absolute())?;
+    let rest = path.strip_prefix(home).ok()?;
+    (!rest.as_os_str().is_empty()).then(|| rest.to_owned())
+}
+
+/// `path` as it is printed: with `~` for the home folder, whose name is
+/// mostly the person's own, so that a copied terminal does not hold it.
+fn shown(path: &Path) -> String {
+    let text = below_home(path)
+        .map_or_else(|| path.display().to_string(), |rest| format!("~/{}", rest.display()));
+    xs_model::text::clean(&text, usize::MAX)
+}
+
+/// `path` as a word of a shell command. The `~` stands outside the quotes,
+/// where a shell puts the home folder in its place.
+fn quoted(path: &Path) -> String {
+    let quote = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', "'\\''"));
+    let text = below_home(path).map_or_else(|| quote(path), |rest| format!("~/{}", quote(&rest)));
+    xs_model::text::clean(&text, usize::MAX)
+}
+
 /// Where the reports are that a scan was asked to write to files of the
 /// person's own choosing, said under the table.
 fn written(html: Option<&Path>, json: Option<&Path>) -> String {
     let mut out = String::from("\n");
     if let Some(page) = html {
-        out.push_str(&format!("Your report: {}\n", page.display()));
+        out.push_str(&format!("Your report: {}\n", shown(page)));
     }
     if let Some(json) = json {
-        out.push_str(&format!("JSON report: {}\n", json.display()));
+        out.push_str(&format!("JSON report: {}\n", shown(json)));
     }
     out
 }
@@ -679,12 +705,11 @@ fn written(html: Option<&Path>, json: Option<&Path>) -> String {
 /// headline says.
 fn summary(report: &Rendered, scanned: &str, page: &Path, opened: bool) -> String {
     let mut out = String::new();
-    let path = page.display().to_string();
-    out.push_str(&format!("\nYour report: {path}\n"));
+    out.push_str(&format!("\nYour report: {}\n", shown(page)));
     if opened {
         out.push_str("It is open in your browser.\n");
     } else if cfg!(target_os = "macos") {
-        out.push_str(&format!("Open it with: open '{}'\n", path.replace('\'', "'\\''")));
+        out.push_str(&format!("Open it with: open {}\n", quoted(page)));
     } else {
         out.push_str("Open it in your browser.\n");
     }

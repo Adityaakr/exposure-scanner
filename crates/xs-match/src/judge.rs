@@ -17,6 +17,13 @@
 //!   more companies are mentions: the strings show that the app handles
 //!   those names, not that it sends data, and its edges come from the class
 //!   table and the manifest.
+//!   Two kinds of list hold fewer companies the pack knows, and in script
+//!   text they are seen by where a token stands (see
+//!   [`crate::surroundings`]). A token found only among many other domains is
+//!   an entry of a catalogue. And when [`BARE_LIMIT`] fraud and
+//!   bot-detection companies are found only as bare hosts, the file is a
+//!   content policy or a block list: such services are named together there,
+//!   and an app that ships the code of one goes on with a path.
 //! * **Distinct-token minimum** (control 5). A rule may demand that several
 //!   different tokens of one matcher kind hit before that kind counts, so a
 //!   single coincidental string proves nothing.
@@ -33,6 +40,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use xs_model::claim::CATEGORY_FRAUD_DETECTION;
 use xs_model::matcher::MatcherKind;
 use xs_model::pack::{Rule, Token};
 use xs_model::text;
@@ -43,6 +51,10 @@ use crate::matchers::{Matchers, TokenRef};
 /// A haystack whose content hits name this many companies or more is
 /// list-like.
 pub const BREADTH_LIMIT: usize = 8;
+
+/// This many fraud and bot-detection companies whose hosts are only found
+/// bare in one script are entries of a list.
+pub(crate) const BARE_LIMIT: usize = 3;
 
 /// One token that was found in a haystack.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,9 +79,9 @@ pub struct Finding<'p> {
 /// Why a hit is not evidence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Held {
-    /// The content hits of the haystack name [`BREADTH_LIMIT`] companies or
-    /// more, so it is a list and not code that uses them. Only content hits
-    /// are held back for this.
+    /// It stands in a list and not in code: the content hits of the haystack
+    /// name [`BREADTH_LIMIT`] companies or more, or the token is an entry of
+    /// a list of hosts. Only content hits are held back for this.
     ListLike,
     /// Fewer different tokens of the rule hit than its `min_distinct` asks
     /// of this matcher kind.
@@ -98,7 +110,7 @@ pub struct Verdict<'p> {
 }
 
 impl Verdict<'_> {
-    /// Whether the breadth guard found the haystack to be a list.
+    /// Whether the haystack is a list, or holds one a hit was found in.
     #[must_use]
     pub fn is_list_like(&self) -> bool {
         self.mentions.iter().any(|mention| mention.held == Held::ListLike)
@@ -138,6 +150,20 @@ pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
         .collect();
     let list_like = companies.len() >= BREADTH_LIMIT;
 
+    let in_script = |finding: &Finding<'_>| finding.matcher == MatcherKind::ContentLiteral;
+    let bare = |token: &TokenRef<'p>, finding: &Finding<'p>| {
+        in_script(finding)
+            && token.rule.category == CATEGORY_FRAUD_DETECTION
+            && hits.only_bare(finding.pattern)
+    };
+    let bare_companies: BTreeSet<&str> = found
+        .iter()
+        .filter(|(token, finding)| bare(token, finding))
+        .filter_map(|(token, _)| matchers.pack().company_of(token.rule.entity.as_deref()?))
+        .map(|company| company.id.as_str())
+        .collect();
+    let bare_list = bare_companies.len() >= BARE_LIMIT;
+
     // Tokens are unique within a rule and matcher kind, and the accumulator
     // holds each pattern once, so this counts different tokens.
     let mut distinct: BTreeMap<(&str, MatcherKind), u32> = BTreeMap::new();
@@ -150,7 +176,10 @@ pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
     for (token, finding) in found {
         let minimum = token.rule.min_distinct.get(&token.matcher).copied().unwrap_or(1);
         let hit = distinct.get(&(token.rule.id.as_str(), token.matcher)).copied().unwrap_or(0);
-        let held = if list_like && token.matcher.is_content() {
+        let listed = (list_like && token.matcher.is_content())
+            || (in_script(&finding) && hits.only_listed(finding.pattern))
+            || (bare_list && bare(&token, &finding));
+        let held = if listed {
             Some(Held::ListLike)
         } else if hit < minimum {
             Some(Held::BelowMinimum)
@@ -184,16 +213,25 @@ mod tests {
     /// Ten rules `sdk/vendor-0` to `sdk/vendor-9`, each with its own company
     /// and one script literal `collect.vendor-N.example`.
     fn vendors() -> Pack {
+        vendors_in(None)
+    }
+
+    /// The same, with every rule in `category` when one is given.
+    fn vendors_in(category: Option<&str>) -> Pack {
         let entities: Vec<Entity> = (0..10).map(|n| entity(&format!("vendor-{n}"), None)).collect();
         let literals: Vec<String> =
             (0..10).map(|n| format!("collect.vendor-{n}.example")).collect();
         let rules = (0..10)
             .map(|n| {
-                rule(
+                let mut rule = rule(
                     &format!("sdk/vendor-{n}"),
                     Some(&format!("vendor-{n}")),
                     &[(MatcherKind::ContentLiteral, literals[n].as_str(), Boundary::Host)],
-                )
+                );
+                if let Some(category) = category {
+                    rule.category = category.into();
+                }
+                rule
             })
             .collect();
         pack_of(entities, rules)
@@ -307,6 +345,77 @@ mod tests {
         // 18 tokens of 9 rules hit, from 7 companies: not a list.
         assert_eq!(verdict.edges.len(), 18);
         assert!(verdict.mentions.is_empty());
+    }
+
+    /// A catalogue of third parties, with the hosts of two vendors the pack
+    /// knows among 60 it does not. It ships in page auditors.
+    #[test]
+    fn a_vendor_named_only_in_a_catalogue_is_a_mention() {
+        let pack = vendors();
+        let matchers = Matchers::build(&pack).unwrap();
+        let others = |from: usize| -> String {
+            (from..from + 30).map(|n| format!("{{name:'V{n}',domains:['*.v{n}.com']}},")).collect()
+        };
+        let known =
+            "{domains:['collect.vendor-1.example']},{domains:['collect.vendor-2.example']},";
+        let catalogue = format!("[{}{known}{}]", others(0), others(30));
+        let hits = scan(&matchers, MatcherKind::ContentLiteral, SCRIPT, catalogue.as_bytes());
+        let verdict = matchers.judge(&hits);
+        assert!(verdict.is_list_like());
+        assert!(verdict.edges.is_empty());
+        assert_eq!(verdict.mentions.len(), 2);
+
+        // The same file can hold the code of one of them as well.
+        let code = format!("{}{}", " ".repeat(5000), script_naming(2));
+        let both = format!("{catalogue}{code}");
+        let verdict =
+            matchers.judge(&scan(&matchers, MatcherKind::ContentLiteral, SCRIPT, both.as_bytes()));
+        assert_eq!(rule_ids(&verdict.edges), ["sdk/vendor-0", "sdk/vendor-1"]);
+        let held = verdict.mentions.iter().map(|mention| &mention.finding);
+        assert_eq!(rule_ids(held), ["sdk/vendor-2"]);
+    }
+
+    /// An app that bundles several SDKs is no list, however it is packed.
+    #[test]
+    fn a_bundle_of_seven_sdks_keeps_all_of_them() {
+        let pack = vendors();
+        let matchers = Matchers::build(&pack).unwrap();
+        for filler in [0, 400, 4000] {
+            let bundle: String = (0..7)
+                .map(|n| {
+                    let code = "function(e,t){return e.app=t.io}".repeat(filler / 32);
+                    format!("{code}var h='https://collect.vendor-{n}.example',c='https://cdn.vendor-{n}.com/a.js';")
+                })
+                .collect();
+            let hits = scan(&matchers, MatcherKind::ContentLiteral, SCRIPT, bundle.as_bytes());
+            let verdict = matchers.judge(&hits);
+            assert_eq!(verdict.edges.len(), 7, "{filler}");
+            assert!(verdict.mentions.is_empty(), "{filler}");
+        }
+    }
+
+    #[test]
+    fn three_fraud_services_named_bare_are_a_list_and_two_are_not() {
+        let pack = vendors_in(Some(CATEGORY_FRAUD_DETECTION));
+        let matchers = Matchers::build(&pack).unwrap();
+        let found = |script: &str| {
+            let hits = scan(&matchers, MatcherKind::ContentLiteral, SCRIPT, script.as_bytes());
+            let verdict = matchers.judge(&hits);
+            (verdict.edges.len(), verdict.mentions.len())
+        };
+        let policy = |count: usize| -> String {
+            let hosts: String =
+                (0..count).map(|n| format!(" https://collect.vendor-{n}.example")).collect();
+            format!("csp=\"script-src 'self'{hosts}; img-src *\";")
+        };
+        assert_eq!(found(&policy(2)), (2, 0));
+        assert_eq!(found(&policy(3)), (0, 3));
+        let array: String = (0..7).map(|n| format!("'collect.vendor-{n}.example',")).collect();
+        assert_eq!(found(&format!("[{array}]")), (0, 7));
+        // An app can load three such services. Each then goes on with a path.
+        assert_eq!(found(&script_naming(3)), (3, 0));
+        // One of them loaded and three named: the one stays.
+        assert_eq!(found(&format!("{}{}", policy(4), script_naming(1))), (1, 3));
     }
 
     #[test]

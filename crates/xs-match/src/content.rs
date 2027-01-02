@@ -29,8 +29,12 @@
 //! window edge is whole in the next window, plus the three bytes of context a
 //! boundary rule may look at.
 //!
+//! In script text an occurrence is looked at together with the two kilobytes
+//! on either side of it (see [`crate::surroundings`]), and the overlap grows by
+//! as much.
+//!
 //! An occurrence is judged in exactly one window: the first one that holds
-//! the two bytes after it, or the last window if the stream ends sooner. So
+//! the bytes after it that are looked at, or the last window if the stream ends sooner. So
 //! the hits for a stream do not depend on where the windows fall (section 6.4
 //! rule 4), which a property test checks against random input.
 
@@ -41,6 +45,7 @@ use xs_model::matcher::Boundary;
 
 use crate::boundary::{self, LOOKAHEAD, LOOKBEHIND};
 use crate::hits::{HitAcc, PatternId};
+use crate::surroundings::{self, REACH};
 
 /// A search over free-form bytes, fed one window at a time.
 ///
@@ -98,12 +103,28 @@ pub struct ContentEngine {
     /// Indexed by the automaton's pattern index.
     patterns: Vec<(PatternId, Boundary)>,
     overlap: usize,
+    /// How many bytes after an occurrence a window must hold before the
+    /// occurrence is judged.
+    lookahead: usize,
+    /// Whether an occurrence is looked at together with what stands around
+    /// it (see [`crate::surroundings`]).
+    in_place: bool,
 }
 
 impl ContentEngine {
     /// Compiles `literals`. Two literals may share their bytes; each is
     /// reported.
     pub(crate) fn new(literals: &[Literal<'_>]) -> Result<Self, aho_corasick::BuildError> {
+        Self::build(literals, false)
+    }
+
+    /// Compiles `literals` for script text, where the surroundings of an
+    /// occurrence tell code from a list of hosts.
+    pub(crate) fn in_place(literals: &[Literal<'_>]) -> Result<Self, aho_corasick::BuildError> {
+        Self::build(literals, true)
+    }
+
+    fn build(literals: &[Literal<'_>], in_place: bool) -> Result<Self, aho_corasick::BuildError> {
         if literals.is_empty() {
             return Ok(Self::default());
         }
@@ -113,15 +134,22 @@ impl ContentEngine {
             // The only match kind that reports overlapping occurrences.
             .match_kind(MatchKind::Standard)
             .build(literals.iter().map(|literal| literal.bytes))?;
+        let (lookbehind, lookahead) = if in_place {
+            (REACH.max(LOOKBEHIND), REACH.max(LOOKAHEAD))
+        } else {
+            (LOOKBEHIND, LOOKAHEAD)
+        };
         let overlap = automaton
             .max_pattern_len()
             .saturating_sub(1)
-            .saturating_add(LOOKBEHIND)
-            .saturating_add(LOOKAHEAD);
+            .saturating_add(lookbehind)
+            .saturating_add(lookahead);
         Ok(Self {
             automaton: Some(automaton),
             patterns: literals.iter().map(|literal| (literal.pattern, literal.boundary)).collect(),
             overlap,
+            lookahead,
+            in_place,
         })
     }
 
@@ -145,7 +173,13 @@ impl ContentEngine {
 
     /// Calls `found` for every occurrence in `window` that is this window's
     /// to judge and that sits on its token's boundary.
-    fn each_hit(&self, window: &[u8], carry: usize, last: bool, mut found: impl FnMut(PatternId)) {
+    fn each_hit(
+        &self,
+        window: &[u8],
+        carry: usize,
+        last: bool,
+        mut found: impl FnMut(PatternId, usize, usize),
+    ) {
         let Some(automaton) = &self.automaton else { return };
         // An unanchored overlapping search is what a DFA with
         // standard match semantics supports, so this cannot fail.
@@ -153,7 +187,7 @@ impl ContentEngine {
             return;
         };
         for occurrence in occurrences {
-            let judged_from = occurrence.end().saturating_add(LOOKAHEAD);
+            let judged_from = occurrence.end().saturating_add(self.lookahead);
             // An earlier window already held the bytes after it.
             if judged_from <= carry {
                 continue;
@@ -167,7 +201,7 @@ impl ContentEngine {
                 continue;
             };
             if boundary::holds(boundary, window, occurrence.start(), occurrence.end()) {
-                found(pattern);
+                found(pattern, occurrence.start(), occurrence.end());
             }
         }
     }
@@ -176,7 +210,7 @@ impl ContentEngine {
     /// pattern order.
     pub(crate) fn patterns_in(&self, value: &[u8]) -> Vec<PatternId> {
         let mut patterns = Vec::new();
-        self.each_hit(value, 0, true, |pattern| patterns.push(pattern));
+        self.each_hit(value, 0, true, |pattern, _, _| patterns.push(pattern));
         patterns.sort_unstable();
         patterns.dedup();
         patterns
@@ -189,7 +223,17 @@ impl ContentMatcher for ContentEngine {
     }
 
     fn scan(&self, window: &[u8], carry: usize, last: bool, out: &mut HitAcc) {
-        self.each_hit(window, carry, last, |pattern| out.hit(pattern));
+        self.each_hit(window, carry, last, |pattern, start, end| {
+            if self.in_place && out.wants_a_look(pattern) {
+                let listed = surroundings::in_a_list(window, start, end);
+                out.hit_at(pattern, listed, surroundings::is_bare(window, end));
+            } else if self.in_place {
+                // What is known of the pattern stays as it is.
+                out.hit_at(pattern, true, true);
+            } else {
+                out.hit(pattern);
+            }
+        });
     }
 }
 

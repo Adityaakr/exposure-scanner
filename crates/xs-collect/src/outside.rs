@@ -114,6 +114,12 @@ pub(crate) fn real_dir(path: &Path) -> Result<bool, CoverageReason> {
     Ok(stat(path)?.is_some_and(|metadata| metadata.is_dir()))
 }
 
+/// Whether `path` is a link, whatever it leads to. One the system would not
+/// tell of is none: what asks for the folder there says why.
+pub(crate) fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_symlink())
+}
+
 /// Whether `path` is a regular file itself, and not a link to one.
 ///
 /// # Errors
@@ -147,9 +153,9 @@ pub(crate) fn real_folder(
 
 /// What listing a folder gave.
 pub(crate) enum Listing {
-    /// The names of its entries of the wanted type, in byte order, and how
-    /// many more there were than the budget.
-    Names(Vec<String>, u64),
+    /// The names of its entries of the wanted type, in byte order, how many
+    /// more there were than the budget, and how many entries are links.
+    Names(Vec<String>, u64, u64),
     /// Nothing is there.
     Absent,
     /// The system refused.
@@ -171,11 +177,14 @@ pub(crate) fn list(folder: &Path, folders: bool, limit: usize) -> Listing {
         Err(error) => return Listing::Refused(refusal(&error)),
     };
     let mut names = Vec::new();
+    let mut links: u64 = 0;
     for entry in listing {
         let Ok(entry) = entry else { return Listing::Refused(CoverageReason::Unreadable) };
-        let wanted = entry
-            .file_type()
-            .is_ok_and(|kind| if folders { kind.is_dir() } else { kind.is_file() });
+        let kind = entry.file_type();
+        if kind.as_ref().is_ok_and(std::fs::FileType::is_symlink) {
+            links = links.saturating_add(1);
+        }
+        let wanted = kind.is_ok_and(|kind| if folders { kind.is_dir() } else { kind.is_file() });
         if wanted && let Ok(name) = entry.file_name().into_string() {
             names.push(name);
         }
@@ -184,7 +193,7 @@ pub(crate) fn list(folder: &Path, folders: bool, limit: usize) -> Listing {
     names.sort_unstable();
     let over = names.len().saturating_sub(limit) as u64;
     names.truncate(limit);
-    Listing::Names(names, over)
+    Listing::Names(names, over, links)
 }
 
 /// Why a folder or a file could not be read, as a coverage reason.

@@ -43,14 +43,16 @@
 //!
 //! `first` is therefore only said when a listed identifier names the company,
 //! or when a host that belongs to no listed company sits under the app's own
-//! domain. An app id is never matched against a company's domains.
+//! domain. An app id is never matched against a company's domains, and a
+//! domain that many developers' app ids spell, such as `github.com`, is no
+//! app's own.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use xs_model::claim::{Party, Vendor, VendorBasis};
-use xs_model::domain::registrable;
+use xs_model::domain::{is_shared, registrable};
 use xs_model::pack::{Entity, Pack};
 use xs_model::record::{ObjectKind, ObjectRef, Platform, RecordId, Subject};
 use xs_model::text;
@@ -179,8 +181,9 @@ pub(crate) fn party(company: Option<&str>, object: &ObjectRef, vendor: Option<&V
         (Some(_), _) => Party::Third,
         (None, _) => {
             let own_domain = object.kind == ObjectKind::Host
-                && vendor.domain.is_some()
-                && registrable(&object.id) == vendor.domain.as_deref();
+                && registrable(&object.id).is_some_and(|domain| {
+                    vendor.domain.as_deref() == Some(domain) && !is_shared(domain)
+                });
             if own_domain { Party::First } else { Party::Unknown }
         }
     }

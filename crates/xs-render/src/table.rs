@@ -218,7 +218,8 @@ fn rank(finding: &Finding<'_>) -> u8 {
     let weak = claim.confidence == Confidence::Low;
     let counted = finding.category.headline;
     let notable = category == CATEGORY_FRAUD_DETECTION || category == CATEGORY_CLOAKED_HOST;
-    // How an app reaches its own publisher: nothing to act on.
+    // An update feed, or a network that mostly carries the publisher's own
+    // servers: nothing to act on.
     let own_way = category == CATEGORY_CONTENT_DELIVERY
         || declared::category(declared::UPDATE_FEED) == Some(category);
     let tracking = declared::category(declared::TRACKING_DOMAIN) == Some(category);

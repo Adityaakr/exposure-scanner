@@ -1587,8 +1587,9 @@ fn coverage_says_where_the_scan_looked_or_that_it_is_not_on_record() {
 #[test]
 fn every_coverage_reason_and_matcher_has_words() {
     use CoverageReason::{
-        CompiledScript, EncryptedBinary, Missing, NoPrivilege, OverBudget, ParseError, SharedName,
-        SupersededVersion, UnexpectedCase, Unreadable, UnrecognizedRecord, UnsupportedFormat,
+        CodeNotRead, CompiledScript, EncryptedBinary, HostList, Link, Missing, NoPrivilege,
+        OverBudget, ParseError, SharedName, SupersededVersion, UnexpectedCase, Unreadable,
+        UnrecognizedRecord, UnsupportedFormat,
     };
     let reasons = [
         NoPrivilege,
@@ -1603,6 +1604,9 @@ fn every_coverage_reason_and_matcher_has_words() {
         Missing,
         CompiledScript,
         SharedName,
+        CodeNotRead,
+        HostList,
+        Link,
     ];
     let mut seen: Vec<&str> = reasons.into_iter().map(words::reason_words).collect();
     seen.extend(MatcherKind::ALL.into_iter().map(words::matcher_words));

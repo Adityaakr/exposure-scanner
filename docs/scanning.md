@@ -46,7 +46,8 @@ a documented omission: name that folder to scan it. Every scan without a
 `PATH` states the omission in its scope line, the last line of the summary on
 standard error. It is not a coverage record, which differs from the design
 report (section 4.8), which asked for one. The scope line is fixed text, and it
-never holds a path you gave. The JSON report records which of the two scopes
+never holds a path you gave. (An app or a package that states no id is named
+in the report by its file or folder name.) The JSON report records which of the two scopes
 the scan had, in its `scope` field, outside the evidence records. The HTML
 report states the scope too, at the top of its coverage section.
 
@@ -118,6 +119,16 @@ such file also leaves a coverage note, `unrecognized`, `compiled_script`:
 it was read, and what it does was not understood. Text V8 stores two bytes
 to a character, which it does for a string with a character outside
 Latin-1, is not found.
+
+Some scripts list the hosts of companies the app has nothing of: a page
+auditor ships a catalogue of third parties, an ad blocker its filters, a
+window its content policy. A company named only in a list is not reported. A
+script is taken for a list, or for holding one, when it names eight or more
+companies of the rule pack; for a host with 20 or more other domains within
+two kilobytes of it; and when it names three or more fraud and bot-detection
+companies by nothing but their bare hosts. The coverage note `unrecognized`,
+`host_list` says how many such files there were. A company that the same
+script, or another, also names outside the list is still reported.
 
 The file table of an asar archive is not trusted: an entry that overlaps
 another or reaches past the end of the archive is counted as a gap and not
@@ -385,6 +396,11 @@ To tell, the scan looks whether the browser's folder holds a profile, and
 whether a folder named after the extension exists in a profile's
 `Extensions` folder. Nothing else of a profile is opened.
 
+**Next release.** A job file can list any app's id under
+`AssociatedBundleIdentifiers`, and any program can write a job file. When
+that is all that ties a job to an app, `state` is `names_app` and the
+confidence is `medium`: the file names the app, and may not be the app's own.
+
 Not seen: a login item an app registers at run time with no file of its own
 (macOS keeps those in a store of the system's), and what System Settings
 shows under **Login Items & Extensions** as allowed or not.
@@ -462,7 +478,8 @@ web pages caches what its user looked at.
 
 The app's own domain is the one its app id spells backwards:
 `com.example.notes` owns `example.com`. An app whose id spells no domain has
-no host of its own here.
+no host of its own here, and neither has one whose id spells a domain that
+many developers' apps are named after, such as `com.github.someone.app`.
 
 ### What the requests carried
 
@@ -569,6 +586,9 @@ as "nothing found":
 | The main executable `Info.plist` names, when there is no file at that place or only a link | `skipped`, `missing`, at that place |
 | An `Info.plist` that names more than 64 helper tools under `SMPrivilegedExecutables` | `skipped`, `over_budget`, at `Contents/Info.plist`; the first 64 are kept |
 | JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
+| **Next release.** A script that lists the hosts of many companies | `unrecognized`, `host_list`, with how many files: read, and a company named only in the list set aside |
+| **Next release.** With `--app-cache`, a cache folder, the folder of partitions, or an entry of a cache that is a link | `skipped`, `link`, under the app, with how many: a link outside an app is never followed |
+| **Next release.** A job file or a Native Messaging manifest for a scanned app whose name holds what no record can carry, such as a line break | `skipped`, `unreadable`, under the app and at no place, with how many |
 | A cache entry that is damaged; a cache entry whose fields after the certificate this build cannot read, so that its DNS aliases are not known (its host is still used, and its certificate when a rule names it); a cache folder, the app's data folder, or its container, that cannot be listed or entered (`Library/Application Support` itself is every app's, and is said once for the scan as in the row after next); a cache in Chromium's older block-file layout, or kept as databases as newer Chromium keeps it, which this build has no reader for | `unrecognized`, `parse_error`; `unrecognized`, `unsupported_format`, with how many entries; `skipped`, `unreadable` or `no_privilege`; `skipped`, `unsupported_format`; each under the app, by collector `macos.http_cache` |
 | An app no HTTP cache was found for, in a scan with `--app-cache`: it keeps none where the scan looks, as an app that is not built on Chromium does not | `skipped`, `missing`, under the app, by collector `macos.http_cache`. The report does not show who that app contacted, and "Not read" says for how many apps this is so |
 | A data folder that scanned apps with different ids declare the name of | `skipped`, `shared_name`, under each of those apps: what it holds could not be said to be one app's |

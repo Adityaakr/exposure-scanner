@@ -77,7 +77,7 @@ use std::path::{Path, PathBuf};
 use xs_formats::{FormatError, http_cache, x509};
 use xs_match::{HitAcc, Matchers};
 use xs_model::carried::{Carried, DataKind, Day, KindCount};
-use xs_model::domain::registrable;
+use xs_model::domain::{is_shared, registrable};
 use xs_model::pack::Rule;
 use xs_model::record::{
     Collector, CoverageReason, CoverageStatus, EdgeRecord, EdgeType, ObjectKind, ObjectRef, Proof,
@@ -164,8 +164,8 @@ impl std::fmt::Debug for PageTitles {
 }
 
 /// The registrable domain an app id spells when its labels are read
-/// backwards. The same rule as the derivation's, which says whether a host
-/// is the app's own.
+/// backwards, unless many developers' apps spell it. The same rule as the
+/// derivation's, which says whether a host is the app's own.
 pub(crate) fn own_domain(app_id: &str) -> Option<String> {
     let lowercase = app_id.to_ascii_lowercase();
     let mut labels: Vec<&str> = lowercase.split('.').collect();
@@ -174,7 +174,7 @@ pub(crate) fn own_domain(app_id: &str) -> Option<String> {
     if !text::is_host(&host) {
         return None;
     }
-    registrable(&host).map(str::to_owned)
+    registrable(&host).filter(|domain| !is_shared(domain)).map(str::to_owned)
 }
 
 /// The data folders that were found for one app.
@@ -293,7 +293,10 @@ pub(crate) fn read(
         let partitions = folder.join(PARTITIONS);
         match outside::real_dir(&partitions) {
             Ok(true) => match outside::list(&partitions, true, MAX_PARTITIONS) {
-                Listing::Names(names, over) => {
+                Listing::Names(names, over, links) => {
+                    if links > 0 {
+                        outcome.gap(CoverageReason::Link, &format!("{place}/{PARTITIONS}"), links);
+                    }
                     // The name opens the folder and goes no further.
                     caches.extend(names.iter().map(|name| {
                         (
@@ -314,6 +317,9 @@ pub(crate) fn read(
                 }
                 Listing::Absent => {}
             },
+            Ok(false) if outside::is_link(&partitions) => {
+                outcome.gap(CoverageReason::Link, &format!("{place}/{PARTITIONS}"), 1);
+            }
             Ok(false) => {}
             // The data folder itself cannot be entered.
             Err(reason) => {
@@ -334,6 +340,12 @@ pub(crate) fn read(
                 })
             });
             match kept {
+                Ok(None) if outside::is_link(&cache) => {
+                    outcome.gap(CoverageReason::Link, &place, 1);
+                }
+                Ok(Some((false, _))) if outside::is_link(&data) => {
+                    outcome.gap(CoverageReason::Link, &format!("{place}/{CACHE_DATA}"), 1);
+                }
                 Ok(None | Some((false, false))) => {}
                 Ok(Some((true, databases))) => {
                     let place = format!("{place}/{CACHE_DATA}");
@@ -341,7 +353,10 @@ pub(crate) fn read(
                         outcome.gap(CoverageReason::UnsupportedFormat, &place, 1);
                     }
                     match outside::list(&data, false, usize::MAX) {
-                        Listing::Names(names, _) => {
+                        Listing::Names(names, _, links) => {
+                            if links > 0 {
+                                outcome.gap(CoverageReason::Link, &place, links);
+                            }
                             outcome.found = true;
                             let tally = tallies.entry(place).or_default();
                             tally.wants_titles = titles && *first;
@@ -446,7 +461,7 @@ impl Outcome {
 fn names_in(home: &Path, root: &str) -> Result<Option<(PathBuf, Vec<String>)>, CoverageReason> {
     let Some(folder) = outside::real_folder(home, root)? else { return Ok(None) };
     match outside::list(&folder, true, usize::MAX) {
-        Listing::Names(names, _) => Ok(Some((folder, names))),
+        Listing::Names(names, ..) => Ok(Some((folder, names))),
         Listing::Refused(reason) => Err(reason),
         Listing::Absent => Ok(None),
     }
@@ -962,6 +977,9 @@ mod tests {
         assert_eq!(own_domain("com.example.app").as_deref(), Some("example.com"));
         assert_eq!(own_domain("com.Example.Desktop.Helper").as_deref(), Some("example.com"));
         assert_eq!(own_domain("uk.co.example.app").as_deref(), Some("example.co.uk"));
+        // Anyone's app can be called so: the host is not its publisher's.
+        assert_eq!(own_domain("com.github.someone.notes"), None);
+        assert_eq!(own_domain("com.todesktop.230313mzl4w4u92"), None);
         assert_eq!(own_domain("Example"), None);
         assert_eq!(own_domain("com"), None);
         // Read backwards it ends in a label no public suffix is.

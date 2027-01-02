@@ -153,7 +153,9 @@ The headline is three counts. There is no score.
 
 Only claims in five categories are counted, and only when they name a
 company: **advertising, analytics, attribution, profiling and session
-replay**. Each claim says whether it counts in its `headline` field, so the
+replay**. A claim at low confidence is not counted: it rests only on text
+inside a dependency or a resource, and a library can name a company's host
+without shipping its code. Each claim says whether it counts in its `headline` field, so the
 numbers can be recounted from the claims.
 
 **Beside the headline, for Android.** On Android most of what ships is a
@@ -377,7 +379,7 @@ app, so the page is built to stay inert whatever they hold:
 | Every value is escaped | The writer takes markup only as text that is part of the program. Any other string can enter as character data alone, escaped. An attribute value is fixed text, or an anchor made of a hash; no string from a file can be one. |
 | No script | The page holds none, and its content security policy, `default-src 'none'`, allows none. |
 | Nothing is loaded | No image, no font, no link that leaves the page. The one stylesheet is in the page, and the policy admits it by its hash, so an inline style or a second stylesheet would not apply. |
-| The same bytes | Not when it was made, no device name, no path outside an app, and no path you gave. The same evidence, rule pack and scope give the same file. |
+| The same bytes | Not when it was made, no device name, no path outside an app, and no path you gave. An app or a package that states no id is named by its file or folder name. The same evidence, rule pack and scope give the same file. |
 
 Where a scan looked is not evidence about any app, so no record holds it.
 The JSON report carries it beside the evidence, in its `scope` field, as

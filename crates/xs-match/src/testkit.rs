@@ -54,11 +54,10 @@ pub(crate) fn pack_of(entities: Vec<Entity>, rules: Vec<Rule>) -> Pack {
         layer: "core".into(),
         version: 1,
         license: "CC-BY-4.0".into(),
-        categories: vec![Category {
-            id: "component".into(),
-            name: "Component".into(),
-            headline: false,
-        }],
+        categories: ["component", xs_model::claim::CATEGORY_FRAUD_DETECTION]
+            .into_iter()
+            .map(|id| Category { id: id.into(), name: id.into(), headline: false })
+            .collect(),
         entities,
         rules,
     };

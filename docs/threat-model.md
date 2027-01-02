@@ -186,7 +186,9 @@ and fuzzed, and both are held to less than they could read:
   them found; a corpus of real apps that ship no other company's code
   requires nothing found.
 - The same evidence and rules give the same bytes: no clock, no randomly
-  seeded order, no path of the machine in the report.
+  seeded order, no path of the machine in the report. An app or a package
+  that states no id is the exception: the name of its file or folder stands
+  for it.
 
 ### The rule pack cannot be swapped
 
@@ -219,7 +221,10 @@ and fuzzed, and both are held to less than they could read:
   damaged or foreign entry is a miss, and a miss is an ordinary read: the
   report is byte for byte the same with the cache, without it, and with a
   damaged one. A scan run as root keeps no cache. `--no-cache` turns it off.
-- The summary on standard error names no app and no path. What a scan
+- The summary on standard error names no app and no path. Where a report or
+  the results cache has to be named, the home folder is printed as `~`, since
+  its name is mostly the person's own. An error names the path it is about, and
+  what could drive a terminal is taken out of it first. What a scan
   prints on standard output does name apps: the findings table, and the
   checklist, which is printed only when the report goes to the default
   place. Both are for the person at the terminal. `--no-table` leaves the

@@ -5,6 +5,9 @@ name = "Device detail readout in a page"
 # and the amount of memory. One of them alone is ordinary; a script that
 # reads three is collecting what tells devices apart. That reading is this
 # pack's own: the documentation of the APIs says only what each returns.
+# The last two are matched where they are read, as properties of `navigator`:
+# on their own they are also in every list of what a browser offers, such as
+# the type definitions inside the Monaco editor.
 component = true
 category = "device_inspection"
 sources = [
@@ -20,7 +23,7 @@ npm_package = ["clientjs"]
 content_literal = [
     { lit = "OfflineAudioContext", at = "word" },
     { lit = "UNMASKED_RENDERER_WEBGL", at = "word" },
-    { lit = "deviceMemory", at = "word" },
-    { lit = "hardwareConcurrency", at = "word" },
+    { lit = "navigator.deviceMemory", at = "word" },
+    { lit = "navigator.hardwareConcurrency", at = "word" },
 ]
 min_distinct = { content_literal = 3 }

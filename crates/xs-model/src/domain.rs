@@ -30,6 +30,34 @@ pub fn is_public_suffix(domain: &str) -> bool {
         .is_some_and(|suffix| suffix.is_known() && suffix.as_bytes() == domain.as_bytes())
 }
 
+/// Domains that the ids of many developers' apps spell, and that are not
+/// theirs. A developer without a domain names an app after the place its code
+/// is kept (`com.github.someone.app`), and a build tool gives an id of its own
+/// to an app that states none.
+///
+/// Where a site gives each user a domain of their own, such as `github.io`,
+/// the public suffix list already says so.
+const SHARED: [&str; 9] = [
+    "bitbucket.org",
+    "codeberg.org",
+    // electron-builder: "appId String = com.electron.${name}".
+    "electron.com",
+    "github.com",
+    "gitlab.com",
+    "googlecode.com",
+    "launchpad.net",
+    "sourceforge.net",
+    // ToDesktop signs its customers' apps as `com.todesktop.ID`.
+    "todesktop.com",
+];
+
+/// Whether `domain`, which an app id spells, is no sign of who publishes the
+/// app: unrelated developers' app ids spell it.
+#[must_use]
+pub fn is_shared(domain: &str) -> bool {
+    SHARED.contains(&domain)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

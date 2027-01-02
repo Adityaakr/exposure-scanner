@@ -234,9 +234,10 @@ pub(crate) fn count_words(region: Region, count: u32) -> String {
     }
 }
 
-/// What the scan found on this Mac of the other side of a Native Messaging
-/// manifest: the browser whose folder holds it, and the extension it lets
-/// start the app's program.
+/// What the scan found on this Mac of the other side of an item outside the
+/// app: for a Native Messaging manifest the browser whose folder holds it, and
+/// the extension it lets start the app's program; for a job file, that only
+/// the file says whose it is.
 pub(crate) const fn state_words(state: ItemState) -> &'static str {
     match state {
         ItemState::BrowserUnused => {
@@ -250,6 +251,10 @@ pub(crate) const fn state_words(state: ItemState) -> &'static str {
         ItemState::ExtensionInstalled => {
             "The extension is installed in a profile of this browser, so it can start the \
              app's program and exchange messages with it."
+        }
+        ItemState::NamesApp => {
+            "The file names this app and starts no program inside it. Any program can write \
+             such a file, so it may not be the app's own."
         }
     }
 }
@@ -283,6 +288,10 @@ pub(crate) const NO_CACHE_FOUND: &str = "No HTTP cache of this app was found whe
 /// What is said of a browser extension, whose scripts are never read.
 pub(crate) const SCRIPTS_NOT_READ: &str = "The extension's scripts were not read, so this report \
      does not show which companies' code it ships.";
+
+/// What is said of something outside the app whose name no record can carry.
+pub(crate) const NO_NAME_TO_TELL: &str = "Its name holds characters a report does not carry, \
+     such as a line break, so it is counted here and is not among the findings.";
 
 /// Why something was not covered, in plain words.
 pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
@@ -323,6 +332,15 @@ pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
             "The bundle looks like a launcher: it has settings for one and a program that \
              updates or sets up the app, and none of the app's own code. What it fetches and \
              keeps outside the bundle was not read, so this report does not cover it."
+        }
+        CoverageReason::HostList => {
+            "It lists the hosts of many companies, as a page auditor, a content policy or a \
+             block list does. A list does not show that the app ships their code, so a company \
+             named only there was set aside and is not in this report."
+        }
+        CoverageReason::Link => {
+            "It is a link to somewhere else. A link outside an app is never followed, so what \
+             it leads to was not read."
         }
     }
 }

@@ -176,7 +176,13 @@ impl Out<'_> {
         example: Option<&str>,
         state: Option<ItemState>,
     ) {
-        let Some(location) = outside::place(place) else { return };
+        let Some(location) = outside::place(place) else {
+            // The name of the file holds what no record can carry, such as a
+            // line break. It is there for the app, and cannot be told.
+            let count = self.gaps.entry((app, None, CoverageReason::Unreadable)).or_insert(0);
+            *count = count.saturating_add(1);
+            return;
+        };
         let said = (app, key, region, location, example.map(str::to_owned), state);
         let count = self.edges.entry(said).or_insert(0);
         *count = count.saturating_add(1);
@@ -298,7 +304,7 @@ impl Out<'_> {
         limit: usize,
     ) -> Vec<String> {
         match outside::list(folder, folders, limit) {
-            Listing::Names(names, over) => {
+            Listing::Names(names, over, _) => {
                 if over > 0 {
                     self.unlisted(base, CoverageReason::OverBudget, place, folder);
                 }
@@ -367,15 +373,20 @@ impl Out<'_> {
             for index in 0..self.apps.len() {
                 let Some(app) = self.apps.get(index) else { continue };
                 let program = job.program.as_deref().and_then(|path| inside(path, &app.root));
-                let label = job.label.as_deref().filter(|label| {
-                    job.associated.contains(&app.subject.id)
-                        || app.helpers.iter().any(|helper| helper == label)
-                });
+                // The app's own property list names the tool, or only the
+                // job names the app.
+                let helper = job
+                    .label
+                    .as_deref()
+                    .filter(|label| app.helpers.iter().any(|helper| helper == label));
+                let named =
+                    job.label.as_deref().filter(|_| job.associated.contains(&app.subject.id));
                 // The program inside the bundle is the stronger tie, and the
                 // one a reader can check.
-                let Some(example) = program.as_deref().or(label) else { continue };
+                let Some(example) = program.as_deref().or(helper).or(named) else { continue };
+                let state = (program.is_none() && helper.is_none()).then_some(ItemState::NamesApp);
                 let example = text::clean(example, text::MAX_EXAMPLE_BYTES);
-                self.edge(index, key, base.region, &place, Some(&example), None);
+                self.edge(index, key, base.region, &place, Some(&example), state);
             }
         }
     }
@@ -524,7 +535,7 @@ fn holds_extension(
     };
     let Some(profiles) = profiles else { return Ok(false) };
     let (names, over) = match outside::list(&profiles, true, MAX_PROFILES) {
-        Listing::Names(names, over) => (names, over),
+        Listing::Names(names, over, _) => (names, over),
         Listing::Refused(reason) => return Err(vec![(reason, profiles)]),
         Listing::Absent => return Ok(false),
     };

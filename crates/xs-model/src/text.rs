@@ -32,14 +32,35 @@ const ELLIPSIS: char = '…';
 /// Whether a character may appear in stored text.
 ///
 /// Control characters are out, and so are the Unicode bidirectional controls,
-/// which can make text render in a different order than it is stored.
+/// which can make text render in a different order than it is stored, and
+/// characters that show nothing ([`is_hidden`]), which can carry text that a
+/// person does not see and a program that reads the report does.
 #[must_use]
 pub fn is_storable(character: char) -> bool {
     !(character.is_control()
+        || is_hidden(character)
         || matches!(
             character,
             '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
         ))
+}
+
+/// Whether `character` shows nothing and has no part in how the text around it
+/// is written: the zero width space, the word joiner and the invisible
+/// operators, the byte order mark, the annotation marks, the tag characters
+/// (U+E0000 to U+E007F), which repeat ASCII unseen, and the supplementary
+/// variation selectors. The joiners U+200C and U+200D are not among them:
+/// Persian, the scripts of India and emoji are written with them.
+const fn is_hidden(character: char) -> bool {
+    matches!(
+        character,
+        '\u{200b}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{e0000}'..='\u{e007f}'
+            | '\u{e0100}'..='\u{e01ef}'
+    )
 }
 
 /// Whether `text` could have come out of [`clean`] with the same budget.
@@ -105,21 +126,24 @@ const fn is_implicit_mark(character: char) -> bool {
     matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}')
 }
 
-/// [`clean`] for a display name, such as an app's or an extension's.
+/// [`clean`] for a display name, such as an app's or an extension's, and for
+/// a sentence an app states.
 ///
 /// Publishers put directional marks in names to keep them in order next to
 /// text of the other direction: WhatsApp's `CFBundleDisplayName` starts with
 /// U+200E. A mark cannot reorder what a reader sees, so it is dropped rather
 /// than shown as U+FFFD, and the name reads as the publisher wrote it. The
 /// controls that can reorder text (U+202A to U+202E, U+2066 to U+2069) are
-/// still replaced, as is every control character. Identifiers are never
-/// cleaned this way: two ids that differ by a mark stay two ids.
+/// still replaced, as is every control character. What shows nothing at all
+/// is dropped too. Identifiers are never cleaned this way: an id that holds
+/// such a character shows it as U+FFFD.
 #[must_use]
 pub fn clean_name(text: &str, max_bytes: usize) -> String {
-    if !text.chars().any(is_implicit_mark) {
+    let dropped = |character: char| is_implicit_mark(character) || is_hidden(character);
+    if !text.chars().any(dropped) {
         return clean(text, max_bytes);
     }
-    let kept: String = text.chars().filter(|&character| !is_implicit_mark(character)).collect();
+    let kept: String = text.chars().filter(|&character| !dropped(character)).collect();
     clean(&kept, max_bytes)
 }
 

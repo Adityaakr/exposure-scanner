@@ -36,7 +36,8 @@ fn main() -> ExitCode {
             // lines, which scroll the message off the screen.
             let _ = writeln!(
                 std::io::stderr(),
-                "exposure: {message}\n\n{}\n\nRun `exposure --help` for what each command and option does.",
+                "exposure: {}\n\n{}\n\nRun `exposure --help` for what each command and option does.",
+                printable(&message),
                 args::synopsis()
             );
             return ExitCode::from(EXIT_USAGE);
@@ -59,8 +60,17 @@ fn main() -> ExitCode {
         Ok(commands::Gate::Open) => ExitCode::SUCCESS,
         Ok(commands::Gate::Closed) => ExitCode::from(EXIT_MATCHED),
         Err(message) => {
-            let _ = writeln!(std::io::stderr(), "exposure: {message}");
+            let _ = writeln!(std::io::stderr(), "exposure: {}", printable(&message));
             ExitCode::FAILURE
         }
     }
+}
+
+/// An error as it can be printed. It may quote a file's name or what a file
+/// holds, and either can hold codes that drive a terminal. Every error the
+/// program ends with goes through here; its own line breaks are kept.
+fn printable(message: &str) -> String {
+    let lines: Vec<String> =
+        message.split('\n').map(|line| xs_model::text::clean(line, usize::MAX)).collect();
+    lines.join("\n")
 }

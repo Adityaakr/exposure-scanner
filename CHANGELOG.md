@@ -87,7 +87,38 @@ kinds of data the cached ones carried, in counts and never in values.
   `browser-fingerprint` ("Device detail readout in a page"). `exposure diff`
   goes by id: against a report of 0.3.0 a new id shows as added, and an old
   one as removed only when the app has nothing left under it.
-- The core rule pack is version 10.
+- **A delivery network is no longer called the way to the app's own servers.**
+  The cache shows the network and not whose server is behind it, which can be
+  a tracking service under a name of the publisher's. The report says so.
+- **A job file that only names an app** in `AssociatedBundleIdentifiers` is
+  reported at medium confidence, with the state `names_app`: any program can
+  write such a file.
+- Findings at low confidence no longer count in the headline.
+- `Your report:` and the line about the results cache print `~` for the home
+  folder.
+- The core rule pack is version 11.
+
+### Fixed
+
+- **A list of companies' hosts names nobody.** An app that bundles a page
+  auditor, whose script holds a catalogue of third parties, was said to ship
+  the code of each company in it that the rules know. The same went for a list
+  of fraud services in a content policy or an array. Such a script is now
+  set aside, and a coverage note, `host_list`, says so.
+- Apps with the Monaco editor were reported for reading hardware details,
+  because the editor ships a list of what a browser offers.
+- An app named after the site its code is kept on, such as
+  `com.github.someone.app`, no longer counts all of `github.com` as its own.
+- A job file whose name holds a line break or a mark that reorders text was
+  passed over without a word. So was a cache folder or an entry of a cache
+  that is a link. Each is now a coverage note.
+- An error that quotes a file's name or content can no longer send codes to
+  the terminal.
+- Characters that show nothing, which can carry text for a program that reads
+  the report, are taken out of names and of what an app states. A saved report
+  that holds one is refused; scan the app again.
+- The fuzz targets, which are never shipped, no longer build on a `serde_json`
+  with known advisories, and CI checks them.
 
 ## 0.3.0 (2027-01-02)
 

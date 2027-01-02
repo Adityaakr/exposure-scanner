@@ -88,6 +88,7 @@ $ cargo clippy --workspace --all-targets --all-features -- -D warnings
 $ cargo test --workspace --all-features
 $ cargo build --target wasm32v1-none -p xs-model -p xs-match -p xs-derive -p xs-render
 $ cargo deny check
+$ cargo deny --manifest-path fuzz/Cargo.toml check advisories
 $ cargo xtask pack check
 $ cargo xtask guardrails
 $ cargo xtask no-network

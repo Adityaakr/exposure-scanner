@@ -87,7 +87,7 @@ fn stated_purpose(purpose: &str) -> Option<String> {
         }
         joined.push_str(word);
     }
-    let cleaned = text::clean(&joined, text::MAX_EXAMPLE_BYTES);
+    let cleaned = text::clean_name(&joined, text::MAX_EXAMPLE_BYTES);
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
