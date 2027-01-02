@@ -85,7 +85,7 @@ it was read. Four kinds of finding came with the scan of
 | A fraud, bot-detection or fingerprinting service | `channel` to an SDK, category `fraud_detection` | Like any SDK. With `--app-cache` also `cache_host` (the host of a cached answer, or a DNS alias stored with it) and `cache_param` (the names of a beacon's query parameters, with the host and the shape of the path as the example). When the rule explains the fields of that request, the `cache_param` proof also has `carried`: in how many of the requests each kind of data was, and on which days ([What the requests carried](scanning.md#what-the-requests-carried)) |
 | A third party behind a first-party name | `channel` to a host, category `cloaked_host`. The object is the domain that answers | `cache_alias` or `cache_certificate`: `token` is the app's own host, `example` the name that answers for it, such as `b-0.hexagon-cdn.com (Sift Science, Inc.)` |
 | Code that can inspect the device | `channel` to an SDK, category `device_inspection`, `company` null | The package, the name in a script, or the imported function, and the file it is in |
-| What an app set up outside its bundle | `access`, category `background` | `installed_item`: the file, from the home folder or the root of the disk on; for a Native Messaging manifest the extension id, and in `state` whether the browser and the extension are there |
+| What an app set up outside its bundle | `access`, category `background` | `installed_item`: the file, from the home folder or the root of the disk on; for a Native Messaging manifest the extension id, and in `state` whether the browser and the extension are there; for a job file that only names the app, the `state` `names_app` |
 
 ## Grades
 
@@ -193,8 +193,8 @@ there is one, and in none of the three numbers:
   often there to protect an account, and that works by collecting what
   tells one device from another. It is reported with both said, ranks
   medium in the checklist, and is left to the reader to weigh;
-- a third party behind a first-party name, and a delivery network in front
-  of the app's own server;
+- a third party behind a first-party name, and a delivery network that
+  answers for a host of the app's own;
 - components, which name no company, and code that can inspect the device,
   which names none either;
 - unmapped hosts;
@@ -410,7 +410,8 @@ about folders inside the place before it, which it counts in `count` and
 does not name; without that ending it is about the one folder at that
 place itself. The new reason is `shared_name`, for a data folder that
 scanned apps with different ids declare the name of. The next release adds
-the reason `code_not_read` and the collector `discovery`
+the reasons `code_not_read`, `host_list`, `names_many` and `link`, the
+`state` `names_app` and the collector `discovery`
 ([What could not be read](scanning.md#what-could-not-be-read)).
 
 A test scans a bundle and a package whose app names, ids, versions and class

@@ -169,6 +169,9 @@ and fuzzed, and both are held to less than they could read:
   characters, which start escape sequences, and the marks that reverse text
   direction are replaced, so an app named to clear the screen or forge a
   line does neither.
+- Characters that show nothing, which can carry text for a program that reads
+  the report, are taken out of names and of what an app states, and replaced
+  in every other value. A saved report that holds one is refused.
 
 ### The report says only what the evidence shows
 

@@ -970,8 +970,8 @@ fn checklist<'v, 'a>(view: &'v View<'a>) -> Vec<(Priority, String, Entry<'v, 'a>
             continue;
         }
         let outside = found.apps.values().any(|app| app.claim.party != Party::First);
-        // An update feed and a delivery network are how the app reaches its
-        // own publisher: there is nothing to act on.
+        // An update feed, or a network that mostly carries the publisher's
+        // own servers: there is nothing to act on.
         if !outside || is_update_feed(category_id(found)) || is_content_delivery(category_id(found))
         {
             continue;

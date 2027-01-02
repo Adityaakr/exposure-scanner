@@ -626,7 +626,7 @@ which folders its scan could not look into, so those are not compared with it.
 The built-in rule pack has 95 rules: 63 SDKs and services across analytics,
 advertising, attribution, profiling, session replay, crash reporting, customer
 messaging and fraud and bot detection; 18 delivery networks and hosting
-platforms, so that an app's own server behind one is named as that; and 14
+platforms, so that one that answers for an app's host is named as that; and 14
 kinds of code that can inspect the device ([full
 list](scanning.md#the-built-in-rule-pack)). How the last four rows came
 about, and what they cannot show: [Hidden modules](hidden-modules.md).

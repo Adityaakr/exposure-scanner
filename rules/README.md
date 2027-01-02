@@ -206,8 +206,8 @@ fetched from there on this device.
   ([What a request carries](#what-a-request-carries)).
 - `cache_delivery` is for the names a delivery network or a hosting platform
   documents for pointing a customer's host at it. Such a rule is in the
-  category `content_delivery`, and its hit says that the app's own server is
-  reached through that network. Without such a rule the same alias would be
+  category `content_delivery`, and its hit says that the app's host is
+  answered through that network, not whose server is behind it. Without such a rule the same alias would be
   reported as a third party behind a first-party name.
 
 `cache_alias` and `cache_certificate` are the kinds of proof of a third

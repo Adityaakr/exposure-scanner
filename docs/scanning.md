@@ -712,8 +712,8 @@ both.
 document for pointing a customer's host at them, such as `cloudfront.net`.
 They are matched only against what an app's HTTP cache stored for a host
 under the app's own domain, its DNS aliases and the name its certificate
-was issued to, so that an app's own server behind such a network is reported
-as that and not as a hidden third party.
+was issued to, so that such a network is reported as what it is and not as a
+hidden third party. Whose server is behind it the cache does not show.
 
 **Code that can inspect the device** has one name for each ability, so that a
 name never says more than the marker under it. It is found by what the code
