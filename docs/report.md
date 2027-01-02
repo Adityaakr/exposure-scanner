@@ -305,7 +305,7 @@ Not read
 | Code that can inspect the device | One row per kind of inspection the app's code is able to do, with its grade and confidence. It names no company, and `contains` means the code is there, not that it runs. |
 | No company named | Components, hosts no rule lists and tracking domains the app declares. |
 | Permissions | How many things the app may access, with as many of their names as the line holds. |
-| After the apps | How many more apps and browser extensions with findings the report has, and how many had no finding. What each grade in the table shows, in one line each. Under `Not read`: what the scan reads only on request, with the option that reads it; what could not be checked; and how many coverage notes the report holds. Then where the report is. |
+| After the apps | How many more apps and browser extensions with findings the report has, and how many had no finding. What each grade in the table shows, in one line each. Under `Not read`: what the scan [did not read](scanning.md#choosing-what-to-scan), with the option that reads it when there is one; what could not be checked; and how many coverage notes the report holds. Then where the report is. |
 
 **What it lists.** The table is cut to what a person takes in at once. It
 lists the five apps and browser extensions with the most to look at, in the

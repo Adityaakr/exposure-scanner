@@ -142,7 +142,7 @@ you use, so keep it private.
   thing found its category, its grade and its confidence ([Reading the
   report](report.md)). An app or extension with permissions has a
   line that counts and names them, and `Not read` says what the scan left out
-  and which option reads it. On a Mac with many apps the table lists the five
+  and which option reads it, if one does. On a Mac with many apps the table lists the five
   apps and extensions with the most to look at, and at most six findings of
   each, and says how many more are in the report; `exposure scan --table-only`
   prints all of them. It is coloured in a terminal and plain text in a pipe or

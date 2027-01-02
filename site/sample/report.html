@@ -347,8 +347,8 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 <li>6 apps scanned</li>
 <li>14 findings</li>
 <li>2 companies named</li>
-<li>0 coverage notes</li>
-<li>25 evidence records</li>
+<li>3 coverage notes</li>
+<li>28 evidence records</li>
 </ul>
 </details>
 <details class="more">
@@ -1096,9 +1096,9 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 <thead><tr><th scope="col">App</th><th scope="col">App id</th><th scope="col">Version</th><th scope="col">Build</th><th scope="col">Platform</th><th scope="col">Read</th><th scope="col">Findings</th><th scope="col">Not covered</th></tr></thead>
 <tbody>
 <tr><td>ElectronSkeleton</td><td><code>org.example.exposure.electron-skeleton</code></td><td>1.0.0</td><td><code>bd1:7d5e1488d08a…</code></td><td>macOS</td><td>5 files, 4.9 kB</td><td>2</td><td>nothing</td></tr>
-<tr><td>Example Helper</td><td><code>abcdefghijklmnopabcdefghijklmnop</code></td><td>2.1.0</td><td><code>bd1:b48ed066f188…</code></td><td>Chromium-family browser</td><td>2 files, 671 bytes</td><td>4</td><td>nothing</td></tr>
-<tr><td>Example Proxy</td><td><code>addon@example.org</code></td><td>0.9.1</td><td><code>sha256:696c97709268…</code></td><td>Firefox</td><td>1 file, 481 bytes</td><td>5</td><td>nothing</td></tr>
-<tr><td>Quiet Theme</td><td><code>ponmlkjihgfedcbaponmlkjihgfedcba</code></td><td>1.0</td><td><code>bd1:9bc1862c4bec…</code></td><td>Chromium-family browser</td><td>1 file, 284 bytes</td><td>0</td><td>nothing</td></tr>
+<tr><td>Example Helper</td><td><code>abcdefghijklmnopabcdefghijklmnop</code></td><td>2.1.0</td><td><code>bd1:b48ed066f188…</code></td><td>Chromium-family browser</td><td>2 files, 671 bytes</td><td>4</td><td>1 note</td></tr>
+<tr><td>Example Proxy</td><td><code>addon@example.org</code></td><td>0.9.1</td><td><code>sha256:696c97709268…</code></td><td>Firefox</td><td>1 file, 481 bytes</td><td>5</td><td>1 note</td></tr>
+<tr><td>Quiet Theme</td><td><code>ponmlkjihgfedcbaponmlkjihgfedcba</code></td><td>1.0</td><td><code>bd1:9bc1862c4bec…</code></td><td>Chromium-family browser</td><td>1 file, 284 bytes</td><td>0</td><td>1 note</td></tr>
 <tr><td>Skeleton</td><td><code>org.example.exposure.skeleton</code></td><td>1.0.0</td><td><code>sha256:7cdeda1cfd33…</code></td><td>Android</td><td>1 file, 1.8 kB</td><td>2</td><td>nothing</td></tr>
 <tr><td>Skeleton</td><td><code>org.example.exposure.skeleton</code></td><td>1.0.0</td><td><code>bd1:e3872563e3a9…</code></td><td>macOS</td><td>3 files, 676 bytes</td><td>1</td><td>nothing</td></tr>
 </tbody>
@@ -1106,7 +1106,19 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 </div>
 </details>
 <h3>Set aside, and why</h3>
-<p class="none">The scan recorded nothing it skipped and nothing it could not interpret in these apps.</p>
+<details class="more">
+<summary>3 things the scan set aside or could not interpret</summary>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">App</th><th scope="col">Where</th><th scope="col">What happened</th><th scope="col">Why</th><th scope="col">Record</th></tr></thead>
+<tbody>
+<tr><td>Example Helper</td><td>the app as a whole</td><td>Not read</td><td>The extension's scripts were not read, so this report does not show which companies' code it ships.</td><td><a href="#r-087356cc66728e257e4e6e6c5197371b321ca62471c42f33488e47a3e7a70bcf">sha256:087356cc6672…</a></td></tr>
+<tr><td>Example Proxy</td><td>the app as a whole</td><td>Not read</td><td>The extension's scripts were not read, so this report does not show which companies' code it ships.</td><td><a href="#r-3aebac46a0907b3cdef7a7b54f0845c91d22e33e9d31ccd3181fc871542e680d">sha256:3aebac46a090…</a></td></tr>
+<tr><td>Quiet Theme</td><td>the app as a whole</td><td>Not read</td><td>The extension's scripts were not read, so this report does not show which companies' code it ships.</td><td><a href="#r-89b2c7e22f4a09e059b526cf861d9b4fba25f57e10cceea7e49acc43526a32bb">sha256:89b2c7e22f4a…</a></td></tr>
+</tbody>
+</table>
+</div>
+</details>
 </section>
 <section id="limits">
 <h2>What this report cannot tell you</h2>
@@ -1123,7 +1135,7 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 <li><strong>Some code hides its markers.</strong> Heavily obfuscated code, an encrypted binary, short text inside Swift code and compiled JavaScript can each keep an SDK from being recognised. What the scan set aside is listed under <a href="#coverage">coverage</a>.</li>
 <li><strong>Names are as the files give them.</strong> An app's name, its id and the Team ID in its signature are read from the app and are not verified.</li>
 </ul>
-<p>This scan did not read what the scanned apps set up outside their bundles to be started without being opened: a scan with <code>--installed-items</code> reads it. This scan did not read the HTTP cache each scanned app keeps in your home folder: a scan with <code>--app-cache</code> reads it.</p>
+<p>This scan did not read what the scanned apps set up outside their bundles to be started without being opened: a scan with <code>--installed-items</code> reads it. This scan did not read the HTTP cache each scanned app keeps in your home folder: a scan with <code>--app-cache</code> reads it. This scan did not read the scripts of 3 browser extensions.</p>
 </section>
 <section id="records">
 <h2>Evidence records</h2>
@@ -1152,6 +1164,10 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 </div>
 <h3>Example Helper</h3>
 <p class="meta"><code>abcdefghijklmnopabcdefghijklmnop</code> · version 2.1.0 · Chromium-family browser · build <code>bd1:b48ed066f188…</code></p>
+<div class="record" id="r-087356cc66728e257e4e6e6c5197371b321ca62471c42f33488e47a3e7a70bcf">
+<p class="record-head"><span class="tag">coverage note</span> <code>sha256:087356cc66728e257e4e6e6c5197371b321ca62471c42f33488e47a3e7a70bcf</code></p>
+<pre>{&quot;collector&quot;:&quot;browser.extension&quot;,&quot;count&quot;:1,&quot;kind&quot;:&quot;coverage&quot;,&quot;reason&quot;:&quot;code_not_read&quot;,&quot;status&quot;:&quot;skipped&quot;,&quot;subject&quot;:{&quot;digest&quot;:&quot;bd1:b48ed066f1882a03fd4e7200ce77f6372bd91e83c3b8ff98986d75a6dbd53bfd&quot;,&quot;id&quot;:&quot;abcdefghijklmnopabcdefghijklmnop&quot;,&quot;kind&quot;:&quot;extension&quot;,&quot;platform&quot;:&quot;chromium&quot;,&quot;version&quot;:&quot;2.1.0&quot;},&quot;v&quot;:1}</pre>
+</div>
 <div class="record" id="r-485eb9a38c00a9c60338b85f88e59936a58db2b4eb18d6f5e52042c1216951ac">
 <p class="record-head"><span class="tag">evidence of a finding</span> <code>sha256:485eb9a38c00a9c60338b85f88e59936a58db2b4eb18d6f5e52042c1216951ac</code></p>
 <pre>{&quot;collector&quot;:&quot;browser.extension&quot;,&quot;edge&quot;:&quot;access&quot;,&quot;grade&quot;:&quot;requested&quot;,&quot;kind&quot;:&quot;edge&quot;,&quot;object&quot;:{&quot;id&quot;:&quot;extension/all-sites&quot;,&quot;kind&quot;:&quot;permission&quot;},&quot;proof&quot;:{&quot;count&quot;:1,&quot;example&quot;:&quot;https://*/*&quot;,&quot;matcher&quot;:&quot;extension_manifest&quot;,&quot;region&quot;:&quot;manifest_key&quot;,&quot;scope&quot;:&quot;app_code&quot;,&quot;token&quot;:&quot;content_scripts&quot;,&quot;where&quot;:&quot;manifest.json&quot;},&quot;rule&quot;:&quot;declared/extension-permission&quot;,&quot;subject&quot;:{&quot;digest&quot;:&quot;bd1:b48ed066f1882a03fd4e7200ce77f6372bd91e83c3b8ff98986d75a6dbd53bfd&quot;,&quot;id&quot;:&quot;abcdefghijklmnopabcdefghijklmnop&quot;,&quot;kind&quot;:&quot;extension&quot;,&quot;platform&quot;:&quot;chromium&quot;,&quot;version&quot;:&quot;2.1.0&quot;},&quot;v&quot;:1}</pre>
@@ -1182,6 +1198,10 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 <p class="record-head"><span class="tag">evidence of a finding</span> <code>sha256:06f6149a08f228a2eaa094c63be9598eee0139128deb0fb58643a312d86005ed</code></p>
 <pre>{&quot;collector&quot;:&quot;browser.extension&quot;,&quot;edge&quot;:&quot;access&quot;,&quot;grade&quot;:&quot;requested&quot;,&quot;kind&quot;:&quot;edge&quot;,&quot;object&quot;:{&quot;id&quot;:&quot;extension/proxy&quot;,&quot;kind&quot;:&quot;permission&quot;},&quot;proof&quot;:{&quot;count&quot;:1,&quot;example&quot;:&quot;proxy&quot;,&quot;matcher&quot;:&quot;extension_manifest&quot;,&quot;region&quot;:&quot;manifest_key&quot;,&quot;scope&quot;:&quot;app_code&quot;,&quot;token&quot;:&quot;permissions&quot;,&quot;where&quot;:&quot;manifest.json&quot;},&quot;rule&quot;:&quot;declared/extension-permission&quot;,&quot;subject&quot;:{&quot;digest&quot;:&quot;sha256:696c97709268f93bad47a341630b11e1e8879fd8a21ae7971a487935a4f31388&quot;,&quot;id&quot;:&quot;addon@example.org&quot;,&quot;kind&quot;:&quot;extension&quot;,&quot;platform&quot;:&quot;firefox&quot;,&quot;version&quot;:&quot;0.9.1&quot;},&quot;v&quot;:1}</pre>
 </div>
+<div class="record" id="r-3aebac46a0907b3cdef7a7b54f0845c91d22e33e9d31ccd3181fc871542e680d">
+<p class="record-head"><span class="tag">coverage note</span> <code>sha256:3aebac46a0907b3cdef7a7b54f0845c91d22e33e9d31ccd3181fc871542e680d</code></p>
+<pre>{&quot;collector&quot;:&quot;browser.extension&quot;,&quot;count&quot;:1,&quot;kind&quot;:&quot;coverage&quot;,&quot;reason&quot;:&quot;code_not_read&quot;,&quot;status&quot;:&quot;skipped&quot;,&quot;subject&quot;:{&quot;digest&quot;:&quot;sha256:696c97709268f93bad47a341630b11e1e8879fd8a21ae7971a487935a4f31388&quot;,&quot;id&quot;:&quot;addon@example.org&quot;,&quot;kind&quot;:&quot;extension&quot;,&quot;platform&quot;:&quot;firefox&quot;,&quot;version&quot;:&quot;0.9.1&quot;},&quot;v&quot;:1}</pre>
+</div>
 <div class="record" id="r-914cdaabfaec1d02aaa19b1ebcfe797509f03442933390cbb93878b0967167d2">
 <p class="record-head"><span class="tag">facts about the app</span> <code>sha256:914cdaabfaec1d02aaa19b1ebcfe797509f03442933390cbb93878b0967167d2</code></p>
 <pre>{&quot;collector&quot;:&quot;browser.extension&quot;,&quot;facts&quot;:{&quot;bytes_scanned&quot;:481,&quot;files_scanned&quot;:1,&quot;homepage&quot;:&quot;addons.example.org&quot;,&quot;name&quot;:&quot;Example Proxy&quot;,&quot;publisher&quot;:&quot;Example Foundation&quot;},&quot;kind&quot;:&quot;artifact&quot;,&quot;subject&quot;:{&quot;digest&quot;:&quot;sha256:696c97709268f93bad47a341630b11e1e8879fd8a21ae7971a487935a4f31388&quot;,&quot;id&quot;:&quot;addon@example.org&quot;,&quot;kind&quot;:&quot;extension&quot;,&quot;platform&quot;:&quot;firefox&quot;,&quot;version&quot;:&quot;0.9.1&quot;},&quot;v&quot;:1}</pre>
@@ -1207,6 +1227,10 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 <div class="record" id="r-44bd01b92b53be4a5f6bf33f9e8f94135971406c7533e95942348030cc7fd030">
 <p class="record-head"><span class="tag">facts about the app</span> <code>sha256:44bd01b92b53be4a5f6bf33f9e8f94135971406c7533e95942348030cc7fd030</code></p>
 <pre>{&quot;collector&quot;:&quot;browser.extension&quot;,&quot;facts&quot;:{&quot;bytes_scanned&quot;:284,&quot;files_scanned&quot;:1,&quot;name&quot;:&quot;Quiet Theme&quot;},&quot;kind&quot;:&quot;artifact&quot;,&quot;subject&quot;:{&quot;digest&quot;:&quot;bd1:9bc1862c4bec4f7ff1d9233b571770cdd7832503ab47e9ecc89fb81793a516b5&quot;,&quot;id&quot;:&quot;ponmlkjihgfedcbaponmlkjihgfedcba&quot;,&quot;kind&quot;:&quot;extension&quot;,&quot;platform&quot;:&quot;chromium&quot;,&quot;version&quot;:&quot;1.0&quot;},&quot;v&quot;:1}</pre>
+</div>
+<div class="record" id="r-89b2c7e22f4a09e059b526cf861d9b4fba25f57e10cceea7e49acc43526a32bb">
+<p class="record-head"><span class="tag">coverage note</span> <code>sha256:89b2c7e22f4a09e059b526cf861d9b4fba25f57e10cceea7e49acc43526a32bb</code></p>
+<pre>{&quot;collector&quot;:&quot;browser.extension&quot;,&quot;count&quot;:1,&quot;kind&quot;:&quot;coverage&quot;,&quot;reason&quot;:&quot;code_not_read&quot;,&quot;status&quot;:&quot;skipped&quot;,&quot;subject&quot;:{&quot;digest&quot;:&quot;bd1:9bc1862c4bec4f7ff1d9233b571770cdd7832503ab47e9ecc89fb81793a516b5&quot;,&quot;id&quot;:&quot;ponmlkjihgfedcbaponmlkjihgfedcba&quot;,&quot;kind&quot;:&quot;extension&quot;,&quot;platform&quot;:&quot;chromium&quot;,&quot;version&quot;:&quot;1.0&quot;},&quot;v&quot;:1}</pre>
 </div>
 <h3>Skeleton</h3>
 <p class="meta"><code>org.example.exposure.skeleton</code> · version 1.0.0 · Android · build <code>sha256:7cdeda1cfd33…</code></p>
@@ -1245,7 +1269,7 @@ pre { margin-top: 0.4rem; white-space: pre-wrap; }
 <h2>About this report</h2>
 <dl class="facts">
 <dt>Scanner</dt><dd>exposure 0.3.0</dd>
-<dt>Rule pack</dt><dd>core version 10, SHA-256 <code>c424ae05d3dd1ab852583e63b4c92e8755cd18184d0988a5c40ec741fba4ad5e</code></dd>
+<dt>Rule pack</dt><dd>core version 10, SHA-256 <code>a337dd8afe25fa6da65e76b7f2eeeb5c375fc2d850e7e90c2ab2d31418823159</code></dd>
 </dl>
 <p>The same evidence, the same rule pack and the same scan scope always give this same file, byte for byte. It does not say when it was made, and it holds no device name and no path outside an app.</p>
 </section>

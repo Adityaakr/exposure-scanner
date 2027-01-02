@@ -45,8 +45,7 @@ Apple's own apps on the sealed system volume, in `/System/Applications`, are
 a documented omission: name that folder to scan it. Every scan without a
 `PATH` states the omission in its scope line, the last line of the summary on
 standard error. It is not a coverage record, which differs from the design
-report (section 4.8), which asked for one: a coverage record needs an app as
-its subject, and a folder is not one. The scope line is fixed text, and it
+report (section 4.8), which asked for one. The scope line is fixed text, and it
 never holds a path you gave. The JSON report records which of the two scopes
 the scan had, in its `scope` field, outside the evidence records. The HTML
 report states the scope too, at the top of its coverage section.
@@ -63,9 +62,14 @@ exposure: cache: 16 apps unchanged since an earlier scan and not read again, 0 a
 The `not read` line names what a scan of macOS apps can be asked to read and
 this one was not, with the option that reads it: the apps' own HTTP cache
 (`--app-cache`), and for a scan of given paths what the apps set up outside
-their bundles (`--installed-items`). A scan that read both, or that scanned
-no macOS app, prints no such line. The HTML report says the same at the end
-of its section on limits.
+their bundles (`--installed-items`). In the next release, which the output
+above is older than, it also names what no option reads: the scripts of
+browser extensions, the app behind a bundle that looks like a launcher, and
+the HTTP caches that were looked for and not found
+([What could not be read](#what-could-not-be-read)). A scan with none of
+these to name prints no such line. The HTML report says the same at the end
+of its section on limits, and the table under `Not read`; only those two name
+the apps that look like launchers, when there are at most five.
 
 A path that does not exist, or that is not something to scan, is a mistake
 in the command and is refused before anything is read. After that, nothing
@@ -559,7 +563,7 @@ as "nothing found":
 | Older version folders of a Chromium extension that an update left behind, next to the highest version, which is the one scanned | `skipped`, `superseded_version`, under the extension, with how many folders |
 | **Next release.** A folder inside one that was searched for apps, when the scan may not look into it | `skipped`, `no_privilege` or `unreadable`, by collector `discovery`, with how many folders and never their names. The subject is of the kind `folders`, with the id `given` for folders you named, and `system` or `home`, at `Applications/*`, for the installed apps. The top of the report, the table and standard error say "Not checked: 1 folder in a folder that was given", and a scan with `--fail-on` says that no condition was checked against that part |
 | **Next release.** The scripts of a browser extension, which are not read | `skipped`, `code_not_read`, under the extension, by collector `browser.extension`. "Not read" says for how many extensions |
-| **Next release.** The app behind a bundle that looks like a launcher: it has settings named `launcher` in `Contents/Resources`, a program named after updating, installing or bootstrapping in `Contents/Helpers` or `Contents/MacOS`, and neither a browser engine nor Electron scripts | `skipped`, `code_not_read`, at the settings file, by collector `macos.bundle`. "Not read" names the app. Discord's download is such a bundle: the app itself is fetched later and kept in another folder |
+| **Next release.** The app behind a bundle that looks like a launcher: it has settings named `launcher` in `Contents/Resources`, a program named after updating, installing or bootstrapping in `Contents/Helpers` or `Contents/MacOS`, and neither a browser engine nor Electron scripts | `skipped`, `code_not_read`, at the settings file, by collector `macos.bundle`. "Not read" counts such apps ([who names them](#choosing-what-to-scan)). Discord's download is such a bundle: the app itself is fetched later and kept in another folder |
 | An encrypted Mach-O binary | `skipped`, `encrypted_binary`; the ciphertext is not searched |
 | A zip64 archive or a DEX container file | `skipped`, `unsupported_format` |
 | The main executable `Info.plist` names, when there is no file at that place or only a link | `skipped`, `missing`, at that place |
