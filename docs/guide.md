@@ -63,10 +63,10 @@ scanned from a clone, where a scan of a Mac has your own:
 
 ```console
 $ exposure scan tests/fixtures/macos tests/fixtures/browser
-exposure: scanned 2 apps and 1 browser extension (9 files, 6116 bytes): 8 claims, 0 coverage notes
+exposure: scanned 2 apps and 1 browser extension (9 files, 6116 bytes): 8 claims, 1 coverage note
 exposure: headline: 0 companies at contacts or above, 1 company at contains, 1 app with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
-exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it); the HTTP cache each scanned app keeps in your home folder (--app-cache reads it)
+exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it); the HTTP cache each scanned app keeps in your home folder (--app-cache reads it); the scripts of 1 browser extension: of each, only the manifest was read
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 2 apps read
 
 App
@@ -94,6 +94,9 @@ Not read
     being opened (--installed-items reads it)
   - the HTTP cache each scanned app keeps in your home folder (--app-cache reads
     it)
+  - the scripts of 1 browser extension: of each, only the manifest was read
+  - 1 coverage note: what the scan set aside or could not interpret, each in the
+    report with its reason
 
 Your report: ~/Library/Application Support/exposure/report.html
 Open it with: open '~/Library/Application Support/exposure/report.html'
@@ -411,9 +414,10 @@ extensions by path, name a Firefox `.xpi` file, a Chromium
 
 ```console
 $ exposure scan tests/fixtures/browser/Extensions tests/fixtures/browser/addon@example.org.xpi
-exposure: scanned 0 apps and 3 browser extensions (4 files, 1436 bytes): 9 claims, 0 coverage notes
+exposure: scanned 0 apps and 3 browser extensions (4 files, 1436 bytes): 9 claims, 3 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
+exposure: not read: the scripts of 3 browser extensions: of each, only the manifest was read
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 0 apps read
 
 Example Proxy 0.9.1 (Firefox extension)
@@ -423,6 +427,11 @@ Example Helper 2.1.0 (Chromium-family browser extension)
   Permissions: 4 (Clipboard, reading; Cookies; Every website; Open tabs)
 
 No finding in 1 other browser extension.
+
+Not read
+  - the scripts of 3 browser extensions: of each, only the manifest was read
+  - 3 coverage notes: what the scan set aside or could not interpret, each in
+    the report with its reason
 
 Your report: ~/Library/Application Support/exposure/report.html
 Open it with: open '~/Library/Application Support/exposure/report.html'

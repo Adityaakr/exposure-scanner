@@ -264,9 +264,10 @@ manifest declares, and which browser it was found in.
 
 ```console
 $ exposure scan tests/fixtures/browser/Extensions tests/fixtures/browser/addon@example.org.xpi
-exposure: scanned 0 apps and 3 browser extensions (4 files, 1436 bytes): 9 claims, 0 coverage notes
+exposure: scanned 0 apps and 3 browser extensions (4 files, 1436 bytes): 9 claims, 3 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
+exposure: not read: the scripts of 3 browser extensions: of each, only the manifest was read
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 0 apps read
 ```
 
