@@ -666,6 +666,56 @@ fn a_catalogue_of_third_parties_in_a_script_names_nobody() {
     assert!(words(&page).contains("Read, set aside"));
 }
 
+/// Text that names many companies is set aside whole, and with it the names
+/// of code that can inspect the device. The page says so beside each of the
+/// two files, so that no finding does not read as nothing there.
+#[test]
+fn a_note_on_text_set_aside_says_that_device_inspection_is_left_out_too() {
+    let machine = Machine::new();
+    let hosts = [
+        "cdn.arkoselabs.com",
+        "m.castle.io",
+        "challenges.cloudflare.com",
+        "api.fpjs.io",
+        "js.hcaptcha.com",
+        "client.perimeterx.net",
+        "beacon.riskified.com",
+        "h.online-metrix.net",
+    ];
+    let inspection = |report: &Report| {
+        report.claims.iter().filter(|claim| claim.category == "device_inspection").count()
+    };
+    let install = |count: usize| {
+        let text: String =
+            hosts[..count].iter().map(|host| format!("https://{host}/v1\0")).collect();
+        let main = Binary::new()
+            .section(Section::data(
+                "__TEXT",
+                "__cstring",
+                format!("{text}IOPlatformSerialNumber\0").as_bytes(),
+            ))
+            .build();
+        write(&machine.app.join("Contents/MacOS/Notes"), main);
+        let calls: String =
+            hosts[..count].iter().map(|host| format!("fetch('https://{host}/v1');\n")).collect();
+        let script = format!("{calls}electron.desktopCapturer.getSources({{types: ['screen']}});");
+        let archive = asar(&[("main.js", script.as_bytes())]);
+        write(&machine.app.join("Contents/Resources/app.asar"), archive);
+    };
+
+    install(7);
+    let (_, report, page) = machine.scan(&[]);
+    assert_eq!(inspection(&report), 2);
+    assert!(!words(&page).contains("Read, set aside"));
+
+    install(8);
+    let (_, report, page) = machine.scan(&[]);
+    assert_eq!(inspection(&report), 0);
+    let said = words(&page);
+    assert_eq!(said.matches("Read, set aside").count(), 2);
+    assert_eq!(said.matches("no company, and no code that can inspect the device.").count(), 2);
+}
+
 /// A certificate shared by the customers of a hosting platform is named
 /// after one of them. When that is a company the rule pack lists, with its
 /// domain or even with the host of its rule, the company is not named: the

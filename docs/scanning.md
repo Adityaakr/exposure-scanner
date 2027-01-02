@@ -122,13 +122,14 @@ Latin-1, is not found.
 
 Some scripts list the hosts of companies the app has nothing of: a page
 auditor ships a catalogue of third parties, an ad blocker its filters, a
-window its content policy. A company named only in a list is not reported. A
+window its content policy. What is found only in a list is not reported: no
+company, and no [code that can inspect the device](#the-built-in-rule-pack). A
 script is taken for a list, or for holding one, when it names eight or more
 companies of the rule pack; for a host with 20 or more other domains within
 two kilobytes of it; and when it names three or more fraud and bot-detection
 companies by nothing but their bare hosts, without a path. The coverage note `unrecognized`,
-`host_list` says how many such files there were. A company that the same
-script, or another, also names outside the list is still reported.
+`host_list` says how many such files there were. What the same script, when it
+only holds a list, or another file also has outside the list is still reported.
 
 The file table of an asar archive is not trusted: an entry that overlaps
 another or reaches past the end of the archive is counted as a gap and not
@@ -586,8 +587,8 @@ as "nothing found":
 | The main executable `Info.plist` names, when there is no file at that place or only a link | `skipped`, `missing`, at that place |
 | An `Info.plist` that names more than 64 helper tools under `SMPrivilegedExecutables` | `skipped`, `over_budget`, at `Contents/Info.plist`; the first 64 are kept |
 | JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
-| **Next release.** A script that lists the hosts of many companies | `unrecognized`, `host_list`, with how many files: read, and a company named only in the list set aside |
-| **Next release.** Compiled code whose text names eight or more companies: the string constants of an Android package, or the text of a Mach-O file | `unrecognized`, `names_many`, for the package as a whole or at the file: read, and no company named from that text alone, because a list does that and so does an app that ships many SDKs |
+| **Next release.** A script that lists the hosts of many companies | `unrecognized`, `host_list`, with how many files: read, and what was found only in the list set aside: a company, and code that can inspect the device alike |
+| **Next release.** Compiled code whose text names eight or more companies: the string constants of an Android package, or the text of a Mach-O file | `unrecognized`, `names_many`, for the package as a whole or at the file: read, and nothing reported from that text alone, no company and no code that can inspect the device, because a list does that and so does an app that ships many SDKs |
 | **Next release.** With `--app-cache`, the app's data folder, a cache folder, the folder of partitions, or an entry of a cache that is a link | `skipped`, `link`, under the app, with how many: a link outside an app is never followed |
 | **Next release.** A job file or a Native Messaging manifest that is a link and is named after a scanned app, or a helper tool the app names that is a link | `skipped`, `link`, under the app, at that place |
 | **Next release.** One of the folders above, a browser's folder or its `NativeMessagingHosts`, or a profile or an extension in it, that is a link | `skipped`, `link`, said once for the scan like a folder that cannot be listed; whether the extension is installed is then not said |

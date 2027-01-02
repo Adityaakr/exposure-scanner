@@ -105,7 +105,9 @@ kinds of data the cached ones carried, in counts and never in values.
   the code of each company in it that the rules know. The same went for a list
   of fraud services in a content policy or an array. Such a script is now
   set aside, and a coverage note, `host_list`, says so. When the text in
-  compiled code names that many companies, the note is `names_many`.
+  compiled code names that many companies, the note is `names_many`. Both
+  say that code that can inspect the device is not reported from such text
+  either.
 - Apps with the Monaco editor were reported for reading hardware details,
   because the editor ships a list of what a browser offers.
 - An app named after the site its code is kept on, such as

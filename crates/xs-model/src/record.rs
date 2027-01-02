@@ -1102,12 +1102,14 @@ pub enum CoverageReason {
     CodeNotRead,
     /// A script that lists the hosts of many parties, such as the catalogue
     /// of a page auditor or a filter list. A list is no sign that the app
-    /// ships the code of the companies in it, so a company found only there
-    /// was set aside. The count is how many files.
+    /// ships the code of the companies in it, so what was found only there
+    /// was set aside: a company, and code that can inspect the device alike.
+    /// The count is how many files.
     HostList,
     /// The text in compiled code names many companies. A list does that, and
-    /// so does an app that ships the code of many, so no company was named
-    /// from that text alone.
+    /// so does an app that ships the code of many, so nothing was reported
+    /// from that text alone: no company, and no code that can inspect the
+    /// device.
     NamesMany,
     /// A file or a folder outside the artifact is a link. A link there is
     /// never followed, so that nothing can point the scan somewhere else.

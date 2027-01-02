@@ -335,13 +335,15 @@ pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
         }
         CoverageReason::HostList => {
             "It lists the hosts of many companies, as a page auditor, a content policy or a \
-             block list does. A list does not show that the app ships their code, so a company \
-             named only there was set aside and is not in this report."
+             block list does. A list does not show that the app ships their code, so what was \
+             found only there was set aside and is not in this report: no company, and no code \
+             that can inspect the device."
         }
         CoverageReason::NamesMany => {
             "The text in its compiled code names many companies. A list of companies does \
              that, and so does an app that ships the code of many, and the text does not tell \
-             which it is. So no company was named from that text alone."
+             which it is. So nothing was reported from that text alone: no company, and no code \
+             that can inspect the device."
         }
         CoverageReason::Link => {
             "It is a link to somewhere else. A link outside an app is never followed, so what \

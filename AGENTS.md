@@ -346,7 +346,7 @@ An evidence record has a `kind`:
 |---|---|
 | `edge` | One witness of a finding: `collector`, `subject`, `edge` (`channel` or `access`; a claim calls this `type`), `grade`, `object`, `rule`, and `proof` |
 | `artifact` | One app that was read: `subject` and `facts` (`name`, `files_scanned`, `bytes_scanned`, and where known `team_id`, `sandbox`, `publisher`, `homepage`, `browser`) |
-| `coverage` | Something that was not read or not understood: `subject`, `status` (`skipped`, `unrecognized`), `reason` (such as `unreadable`, `no_privilege`, `over_budget`, `parse_error`, `unsupported_format`, `encrypted_binary`, `compiled_script`, `shared_name`, `superseded_version`, `missing`, and in the **next release** `code_not_read`, `host_list` and `link`), `count`, and where known `where` and `bytes` |
+| `coverage` | Something that was not read or not understood: `subject`, `status` (`skipped`, `unrecognized`), `reason` (such as `unreadable`, `no_privilege`, `over_budget`, `parse_error`, `unsupported_format`, `encrypted_binary`, `compiled_script`, `shared_name`, `superseded_version`, `missing`, and in the **next release** `code_not_read`, `host_list`, `names_many` and `link`), `count`, and where known `where` and `bytes` |
 
 A `proof` is what to quote: `matcher` (the kind of witness, such as
 `npm_package`, `macho_token`, `dex_string`, `cache_host`, `cache_alias`,
