@@ -6,7 +6,8 @@ What each command does, step by step, is in the [guide](guide.md).
 
 ```
 exposure scan [PATH...] [--html FILE] [--json FILE] [--no-open] [--threads N] [--no-cache]
-              [--installed-items] [--app-cache] [--no-table | --table-only]
+              [--installed-items] [--app-cache [--show-titles]]
+              [--no-table | --table-only]
               [--fail-on CONDITION]...
                                                     scan apps, extensions, or folders of them
 exposure report FILE [--html FILE] [--json FILE] [--fail-on CONDITION]...
@@ -36,6 +37,7 @@ no command before it is a mistake, with status 2.
 | `--no-cache` | Read every app again, and neither use nor keep the results cache. |
 | `--installed-items` | With a `PATH`: also read what the apps at the `PATH`s set up outside their bundles to be started without being opened, as a scan without a `PATH` does. |
 | `--app-cache` | Also read the HTTP cache each scanned app keeps in your home folder, as Electron apps do. It shows which hosts the app has contacted on this Mac, and finds a host under the app's own domain that another company answers for. Off unless given: see below. |
+| `--show-titles` | **Next release.** With `--app-cache`: also print the page titles that requests in the cache carried, on your screen and nowhere else, after a warning. No other value is shown, and no report or file has the titles. Refused when standard output is not a terminal, or when a report goes there. |
 | `--fail-on CONDITION` | Exit with status 3 when a finding meets `CONDITION`, after the reports are written: `headline` (a finding that counts in the headline), `category:ID` (such as `category:analytics`) or `company:ID` (such as `company:google`). `exposure rules show` lists the ids. Can be given more than once; any match fails. For `diff`, only the findings that newly meet it are checked: those `NEW` adds, and those that meet it in `NEW` but did not in `OLD`, such as a finding of the app's own vendor that moves from `declares` to `contains`. The summary on standard error names each such finding, its app and company, and why it is new: added, a grade change, now third-party, now counted in the headline, a new category or another company, so a finding the comparison does not list is still named. |
 
 | Exit status | Means |
@@ -100,7 +102,9 @@ declare the name of is read for neither, and the report says so. With
 `--app-cache` the scan reads, of each cached answer, the host, the shape of
 the path (numbers and identifiers taken out), the names of the query
 parameters, the DNS aliases and the name and organization on the certificate.
-It never reads a page, a cookie, a header or the value of a parameter. A host
+It never reads a page, a cookie or a header. **Next release:** it also reads
+the day of the request, and looks at the value of a parameter, in memory,
+only to see whether it is empty. It keeps none. A host
 is kept in the report only if a rule names it or it is under the app's own
 domain; every other host is counted and forgotten. From this come findings at
 grade `contacts`, and the finding "Third party behind a first-party name". It

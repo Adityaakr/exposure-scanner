@@ -319,7 +319,8 @@
       <h3>See which companies an app contacted</h3>
       <p>Electron apps, and other apps built on Chromium, keep an HTTP cache in your home folder. With <code>--app-cache</code> a scan also reads who answered each request stored there. From it come findings at the grade <span class="grade g-contacts">contacts</span>, which means the app's cache holds an answer from there, and a third party that answers under a host of the app's own.</p>
       <div class="code" data-copy><pre><span class="p">$ </span>exposure scan /Applications/<span class="ph">YourApp</span>.app --app-cache</pre></div>
-      <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span>Off unless you give it, because a cache says what you did with an app, which its files do not. Of each cached answer the scan reads the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate: never a page, a cookie, a header or the value of a parameter.</span></p>
+      <p><span class="planned next">Next release</span> For a service whose own script explains its requests, Sift first, the finding also says which kinds of data the cached requests carried, such as an account ID or a page title, in how many of them, and between which days. It never shows a value. <code class="is-planned">--show-titles</code> prints the page titles on your own screen and nowhere else. A cache keeps only some requests, so none found does not prove that none was sent.</p>
+      <p class="code-note"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2 1.5"/></svg><span>Off unless you give it, because a cache says what you did with an app, which its files do not. Of each cached answer the scan reads the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie or a header. <span class="until-release">0.3.0 does not look at the value of a parameter.</span> <span class="planned next">Next release</span> It also reads the day of each request, and looks at the value of a parameter only to see whether it is empty: none is kept.</span></p>
     </li>
 
     <li class="step" data-os="mac">
@@ -590,7 +591,7 @@
     </li>
     <li>
       <h3>The report is inert</h3>
-      <p>It runs no script and loads nothing from anywhere. It holds no date, no device name and no path you gave it.</p>
+      <p>It runs no script and loads nothing from anywhere. It does not say when it was made, and it holds no device name and no path you gave it.</p>
     </li>
     <li>
       <h3>Same input, same bytes</h3>
@@ -630,7 +631,7 @@
 <section class="sec story" id="next" aria-labelledby="next-title">
   <div class="sec-head"><span class="idx">10</span>What's next</div>
   <h2 id="next-title" data-type>From a scan to <span class="em">a release gate</span>.</h2>
-  <p>The first three of these shipped in 0.2.0, and the next five in 0.3.0. The rest is planned.</p>
+  <p>The first three of these shipped in 0.2.0, and the next five in 0.3.0. The one after them is merged and comes with the next release. The rest is planned.</p>
   <ul class="uses">
     <li><h3>Compare two builds <span class="planned today">0.2.0</span></h3><p><code>exposure diff</code>: the SDKs a release added or dropped, per app.</p></li>
     <li><h3>A release gate <span class="planned today">0.2.0</span></h3><p><code>--fail-on</code>: a non-zero exit when a build ships an SDK your policy does not allow.</p></li>
@@ -640,6 +641,7 @@
     <li><h3>Outside the bundle <span class="planned today">0.3.0</span></h3><p><code>--installed-items</code>: the jobs, helper tools and browser links an app set up to start without being opened.</p></li>
     <li><h3>More kinds of finding <span class="planned today">0.3.0</span></h3><p>Fraud and bot-detection services, delivery networks, and code that can inspect the device: 89 rules in all.</p></li>
     <li><h3>Ready-made binaries <span class="planned today">0.3.0</span></h3><p>For macOS and Linux, through Homebrew or a short installer, with their checksums. Nothing to compile.</p></li>
+    <li><h3>What cached requests carried <span class="planned next">Next release</span></h3><p><code>--app-cache</code> says which kinds of data an app's cached requests to a service carried, in counts and never in values. <code class="is-planned">--show-titles</code> shows page titles on your own screen only.</p></li>
     <li><h3>A GitHub Action <span class="planned">Planned</span></h3><p>Scans each build, comments the SDK difference against your last release, and fails on a policy breach.</p></li>
     <li><h3>A browser APK check <span class="planned">Planned</span></h3><p>Drop an <code>.apk</code> on a page. It is scanned in your browser, and nothing is uploaded.</p></li>
     <li><h3>More inputs <span class="planned">Planned</span></h3><p>Apps pulled from a phone over USB, and the App Privacy Report an iPhone exports.</p></li>
@@ -657,7 +659,7 @@
     </details>
     <details>
       <summary>If an app "ships" an SDK, does it send my data to that company?</summary>
-      <div class="answer"><p>Not necessarily. "Ships" means the code is in the app's files. The app may never call it, or may call it only for some users, and a scan of an app's files records no connection. With <code>--app-cache</code> a scan can show that an app reached a service, because the app's cache holds an answer from there. That still does not show what was sent.</p></div>
+      <div class="answer"><p>Not necessarily. "Ships" means the code is in the app's files. The app may never call it, or may call it only for some users, and a scan of an app's files records no connection. With <code>--app-cache</code> a scan can show that an app reached a service, because the app's cache holds an answer from there. By itself that does not show what was sent. <span class="planned next">Next release</span> For a service whose own script explains its requests, the finding says which kinds of data the cached ones carried, without the values.</p></div>
     </details>
     <details>
       <summary>Why is crash reporting not in the headline count?</summary>

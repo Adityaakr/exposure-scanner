@@ -109,11 +109,21 @@ and fuzzed, and both are held to less than they could read:
 
 - **Of a cache entry, the ends and not the middle.** The address it was
   fetched from and the stored description of the server are read; the body
-  is never opened, response headers and so cookies are stepped over, and no
-  value of a query parameter is read. A path is reduced to a shape before
-  anything keeps it. A test plants one marker in every such place of a
-  synthetic cache and requires that it reaches neither report nor the
-  terminal.
+  is never opened, and response headers and so cookies are stepped over. Of
+  the value of a query parameter one thing is asked, in memory: whether it is
+  empty. The value, its length and any hash of it are kept nowhere. A path is
+  reduced to a shape before anything keeps it. One test plants a marker in
+  every such place of a synthetic cache, in every field of the requests, and
+  requires that it is in no report, not in the results cache, not in the
+  terminal's output and not in an error. Another scans two caches whose
+  values and their lengths all differ, and requires the same report to the
+  byte.
+- **Titles only on request, and only on a screen.** `--show-titles` prints
+  the page titles that cached requests carried. They do not travel as
+  evidence but by a way of their own that ends at the terminal, so no report
+  or stored result can hold one; the option is refused when standard output
+  is not a terminal. What could drive a terminal is taken out of a title
+  first.
 - **Only what concerns the app.** A host is recorded only if a rule names it
   or it is under the app's own domain. Every other host is counted and
   forgotten, so a report does not list what a person looked at in an app.

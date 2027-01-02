@@ -106,7 +106,7 @@ could not read. Every part below keeps to that.
 | Part | What is read | What it proves | Grade |
 |---|---|---|---|
 | Fraud, bot-detection and fingerprinting vendors, as a category of their own | The same markers as for any SDK: class prefixes, frameworks, npm packages, hosts in scripts and binaries | The vendor's code is in the app | `contains` |
-| The same vendors, seen at work | The host of a cached answer or a DNS alias stored with it, and for a beacon whose shape the vendor's script fixes, the names of its query parameters | The app fetched from the vendor on this device | `contacts` |
+| The same vendors, seen at work | The host of a cached answer or a DNS alias stored with it, and for a beacon whose shape the vendor's script fixes, the names of its query parameters and whether each was filled | The app fetched from the vendor on this device, and which kinds of data the requests in the cache carried where the rule explains the fields | `contacts` |
 | A third party behind a first-party name | For a cached answer from a host under the app's own domain: the DNS aliases, and the name and organization on the certificate when an alias or a rule agrees with it | Another domain answers for the app's host. The report names the host, the domain, and the company when the rule pack lists one | `contacts` |
 | A delivery network in front of the app's own server | The same aliases and certificate name, matched against the names networks and hosting platforms document for this | The app's server is reached through that network. Said as such, not as a disguise | `contacts` |
 | Code that can inspect the device | npm packages, names in scripts, and the names of system functions in binaries and native modules | The app is able to do this. Not that it does, why, or that anything leaves the device | `contains`, with no company |
@@ -123,10 +123,12 @@ Decisions that follow from the study:
 - **Reading an app's cache is off unless asked for** (`--app-cache`). An
   app's files say what the app is. Its cache says what the person did with
   it. The reader keeps to hosts, the shape of paths, the names of query
-  parameters, aliases and certificate names; it never reads a page, a
-  cookie, a header or a value; and it records a host only if a rule names it
-  or it is under the app's own domain. It is still a different kind of
-  reading, so the person chooses it.
+  parameters and whether each was filled, the day of a request, aliases and
+  certificate names; it never reads a page, a cookie or a header, and keeps
+  no value; and it records a host only if a rule names it or it is under the
+  app's own domain. It is still a different kind of reading, so the person
+  chooses it. Showing page titles is a further choice (`--show-titles`), on
+  a terminal only.
 - **What an app set up outside its bundle is read by the default scan**,
   and for a scan of named paths only with `--installed-items`. These are
   files the app wrote about itself, in folders made for the purpose. Only

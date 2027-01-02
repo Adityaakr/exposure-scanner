@@ -33,7 +33,9 @@ statement:
 - which companies' code the app ships (SDKs), and hosts the app's own files
   name;
 - with `--app-cache`: hosts the app's own HTTP cache holds an answer from,
-  and a host under the app's own domain that another party answers for;
+  and a host under the app's own domain that another party answers for; and
+  for a service whose requests the rules explain, which kinds of data the
+  cached requests carried;
 - code that can inspect the device, such as screen capture or reading a
   hardware identifier;
 - what the app or extension may access (permissions);
@@ -56,7 +58,8 @@ Keep its wording when you pass a finding on. These are rules, not style.
 | A finding | Say | Never say |
 |---|---|---|
 | Grade `contains` | "ships", "contains", "the code is in the app's files" | "uses", "runs", "is tracking you". Shipped code may never run |
-| Grade `contacts` | "the app's own cache on this Mac holds an answer from that host" | what was sent, when, or how often. The cache shows who answered and nothing else |
+| Grade `contacts` | "the app's own cache on this Mac holds an answer from that host" | what was sent, or how often. By itself it shows who answered and nothing else |
+| `carried` on a `contacts` record | "the 46 requests in the cache carried an account ID in 46 of 46, a page title in 0 of 46", with the days of the first and last | that the company "stores", "has" or "knows" it, or that what is 0 was never sent: a cache keeps only some requests. Never guess a value: the report has none |
 | Grade `declares` | "the app's own files name this endpoint" | that it was contacted |
 | Grade `requested` | "may access", "asks for" | "has access", "was granted", "uses". What the person allowed is not read |
 | Code that can inspect the device | "the app's code is able to ..." | "the app does ...". It names no company |
@@ -115,7 +118,7 @@ into a shell on a person's machine without asking: offer to show it first.
 $ exposure --version
 exposure 0.3.0
 $ exposure --help | grep -c -e '--app-cache'
-2
+3
 $ exposure rules show | sed -n '2p'
 89 rules
 ```
@@ -128,6 +131,7 @@ not tell those two apart. The other two lines show what a build has:
 |---|---|---|---|
 | `exposure 0.2.0` | 0 | 48 | `scan`, `report`, `diff`, `rules`, `--json`, `--html`, `--no-open`, `--no-cache`, `--threads`, `--fail-on` |
 | `exposure 0.3.0` | 2 | 89 or more | The same, and the findings table with `--no-table` and `--table-only`, `--app-cache`, `--installed-items`, and the rules for fraud and bot detection, delivery networks and code that can inspect the device |
+| `main`, **next release** | 3 | 89 or more | The same, and `--show-titles`, and `carried` in the report |
 | `exposure 0.1.0` | 0 | 48 | No `diff` and no `--fail-on`: upgrade |
 
 When the installed build lacks an option, the command exits with status 2
@@ -139,6 +143,8 @@ followed by the usage text. Then:
 - `--app-cache`, `--installed-items`: tell the person the installed build
   cannot read this and offer the upgrade line. Do not report the scan as if
   it had been read.
+- `--show-titles`: leave it out. It is for a person at a terminal, not for
+  you ([Safety and privacy](#safety-and-privacy)).
 - Fewer rules means fewer findings for the same app. Say which build made a
   report when you compare two.
 
@@ -151,7 +157,7 @@ write the JSON report to a file you name.
 |---|---|---|---|---|
 | What is in this app? | `exposure scan PATH.app --no-open --json app.json` | The app's files, each once, in bounded windows | Anything outside the bundle. It runs nothing and follows no link inside the app | Under 1 s |
 | Check my whole Mac | `exposure scan --no-open --json mac.json --html mac.html` | Apps in `/Applications` and `~/Applications`; each browser extension's manifest; what those apps set up outside their bundles | `/System/Applications`; history, cookies, pages; the apps' HTTP caches | About 2 s, then 0.1 s |
-| Who did this app contact, and who is behind its own hosts? | `exposure scan PATH.app --app-cache --no-open --json app.json` | Also the app's own HTTP cache in the home folder: of each cached answer the host, the shape of the path, the names of query parameters, DNS aliases, the name on the certificate | A page, a cookie, a header, the value of a parameter. A browser's cache. A host no rule names and not under the app's own domain is counted and forgotten | Under 1 s for the made-up app; a large cache takes longer |
+| Who did this app contact, and who is behind its own hosts? | `exposure scan PATH.app --app-cache --no-open --json app.json` | Also the app's own HTTP cache in the home folder: of each cached answer the host, the shape of the path, the names of query parameters and whether each was filled, the day of the request, DNS aliases, the name on the certificate | A page, a cookie, a header. No value of a parameter is kept: one is looked at only to see whether it is empty. A browser's cache. A host no rule names and not under the app's own domain is counted and forgotten | Under 1 s for the made-up app; a large cache takes longer |
 | What did this app set up outside itself? | `exposure scan PATH.app --installed-items --no-open --json app.json` | Also job files in `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons`, helper tools, Native Messaging manifests: only the keys that name a program, an app or an extension | Arguments, environment variables, descriptions. A file that names no scanned app | Under 1 s |
 | What is in this Android app? | `exposure scan FILE.apk --no-open --json apk.json` | The package: manifest, DEX classes and strings, file names. `.aab` too. Any system, no phone | Nothing is installed or unpacked to disk | Under 1 s |
 | What can my browser extensions do? | `exposure scan --no-open --json mac.json`, or by path: a `.xpi` file, a Chromium `<id>/<version>` folder, or the `Extensions` folder that holds them | `manifest.json`, and the message catalogue its name refers to | History, cookies, bookmarks, saved logins, pages, the extension's scripts | Under 1 s |
@@ -210,6 +216,7 @@ their wording can change, and the table is cut to what a person takes in.
 | `--table-only` | Print the whole table, every app and every finding, and nothing else: no progress lines, no checklist, and no report unless `--html` or `--json` names one. Not with `--no-table`, and not with a report on standard output |
 | `--installed-items` | With a `PATH`: also read what the apps set up outside their bundles |
 | `--app-cache` | Also read the HTTP cache each scanned app keeps in the home folder |
+| `--show-titles` | **Next release.** With `--app-cache`, on a terminal only: also print the page titles that cached requests carried, for the person to read. They are in no report and no file. Refused, status 1, when standard output is not a terminal, so an agent that captures output cannot use it |
 | `--no-cache` | Read every app again, and neither use nor keep the results cache. The report is the same bytes either way |
 | `--threads N` | Worker threads, 1 to 1024. Default: one per core. The report does not depend on it |
 | `--fail-on CONDITION` | Exit with status 3 when a finding meets `CONDITION`, after the reports are written. `headline` (a finding that counts in the headline), `category:ID` such as `category:analytics`, or `company:ID` such as `company:google`. Can be repeated; any match fails. An id the rule pack does not have is an error, status 1, before anything is read. For `diff`, only findings that newly meet it count |
@@ -257,9 +264,10 @@ exit 1
 
 ## The JSON report
 
-One JSON object on one line, schema `exposure-report/1`. It holds no date,
-no device name and no path the person gave: the same apps, rule pack and
-scope give the same bytes on any machine.
+One JSON object on one line, schema `exposure-report/1`. It does not
+say when it was made, and holds no device name and no path the person gave:
+the same apps, rule pack and scope give the same bytes on any machine. The
+only dates in it are the days of cached requests, in `carried`.
 
 | Field | Holds |
 |---|---|
@@ -283,7 +291,7 @@ $ jq '.claims[] | select(.object.id == "sdk/sift")' notes.json
   "confidence": "high",
   "evidence": [
     "sha256:0fd33716c83b656e6c46c8fbb273d3811c67efda2d59837e0f710dd7ad14db8b",
-    "sha256:3b9f1140b0124cd98ab9ee2de00aaad34a772970e723858315dfa14d0133e318"
+    "sha256:437b856d6497e58ecc045fa4fb2289661366d4e31b4e592b3788ac37e4a9223f"
   ],
   "grade": "contacts",
   "headline": false,
@@ -344,8 +352,20 @@ A `proof` is what to quote: `matcher` (the kind of witness, such as
 `cache_certificate`, `installed_item`), `token` (what matched), `count`,
 `example`, `where` (a path inside the app, or from the home folder or the
 root of the disk on), `region`, `scope` (`app_code`, `dependency`, `runtime`,
-`resource`), and for a Native Messaging manifest `state` (`browser_unused`,
-`extension_absent`, `extension_installed`).
+`resource`), for a Native Messaging manifest `state` (`browser_unused`,
+`extension_absent`, `extension_installed`), and for requests whose fields a
+rule explains `carried`.
+
+`carried` (**next release**) says what a group of cached requests carried. It
+is on the record with the matcher `cache_param` and holds no value:
+
+| `carried` field | Holds |
+|---|---|
+| `requests` | How many requests of this kind the cache holds, of those whose address was read to its end |
+| `first`, `last` | The day (UTC) of the first and the last of them, from the cache's own record. Left out when no entry has a date that can be trusted |
+| `undated` | How many of them have no such date |
+| `kinds` | Every kind of data the rule explains: `kind` (such as `account_id`, `page_title`), `filled` (requests in which it had a value), and `empty` (requests in which it was there and empty). In the rest it was not there |
+| `unexplained` | The most fields any one request had that the rule does not explain |
 
 Identifiers you can rely on:
 
@@ -380,7 +400,7 @@ What the scan covered, and its headline:
 
 ```console
 $ jq -c '{schema, version: .scanner.version, rules: .packs[0].version, scope, also_read: (.also_read // []), headline}' fixtures.json
-{"schema":"exposure-report/1","version":"0.3.0","rules":9,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
+{"schema":"exposure-report/1","version":"0.3.0","rules":10,"scope":"given","also_read":[],"headline":{"apps_third_party":2,"companies_contacts":0,"companies_contains":1}}
 $ jq -c '{scope, also_read: (.also_read // []), headline}' notes.json
 {"scope":"given","also_read":["installed_items","app_cache"],"headline":{"apps_third_party":0,"companies_contacts":0,"companies_contains":0}}
 ```
@@ -425,6 +445,18 @@ sdk/cdn-aws	content_delivery	amazon	high
 sdk/sift	fraud_detection	sift	high
 example.org	cloaked_host	-	high
 hexagon-cdn.com	cloaked_host	sift	high
+```
+
+What the cached requests carried, and when (**next release**; only for a
+service whose rule explains the fields of its requests, today Sift):
+
+```console
+$ jq -r '.evidence[] | select(.proof.carried?) | .object.id as $n | .proof.carried | . as $c | [$n, "requests", .requests, (.first // "unknown"), (.last // "unknown")], (.kinds[] | select(.kind | IN("account_id", "session_id", "page_title", "page_address")) | [$n, .kind, "\(.filled) of \($c.requests)", "\(.empty) empty"]) | @tsv' notes.json
+sdk/sift	requests	2	2026-12-28	2026-12-30
+sdk/sift	account_id	2 of 2	0 empty
+sdk/sift	session_id	2 of 2	0 empty
+sdk/sift	page_title	0 of 2	2 empty
+sdk/sift	page_address	2 of 2	0 empty
 ```
 
 A third party behind a first-party name, with its proof: the app's own host,
@@ -517,6 +549,10 @@ Lead with what the evidence is strongest for, and end with what the scan did
 not read. In this order:
 
 1. **Recorded contacts** (`grade == "contacts"`): a connection was recorded.
+   With `carried`: in how many of the cached requests each kind of data was
+   filled, the kinds about the person and the page first; the first and last
+   day; and that a cache keeps only some requests, so 0 does not prove that
+   none was sent.
 2. **A third party behind a first-party name** (`category ==
    "cloaked_host"`): name the app's own host, the name that answered, and
    the company if the rule pack lists one.
@@ -541,7 +577,7 @@ exposure: scanned 1 app (3 files, 1221 bytes): 12 claims, 2 coverage notes
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
 exposure: also read: what the scanned apps set up outside their bundles to be started without being opened: the job files in ~/Library/LaunchAgents, /Library/LaunchAgents and /Library/LaunchDaemons, the helper tools in /Library/PrivilegedHelperTools, and the Native Messaging manifests in the folders of browsers, of each only the keys that name a program, an app or an extension
-exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
+exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under the app's own domain
 exposure: app caches: read 5 entries of 1 app
 exposure: beside the headline: 2 companies with a recorded connection, in categories the headline does not count
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 app read
@@ -553,6 +589,24 @@ App
 Notes 3.1.0 (macOS app)
   Sift Science, Inc.
     Sift                 Fraud and bot detection   contacts, high
+      The 2 requests of this kind in the cache carried:
+        Account ID                  2 of 2
+        Partner's user ID           0 of 2
+        Session ID                  2 of 2
+        Browser ID                  2 of 2
+        Page title                  0 of 2 (sent empty in 2)
+        Page address                2 of 2
+        Page's host name            2 of 2
+        Address of the page before  0 of 2
+      And 12 of 15 kinds of data about the device and the browser: Browser name
+      and version; Plugins and file types; Language; Time zone; Screen and
+      window; Display and accessibility settings; Operating system; Processor
+      and memory; Touch support; Graphics card; Drawing, sound and arithmetic
+      tests; Storage and cookies allowed.
+      First request: 2026-12-28. Last request: 2026-12-30 (days in UTC).
+      Not explained by the rule: up to 2 fields of a request.
+      A cache keeps only some of the requests an app made, so none found here
+      does not prove that none was sent.
   FingerprintJS, Inc.
     Fingerprint          Fraud and bot detection   contains, medium
   Amazon Web Services, Inc.
@@ -573,7 +627,7 @@ Notes 3.1.0 (macOS app)
   Permissions: 2 (Background program at login, Link to browser extensions)
 
 contains: the app ships the code; that does not show that it runs.
-contacts: the app's cache holds an answer from there; not what was sent.
+contacts: the app's cache has an answer from there; by itself not what was sent.
 Confidence is how direct the evidence is: high, medium or low.
 
 Not read
@@ -593,7 +647,12 @@ A summary that keeps to the evidence:
 >   high confidence): the host `b-0.hexagon-cdn.com`, twice, and a request
 >   with the parameter names of Sift's beacon. Such a service is often there
 >   to protect an account, and it works by collecting what tells one device
->   from another. The cache shows who answered, not what was sent.
+>   from another. The cache holds 2 such requests, of 2026-12-28 and
+>   2026-12-30. Both carried an account ID, a session ID, a browser ID and
+>   the page's address; the page title was there and empty in both. They also
+>   carried 12 kinds of data about the device and the browser. Up to 2 fields
+>   of a request are not explained. A cache keeps only some requests, so this
+>   does not prove that no title was ever sent.
 > - **Behind the app's own name.** `s-cdn.example.com`, a host under the
 >   app's own domain, is answered under the name `b-0.hexagon-cdn.com`, with
 >   a certificate issued to Sift Science, Inc. `status.example.com` is
@@ -653,8 +712,9 @@ setting stops an SDK: no scan of files can show that.
 | **Nothing scanned is changed or run.** Files are opened for reading only, by parsers that stop at fixed budgets | It can be pointed at an app the person does not trust, such as one in a disk image before it is installed |
 | **It writes two things**: the reports you name, or `report.html` in `~/Library/Application Support/exposure` (`$XDG_DATA_HOME/exposure`, else `~/.local/share/exposure`, elsewhere); and a results cache in `~/Library/Caches/exposure` (`$XDG_CACHE_HOME/exposure`, else `~/.cache/exposure`) | Both are readable by their owner only. `--no-cache` keeps no cache. The default report replaces the one of the scan before |
 | **It starts one process**: macOS's `/usr/bin/open`, for the report it wrote to the default place, in a terminal | `--no-open` turns it off |
-| **A report lists the apps a person uses.** With `--app-cache` it also holds hosts the app reached under its own domain and the services a rule names; with installed items, file names from their `Library` folders | Treat every report, table and claim as private. Do not paste one into an issue, a pull request, a gist, a chat or a web search without asking. To share, copy one claim and its records |
-| **`--app-cache` reads about use**, not only about the app | Ask first. It never reads a page, a cookie, a header or the value of a parameter, and it never reads a browser's cache |
+| **A report lists the apps a person uses.** With `--app-cache` it also holds hosts the app reached under its own domain and the services a rule names, with the days of their requests and which kinds of data those carried; with installed items, file names from their `Library` folders | Treat every report, table and claim as private. Do not paste one into an issue, a pull request, a gist, a chat or a web search without asking. To share, copy one claim and its records |
+| **`--app-cache` reads about use**, not only about the app | Ask first. It never reads a page, a cookie or a header, and never a browser's cache. It looks at the value of a parameter only to see whether it is empty, and keeps none |
+| **`--show-titles` shows private text** | Page titles can name a chat or a document. It prints on a terminal only, and nowhere else. Do not run it for the person, and do not work around the terminal check: tell them the option is there, and that they should check what is shown before they share a screenshot |
 | **A report is never written through a link** that does not lead to a device or a stream | Write reports to a folder of the person's, not to a shared one |
 | **No special rights are needed** | Do not run it with `sudo`: a scan as root keeps no results cache. Do not grant Full Disk Access yourself |
 | **Anyone can write a report** whose records match their ids | To check a claim, scan the same file: its SHA-256 is in the records |
@@ -668,7 +728,10 @@ Say these when they bear on the answer, so you do not claim more than a scan
 can show.
 
 - **Presence is not use.** `contains` is code in files. Only `contacts`
-  shows that a service was reached, and it shows no more than that.
+  shows that a service was reached, and it shows no more than that, except
+  where the record has `carried`.
+- **A cache is a sample.** It keeps some requests and drops others, so a
+  count of 0 is about the cache and not about the app.
 - **Only what has a rule is recognised.** Heavily obfuscated code, an
   encrypted binary or a script compiled to bytecode can hide an SDK.
 - **No traffic is observed.** What is sent, what servers pass on to each

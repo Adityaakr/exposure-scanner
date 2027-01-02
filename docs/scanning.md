@@ -428,6 +428,7 @@ answer was in.
 |---|---|---|
 | The host of the address, or a DNS alias stored with the answer | `cache_host` | A service a rule names: the app fetched from it |
 | The names of the query parameters of one request | `cache_param` | A beacon whose shape a vendor's script fixes, such as Sift's: the request is recognised by its parameter names, even on a host under the app's own domain |
+| Which of those parameters stand before a value, and the day the cache recorded for the request | `carried`, in the proof of `cache_param` | [What the requests carried](#what-the-requests-carried), for a vendor whose rule explains its fields |
 | The DNS aliases, for a host under the app's own domain | `cache_alias` or `cache_delivery` | Another domain answers for the app's host. A delivery network or hosting platform a rule names is reported as that; anything else as a third party behind a first-party name, or as another domain behind one when the rule pack lists no company for it |
 | The name and organization the first certificate was issued to, for a host under the app's own domain | `cache_certificate` | The same, when the certificate is another party's and something else agrees with it |
 
@@ -439,8 +440,13 @@ other is passed over, so a party nobody lists that only its certificate
 shows is not reported.
 
 What is never read: the body of an answer, its headers and so its cookies,
-the value of any parameter, and the other names a certificate lists (they
-are a vendor's other customers). A path is kept as a shape, with numbers,
+and the other names a certificate lists (they are a vendor's other
+customers). No value of a parameter is kept: the scan looks at one in
+memory to see whether it is empty, and neither it, nor its length, nor a hash
+of it is in a report, in the results cache or in a message. The one
+exception is a page title you ask to see on your own screen, with
+[`--show-titles`](#the-titles-themselves).
+A path is kept as a shape, with numbers,
 parts that hold a digit and long parts taken out:
 `s-cdn.example.com/images/<n>.gif`. A short part made of letters stays,
 and so would a user name such as `first-last` or `first.last`; a path is only
@@ -452,6 +458,64 @@ web pages caches what its user looked at.
 The app's own domain is the one its app id spells backwards:
 `com.example.notes` owns `example.com`. An app whose id spells no domain has
 no host of its own here.
+
+### What the requests carried
+
+A rule can say what the fields of its vendor's request hold, on the word of
+the vendor's own code ([`rules/README.md`](../rules/README.md#what-a-request-carries)).
+Today the Sift rule does, read from Sift's public script. For such a vendor
+the evidence record of its requests has an object `carried`:
+
+| Field | Holds |
+|---|---|
+| `requests` | How many cached requests the counts are about |
+| `kinds` | For each kind of data the rule explains, in how many requests its field was `filled` and in how many it was `empty`, which is there with nothing in it. In the rest there was no such field. A kind no request carried is listed too, with 0 |
+| `first`, `last` | The days of the earliest and the latest request, in UTC, as the cache recorded them. Left out when it recorded none that can be trusted |
+| `undated` | How many of the requests have no day that can be trusted: none is recorded, it is before September 2008, when Chromium was released, or after 2099, or it is later than the moment the answer came |
+| `unexplained` | The most fields a single request had whose meaning the vendor's code does not show |
+
+The table and the page say it in words: "Account ID: 46 of 46", "Page title:
+0 of 46". What this shows, and what it does not:
+
+- The requests in the cache carried that kind of data. It does not say what
+  the company did with it, or that it was kept. The grade stays `contacts`.
+- **A cache keeps only some of the requests an app made.** Chromium drops old
+  entries to make room, and an app can clear its cache. A count of 0 says
+  that no request in the cache carried a kind of data, and does not prove
+  that none was sent.
+- Some kinds are sent as a hash, such as Sift's session ID, and some fields
+  are cut short. What the vendor's code puts in each is in the HTML report,
+  in the last column of the table under the finding.
+- A request is counted only if it has the vendor's shape (`cache_param`). One
+  that reached the vendor in another form is found by its host and says
+  nothing about its fields. Sift's script sends such a request when it gives
+  up collecting the device's details.
+- A request whose address is over 16 KiB is read to there and no further, so
+  it is not counted here: what it lacks may be in the rest. The report says
+  how many there were.
+
+### The titles themselves
+
+`--show-titles`, with `--app-cache`, prints the page titles that the requests
+in the cache carried, each with how many requests had it:
+
+```console
+$ exposure scan /Applications/Notes.app --app-cache --show-titles
+```
+
+- They go to the terminal and nowhere else. They are in no report, not in the
+  results cache and not in a message. When standard output is not a
+  terminal, or a report goes there, the scan refuses before it reads
+  anything, and `--table-only` cannot be given with it.
+- A warning comes first: a title can hold the subject of a message or the
+  name of a document, so check what is shown before you share a screenshot.
+- Only titles are shown: no account ID, no address and no other value.
+- Control characters, controls of the writing direction and invisible
+  characters are taken out, so a title cannot drive the terminal. A title
+  over 300 characters is cut. At most 1000 different titles are shown of the
+  default session's cache, and as many of all partitions together.
+
+### Who answers for an app's own host
 
 **A third party behind a first-party name** is a claim about a host, in the
 category `cloaked_host`. Its object is the domain that answers; each
@@ -470,7 +534,7 @@ whatever is in the home folder of whoever scans it.
 ```console
 $ exposure scan /Applications/Notes.app --app-cache --json report.json
 ...
-exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
+exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under the app's own domain
 exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it)
 exposure: app caches: read 5 entries of 1 app
 ```

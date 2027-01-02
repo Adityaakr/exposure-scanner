@@ -90,6 +90,10 @@ exposure scan /Applications/Logseq.app --app-cache
 <sub>The proof of one finding, from a made-up app: its own address answered with
 another company's certificate.</sub>
 
+**Next release:** for Sift, this scan also counts which kinds of data the
+requests carried, such as an account ID or a page title. `--show-titles` shows
+the titles too, on your own screen only.
+
 **6. Compare two scans.** Save one now and one after an update, then see what
 changed.
 
@@ -131,7 +135,7 @@ Asking an AI agent to run it? Point it at [AGENTS.md](AGENTS.md).
 | Grade | It shows | It does not show |
 |---|---|---|
 | `contains` | The company's code is in the app's files | That the code runs |
-| `contacts` | The app's own cache holds an answer from that address | What was sent, when, or how often |
+| `contacts` | The app's own cache holds an answer from that address | By itself, what was sent or how often |
 | `declares` | The app's files name the address | That it was contacted |
 | `requested` | The app asks for this permission, or this item is in place | That you allowed it, or that it ran |
 
@@ -147,7 +151,8 @@ analytics, attribution, profiling and session replay count.
 - **It runs nothing and changes nothing.** It only reads the files of your apps.
 - **It never reads** your browsing history, cookies, passwords or web pages.
 - **From an app's cache**, and only if you ask: who answered, the shape of
-  the address and the names of its fields. Never a page or a value.
+  the address and the names of its fields. Never a page. No value is kept; the
+  next release looks at one only to see whether it is empty.
 - **It writes two things**: the report, and a small cache that makes the next
   scan fast. Only your user account can read them.
 
@@ -157,7 +162,8 @@ A report lists the apps you use, so keep it private.
 ## What it cannot see
 
 - **Whether code runs.** It reads files. It does not watch apps.
-- **What is sent.** It sees no network traffic.
+- **What is sent.** It sees no network traffic. A cache keeps only
+  some requests, so none found does not prove that none was sent.
 - **Companies not on its list.** It knows 63 SDKs and services, and some code
   hides its name. An empty result does not mean an app is clean.
 - **What happens on a company's servers**, such as passing data on.

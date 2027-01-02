@@ -8,6 +8,7 @@ The short version is in the [README](../README.md). Every option is in
 | [Check every app on your Mac](#check-every-app-on-your-mac) | `exposure scan` |
 | [Check one app, before or after installing it](#check-one-app-before-or-after-installing-it) | `exposure scan` and the app's path |
 | [See which companies an app contacted, and who answers under its own domain](#see-which-companies-an-app-contacted-and-who-answers-under-its-own-domain) | `--app-cache` |
+| [See which kinds of data those requests carried](#see-which-kinds-of-data-the-requests-carried) | `--app-cache`; `--show-titles` for the page titles. **Next release** |
 | [See what an app set up outside itself](#see-what-an-app-set-up-outside-itself) | `--installed-items` |
 | [Check browser extensions](#check-browser-extensions) | `exposure scan`, or an extension's path |
 | [Scan an Android app](#scan-an-android-app) | `exposure scan` and the `.apk` or `.aab` file |
@@ -206,14 +207,17 @@ the next two ways ask for them.
 
 Electron apps, and other apps built on Chromium, keep an
 HTTP cache in your home folder. With `--app-cache` a scan also reads who
-answered each request that is stored there:
+answered each request that is stored there. This output is what `main`
+prints. The lines under `Sift`, from `The 2 requests` to `none was sent`, are
+in the **next release**: 0.3.0 does not print them, and words two other lines
+a little differently.
 
 ```console
 $ exposure scan Applications/Notes.app --app-cache --html notes.html
 exposure: scanned 1 app (3 files, 1221 bytes): 10 claims, 1 coverage note
 exposure: headline: 0 companies at contacts or above, 0 companies at contains, 0 apps with a third-party channel
 exposure: scope: the paths given and nothing else; the installed-app folders were not searched
-exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters, the DNS aliases and the names on the certificate, and never a page, a cookie, a header or the value of a parameter; a host is kept only if a rule names it or it is under the app's own domain
+exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under the app's own domain
 exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it)
 exposure: app caches: read 5 entries of 1 app
 exposure: beside the headline: 2 companies with a recorded connection, in categories the headline does not count
@@ -226,6 +230,24 @@ App
 Notes 3.1.0 (macOS app)
   Sift Science, Inc.
     Sift                 Fraud and bot detection   contacts, high
+      The 2 requests of this kind in the cache carried:
+        Account ID                  2 of 2
+        Partner's user ID           0 of 2
+        Session ID                  2 of 2
+        Browser ID                  2 of 2
+        Page title                  0 of 2 (sent empty in 2)
+        Page address                2 of 2
+        Page's host name            2 of 2
+        Address of the page before  0 of 2
+      And 12 of 15 kinds of data about the device and the browser: Browser name
+      and version; Plugins and file types; Language; Time zone; Screen and
+      window; Display and accessibility settings; Operating system; Processor
+      and memory; Touch support; Graphics card; Drawing, sound and arithmetic
+      tests; Storage and cookies allowed.
+      First request: 2026-12-28. Last request: 2026-12-30 (days in UTC).
+      Not explained by the rule: up to 2 fields of a request.
+      A cache keeps only some of the requests an app made, so none found here
+      does not prove that none was sent.
   FingerprintJS, Inc.
     Fingerprint          Fraud and bot detection   contains, medium
   Amazon Web Services, Inc.
@@ -245,7 +267,7 @@ Notes 3.1.0 (macOS app)
     Screen capture                                 contains, medium
 
 contains: the app ships the code; that does not show that it runs.
-contacts: the app's cache holds an answer from there; not what was sent.
+contacts: the app's cache has an answer from there; by itself not what was sent.
 Confidence is how direct the evidence is: high, medium or low.
 
 Not read
@@ -280,12 +302,41 @@ When the other name is under a domain no rule lists, the report says
 publisher's own.
 
 Of each cached answer the scan reads the host, the shape of the path, the
-names of the query parameters, the DNS aliases, and the name and
-organization on the certificate. It never reads a page, a cookie, a header
-or the value of a parameter, and a host that no rule names and that is not
-under the app's own domain is counted and forgotten. The option is off
+names of the query parameters and whether each was filled, the day of the
+request, the DNS aliases, and the name and organization on the certificate.
+It never reads a page, a cookie or a header. It looks at the value of a
+parameter only to see whether it is empty, and keeps none (0.3.0 does not
+look at it, nor at the day). A host that no rule names and that is not under
+the app's own domain is counted and forgotten. The option is off
 unless you give it, because a cache says what you did with an app, which an
 app's files do not. Details: [An app's own HTTP cache](scanning.md#an-apps-own-http-cache).
+
+## See which kinds of data the requests carried
+
+**Next release.** For a service whose rule explains the fields of its
+requests, `--app-cache` also says what the cached requests carried, as in the
+lines under `Sift` above: in how many of them each kind of data was filled,
+in how many its field was sent empty, and the days of the first and the last
+request. What each field means is taken from the company's own public script,
+which the rule cites; a field the script does not explain is counted and not
+guessed at. Today one rule does this: Sift's.
+
+Read it with two things in mind. The lines say what the requests carried,
+not what the company does with it. And a cache keeps only some of the
+requests an app made, so `0 of 2` does not prove that none was sent.
+
+The report never has the values themselves, only the counts. To see the page
+titles those requests carried, on your own screen:
+
+```sh
+exposure scan /Applications/YourApp.app --app-cache --show-titles
+```
+
+It prints a warning first, because a title can name a private chat or
+document: check what is shown before you share a screenshot. It shows titles
+and no other value, puts them in no report and no file, and refuses to run
+when its output is not a terminal. Details: [What the requests
+carried](scanning.md#what-the-requests-carried).
 
 ## See what an app set up outside itself
 

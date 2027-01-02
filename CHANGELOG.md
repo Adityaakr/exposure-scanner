@@ -4,6 +4,43 @@ All notable changes to `exposure` are listed here. The project follows
 [Semantic Versioning](https://semver.org); while the version is 0.x, a minor
 version can change commands, the report format or the evidence format.
 
+## Unreleased
+
+What the requests in an app's cache carried. 0.3.0 could say that an app
+reached a service, and not what it sent there. For a service whose own public
+script explains the fields of its requests, `--app-cache` now says which
+kinds of data the cached ones carried, in counts and never in values.
+
+### Added
+
+- **Which kinds of data cached requests carried** (`--app-cache`), for Sift
+  first: "Account ID 46 of 46, Page title 0 of 46", in the table, the HTML
+  report and the JSON report. It tells a field that was sent empty from one
+  that was not there, gives the days of the first and the last request from
+  the cache's own record, or says that they are unknown, and says how many
+  fields are not explained. Each kind has a sentence on what the company's
+  code puts there, and its rule cites the script. The grade stays `contacts`,
+  and the report says that a cache keeps only some requests, so that none
+  found does not prove that none was sent.
+- **`--show-titles`**, with `--app-cache`: prints the page titles those
+  requests carried on your own screen, after a warning that a title can be
+  private. It shows no other value, strips what could drive a terminal, puts
+  the titles in no report and no file, and is refused when standard output is
+  not a terminal.
+- `[[carried]]` in a rule: what the parameters of a vendor's request mean
+  ([rules/README.md](rules/README.md)).
+- `carried` in the proof of a JSON evidence record: optional, so the schema
+  stays `exposure-report/1`.
+
+### Changed
+
+- **What `--app-cache` reads.** It used to read the names of query parameters
+  and never their values. It now also looks at each value, in memory, to see
+  whether it is empty, and reads the day of the request. No value, and no
+  length of one, is printed, logged, cached or written. Every place that
+  described this says so now, the line a scan prints included.
+- The core rule pack is version 10.
+
 ## 0.3.0 (2027-01-02)
 
 What a scan misses when it only asks which SDKs an app ships: code that

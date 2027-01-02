@@ -145,8 +145,8 @@ report does: "ships", "may access", never "spies".
 ## Next release: how it is marked, and what to change at a release
 
 What is on `main` and not in the current release is marked in one way, with
-three class names and nothing else. Nothing is marked today: everything on
-`main` is in 0.3.0. For what is merged from now on:
+three class names and nothing else. Marked today: what cached requests
+carried, and `--show-titles`.
 
 | In the pages | What it is |
 |---|---|

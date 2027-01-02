@@ -21,7 +21,7 @@ on, so any statement in a report can be checked by hand against the app.
 | In the report | What it tells you |
 |---|---|
 | Grade `contains` (in words: ships) | The app ships the code: a class, a package, a framework or an endpoint literal is in its files. It proves presence, not use |
-| Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`. It shows that the service was reached, not what was sent |
+| Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`. It shows that the service was reached, and by itself not what was sent. **Next release:** for a service whose rule explains its requests, the finding adds [which kinds of data the cached ones carried](scanning.md#what-the-requests-carried) |
 | Grade `declares` | The app's own files name the endpoint, such as an update feed, or a tracking domain in a privacy manifest |
 | Grade `requested` | For what an app may access, such as the camera, your files or a job at login: the app asks for it. Whether you allowed it is not read |
 | Confidence | How direct the best evidence is: `high` for a name read from a table the app declares, `medium` for text found in the app's code or a binary, `low` for text inside a dependency or a resource |
@@ -32,7 +32,8 @@ on, so any statement in a report can be checked by hand against the app.
 > [!NOTE]
 > `contains` proves presence, not use. An app can ship code it never calls,
 > or code of a service that has been retired. Only `contacts` shows that a
-> service was reached, and it shows no more than that: not what was sent.
+> service was reached, and by itself it shows no more than that: not what was
+> sent.
 
 ## Claims
 
@@ -81,7 +82,7 @@ it was read. Four kinds of finding came with the scan of
 
 | Finding | Claim | Proof |
 |---|---|---|
-| A fraud, bot-detection or fingerprinting service | `channel` to an SDK, category `fraud_detection` | Like any SDK. With `--app-cache` also `cache_host` (the host of a cached answer, or a DNS alias stored with it) and `cache_param` (the names of a beacon's query parameters, with the host and the shape of the path as the example) |
+| A fraud, bot-detection or fingerprinting service | `channel` to an SDK, category `fraud_detection` | Like any SDK. With `--app-cache` also `cache_host` (the host of a cached answer, or a DNS alias stored with it) and `cache_param` (the names of a beacon's query parameters, with the host and the shape of the path as the example). When the rule explains the fields of that request, the `cache_param` proof also has `carried`: in how many of the requests each kind of data was, and on which days ([What the requests carried](scanning.md#what-the-requests-carried)) |
 | A third party behind a first-party name | `channel` to a host, category `cloaked_host`. The object is the domain that answers | `cache_alias` or `cache_certificate`: `token` is the app's own host, `example` the name that answers for it, such as `b-0.hexagon-cdn.com (Sift Science, Inc.)` |
 | Code that can inspect the device | `channel` to an SDK, category `device_inspection`, `company` null | The package, the name in a script, or the imported function, and the file it is in |
 | What an app set up outside its bundle | `access`, category `background` | `installed_item`: the file, from the home folder or the root of the disk on; for a Native Messaging manifest the extension id, and in `state` whether the browser and the extension are there |
@@ -106,8 +107,12 @@ service it never starts, or of a service that has been retired: AltTab still
 ships Microsoft App Center code, which Microsoft retired in 2025. Only
 `contacts` shows that a service was reached. The current build observes no
 traffic: a `contacts` record comes from the HTTP cache the app itself keeps,
-and says that an answer from that host was stored on this device, not when,
-how often or what was sent.
+and says that an answer from that host was stored on this device. By itself
+it does not say what was sent, and never how often: a cache keeps only some
+requests. For a vendor whose rule explains the fields of its requests, the
+report adds which kinds of data the cached ones carried and on which days
+they were made, without any value
+([What the requests carried](scanning.md#what-the-requests-carried)).
 
 **A capability is presence too.** A finding that an app's code can capture
 the screen or read the serial number is graded `contains` like any other
@@ -245,6 +250,24 @@ App
 Notes 3.1.0 (macOS app)
   Sift Science, Inc.
     Sift                 Fraud and bot detection   contacts, high
+      The 2 requests of this kind in the cache carried:
+        Account ID                  2 of 2
+        Partner's user ID           0 of 2
+        Session ID                  2 of 2
+        Browser ID                  2 of 2
+        Page title                  0 of 2 (sent empty in 2)
+        Page address                2 of 2
+        Page's host name            2 of 2
+        Address of the page before  0 of 2
+      And 12 of 15 kinds of data about the device and the browser: Browser name
+      and version; Plugins and file types; Language; Time zone; Screen and
+      window; Display and accessibility settings; Operating system; Processor
+      and memory; Touch support; Graphics card; Drawing, sound and arithmetic
+      tests; Storage and cookies allowed.
+      First request: 2026-12-28. Last request: 2026-12-30 (days in UTC).
+      Not explained by the rule: up to 2 fields of a request.
+      A cache keeps only some of the requests an app made, so none found here
+      does not prove that none was sent.
   FingerprintJS, Inc.
     Fingerprint          Fraud and bot detection   contains, medium
   Amazon Web Services, Inc.
@@ -265,7 +288,7 @@ Notes 3.1.0 (macOS app)
   Permissions: 2 (Background program at login, Link to browser extensions)
 
 contains: the app ships the code; that does not show that it runs.
-contacts: the app's cache holds an answer from there; not what was sent.
+contacts: the app's cache has an answer from there; by itself not what was sent.
 Confidence is how direct the evidence is: high, medium or low.
 
 Not read
@@ -277,6 +300,7 @@ Not read
 |---|---|
 | The app | Its name and version, and what it is: a macOS app, an Android app, or a browser extension and the browser it is in. Two listed apps of one kind with the same name and version also show their app ids, and two builds of one app the start of each build's digest instead. A name and an id too long for one line take a line each. |
 | A company | A company whose code or servers were found in the app; the app's own publisher is marked `(publishes this app)`. Under it, one row per finding: what was found, its category, its [grade](#grades) and its confidence. |
+| What requests carried | Under a service whose requests the cache holds and whose rule explains their fields: in how many of those requests each kind of data about the person and the page was filled, and in how many it was there and empty; which kinds about the device were in any of them; the days of the first and the last request; and how many fields are not explained. `--table-only` has a line for every kind. Only in a scan with `--app-cache`. |
 | Behind a first-party name | One row per host under the app's own domain that a name under another domain answers for. Under the row, a sentence with that name, the name on the certificate where one was read, and the company behind it when the rule pack lists one. When it lists none, the sentence says that who runs the domain is not known to the report and that it may be the publisher's own. These rows exist only in a scan with `--app-cache`. |
 | Code that can inspect the device | One row per kind of inspection the app's code is able to do, with its grade and confidence. It names no company, and `contains` means the code is there, not that it runs. |
 | No company named | Components, hosts no rule lists and tracking domains the app declares. |
@@ -353,7 +377,7 @@ app, so the page is built to stay inert whatever they hold:
 | Every value is escaped | The writer takes markup only as text that is part of the program. Any other string can enter as character data alone, escaped. An attribute value is fixed text, or an anchor made of a hash; no string from a file can be one. |
 | No script | The page holds none, and its content security policy, `default-src 'none'`, allows none. |
 | Nothing is loaded | No image, no font, no link that leaves the page. The one stylesheet is in the page, and the policy admits it by its hash, so an inline style or a second stylesheet would not apply. |
-| The same bytes | No date, no device name, no path outside an app, and no path you gave. The same evidence, rule pack and scope give the same file. |
+| The same bytes | Not when it was made, no device name, no path outside an app, and no path you gave. The same evidence, rule pack and scope give the same file. |
 
 Where a scan looked is not evidence about any app, so no record holds it.
 The JSON report carries it beside the evidence, in its `scope` field, as
@@ -365,7 +389,8 @@ where the scan looked. A JSON report saved before a field existed is
 still read; its page says that the scope is not on record.
 
 The format is still `exposure-report/1`. What this added is additive: the
-optional fields `also_read` and, in a record's proof, `state`; and new
+optional fields `also_read` and, in a record's proof, `state` and
+`carried`; and new
 values of existing fields (matchers, collectors, regions, categories,
 permissions, kinds of subject, and reasons of a `coverage` record). A
 program that reads a report should pass over a value it does not know.
