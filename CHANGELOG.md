@@ -44,8 +44,15 @@ kinds of data the cached ones carried, in counts and never in values.
   its own network addresses, "Installed app and running process listing" of one
   that only lists windows, and "Keyboard and mouse monitoring" of one that only
   asks whether a key is down. There are now fourteen names in place of eight,
-  one for each ability, and each rests on its own markers. In a comparison with
-  a report of 0.3.0 the old names show as removed and the new ones as added.
+  one for each ability, and each rests on its own markers.
+  `sdk/capability-network-scan` is gone. New ids, all `sdk/capability-...`:
+  `bluetooth-lookup`, `installed-app-lookup`, `key-state`,
+  `local-network-discovery`, `network-interfaces`, `wifi-lookup` and
+  `window-list`. Three ids stay under a new name: `input-monitoring` ("Input
+  monitoring outside the app"), `process-list` ("Running program listing") and
+  `browser-fingerprint` ("Device detail readout in a page"). `exposure diff`
+  goes by id: against a report of 0.3.0 a new id shows as added, and an old
+  one as removed only when the app has nothing left under it.
 - The core rule pack is version 10.
 
 ## 0.3.0 (2027-01-02)
