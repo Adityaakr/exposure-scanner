@@ -84,7 +84,7 @@ Keep its wording when you pass a finding on. These are rules, not style.
 ## Install and check
 
 Ask the person before you install or upgrade anything. The supported lines
-(details: [README, Install](README.md#install)):
+(details: [docs/install.md](docs/install.md)):
 
 ```sh
 # Homebrew, macOS or Linux: the latest release's ready-made binary
@@ -107,7 +107,7 @@ release, carries for the machine, in seconds. The other lines build from
 source, which takes a minute or two and needs a compiler (Homebrew brings its
 own). [`install.sh`](install.sh) installs the binary without Homebrew, into
 `~/.local/bin`, after checking it against the release's checksums and
-without `sudo`. Both are in [README, Install](README.md#install), with the
+without `sudo`. Both are in [docs/install.md](docs/install.md), with the
 steps to download and check a binary by hand. Do not pipe the installer
 into a shell on a person's machine without asking: offer to show it first.
 
@@ -699,7 +699,7 @@ can show.
 - **The advice is not in the JSON report**, and company names are not
   either.
 
-More: [README, Limits](README.md#limits-what-a-device-side-scan-cannot-see),
+More: [docs/privacy.md, Limits](docs/privacy.md#limits-what-a-device-side-scan-cannot-see),
 [docs/hidden-modules.md](docs/hidden-modules.md#what-is-not-covered),
 [docs/threat-model.md](docs/threat-model.md#what-is-not-protected).
 
@@ -766,6 +766,7 @@ Rules a change must keep, most of them enforced by CI:
 | `rules/core` | Rule sources: `sdk/*.toml`, `entities.toml`, `fixes.toml` ([`rules/README.md`](rules/README.md)) |
 | `rules/dist` | The compiled, signed pack built into the binary |
 | `tests/fixtures` | Synthetic apps and their committed reports |
+| `README.md`, `docs/guide.md`, `docs/commands.md`, `docs/install.md`, `docs/privacy.md` | For people: the short start, every way to use it with real output, every option, how to install and check a download, what is never read and the limits |
 | `docs/report.md` | Claims, grades, the headline, the table, the HTML page |
 | `docs/scanning.md` | What each collector reads, coverage notes, the results cache, the rule pack |
 | `docs/architecture.md`, `docs/threat-model.md`, `docs/testing.md` | How it is built, what it protects, how it is tested |

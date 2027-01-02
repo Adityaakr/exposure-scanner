@@ -1,7 +1,17 @@
 # Roadmap
 
-Which platforms are supported now is in the README, under
-[Platforms](../README.md#platforms). These are the milestones.
+## Platforms
+
+| Platform | Status |
+|---|---|
+| macOS on Apple silicon | First supported platform. Installed apps are found automatically. Tested in CI on every merge and nightly. |
+| Linux | The CI platform for the portable core: every check runs there on every change. Scans the paths you name. |
+| Android packages (`.apk`) and app bundles (`.aab`) | Scanned by path on any OS. |
+| Browser extensions | Chromium-family browsers and Firefox: found automatically in your profiles on macOS, scanned by path elsewhere. |
+| Phones, iOS exports, browser history | Milestone 2. |
+| Windows | Not planned yet. |
+
+## Milestones
 
 | Milestone | Ships | Status |
 |---|---|---|

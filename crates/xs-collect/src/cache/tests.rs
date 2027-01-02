@@ -444,19 +444,24 @@ fn a_pipe_in_the_place_of_an_entry_does_not_stop_the_scan() {
     assert_same(&lab, &cache, APPS);
 }
 
-/// The latest time any file of the apps was touched, in seconds.
-fn newest(dir: &Path) -> i64 {
-    let mut newest = i64::MIN;
+/// When each file of the apps was last touched, in seconds.
+fn times(dir: &Path) -> Vec<i64> {
+    let mut found = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
         let entry = entry.unwrap();
         let metadata = entry.metadata().unwrap();
-        newest = if metadata.is_dir() {
-            newest.max(self::newest(&entry.path()))
+        if metadata.is_dir() {
+            found.extend(times(&entry.path()));
         } else {
-            newest.max(metadata.mtime()).max(metadata.ctime())
-        };
+            found.push(metadata.mtime().max(metadata.ctime()));
+        }
     }
-    newest
+    found
+}
+
+/// The latest time any file of the apps was touched, in seconds.
+fn newest(dir: &Path) -> i64 {
+    times(dir).into_iter().max().unwrap()
 }
 
 /// A change made in the same tick of the clock as the listing could leave
@@ -464,8 +469,16 @@ fn newest(dir: &Path) -> i64 {
 /// [`SETTLE_SECONDS`] of the scan is read and not stored.
 #[test]
 fn a_result_is_stored_only_once_the_app_has_settled() {
-    let lab = Lab::new();
-    let touched = newest(&lab.apps());
+    // All the apps written in one second: one written in the second before
+    // the newest settles a second before it, and is rightly stored.
+    let (lab, touched) = loop {
+        let lab = Lab::new();
+        let mut times = times(&lab.apps());
+        times.dedup();
+        if let [touched] = times[..] {
+            break (lab, touched);
+        }
+    };
     for too_early in [touched - 100, touched, touched + SETTLE_SECONDS] {
         let cache = lab.cache_at(too_early, &lab.pack);
         assert_same(&lab, &cache, 0);

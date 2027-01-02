@@ -177,7 +177,7 @@ fn asar(files: &[(&str, &[u8])]) -> Vec<u8> {
 
 /// One account on one Mac, with the app `com.example.notes` on it.
 struct Machine {
-    _dir: tempfile::TempDir,
+    _dir: Option<tempfile::TempDir>,
     home: PathBuf,
     app: PathBuf,
 }
@@ -185,11 +185,17 @@ struct Machine {
 impl Machine {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
+        let machine = Self::at(dir.path());
+        Self { _dir: Some(dir), ..machine }
+    }
+
+    /// The machine in the folder `base`, which outlives it.
+    fn at(base: &Path) -> Self {
         // The real path: a program a job file names is compared with it.
-        let base = fs::canonicalize(dir.path()).unwrap();
+        let base = fs::canonicalize(base).unwrap();
         let (home, app) = (base.join("home"), base.join("Applications/Notes.app"));
         fs::create_dir_all(&home).unwrap();
-        let machine = Self { _dir: dir, home, app };
+        let machine = Self { _dir: None, home, app };
         machine.install();
         machine.use_the_app();
         machine.set_up_outside();
@@ -307,6 +313,15 @@ impl Machine {
         let report = serde_json::from_slice(&fs::read(&json).unwrap()).unwrap();
         (output, report, fs::read_to_string(&html).unwrap())
     }
+}
+
+/// With `EXPOSURE_MACHINE` set, leaves the machine in that folder:
+/// `docs/images/make.mjs` takes the README's pictures of it.
+#[test]
+fn the_machine_is_left_where_the_pictures_ask_for_it() {
+    let Some(folder) = std::env::var_os("EXPOSURE_MACHINE") else { return };
+    fs::create_dir_all(&folder).unwrap();
+    Machine::at(Path::new(&folder));
 }
 
 fn claim<'a>(report: &'a Report, object: &str) -> &'a Claim {

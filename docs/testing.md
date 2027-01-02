@@ -40,8 +40,8 @@ Tests that scan real apps need them in a local cache folder and pass with a
 notice without it; see [`tests/fixtures/README.md`](../tests/fixtures/README.md).
 `cargo xtask fixtures negatives --dir DIR --all` fetches the negative corpus.
 
-How a build is checked to be the one its source gives is in the README, under
-[Releases and verifying a build](../README.md#releases-and-verifying-a-build).
+How a build is checked to be the one its source gives is in
+[Releases and verifying a build](install.md#releases-and-verifying-a-build).
 
 ## What runs where
 

@@ -4,13 +4,59 @@ The scanner is a one-way pipeline. Collectors read the disk and emit
 evidence; pure functions turn evidence into claims; a renderer turns claims
 into a report.
 
+- [How it works](#how-it-works)
 - [Pipeline](#pipeline)
 - [Crates](#crates)
+- [Rule packs](#rule-packs)
 - [Reading files](#reading-files)
 - [Scheduling](#scheduling)
 - [Performance](#performance)
 - [How each property is enforced](#how-each-property-is-enforced)
 - [Controls against false positives](#controls-against-false-positives)
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Apps on disk<br/>.app bundles, Electron apps,<br/>.apk and .aab files, browser extensions"] --> COL
+    subgraph COL["Collectors (read only)"]
+        direction TB
+        M["macOS: Mach-O, Info.plist,<br/>code signature, privacy manifests"]
+        EL["Electron: asar archive,<br/>npm packages, scripts"]
+        AN["Android: zip, DEX, manifest,<br/>resource table (APK and bundle)"]
+        BX["Browser extensions:<br/>manifest.json"]
+    end
+    RP[("Signed rule pack<br/>89 rules, company map")] --> MT
+    COL --> MT["Matchers<br/>literal tokens with boundaries"]
+    MT --> EV[("Evidence set<br/>records keyed by SHA-256")]
+    COL -- "permissions, declared hosts" --> EV
+    CA[("Results cache<br/>private, deletable")] -. "unchanged apps<br/>are not read again" .-> EV
+    EV --> RS["Resolver<br/>company, vendor, party, grade"]
+    RP --> RS
+    RS --> CL[("Claims")]
+    CL --> REP["Report<br/>HTML and JSON"]
+```
+
+1. **Collect.** Collectors find the apps, read every file once in bounded
+   windows, hash it, and parse the parts that name code: binary headers,
+   class tables, manifests, archives. Each parser takes a byte slice and stops
+   at fixed budgets. An app that has not changed since the last scan is not
+   read again: its records come from a private results cache.
+2. **Match.** Matchers compiled from the rule pack look for literal tokens,
+   each with a boundary rule, and record every hit as an evidence record.
+   Controls such as scope labels, a breadth guard and distinct-token minimums
+   keep coincidental hits out.
+3. **Resolve.** Pure functions turn evidence into claims: which company
+   operates the SDK, who publishes the app, whether the channel is first or
+   third party, and the highest grade the evidence supports.
+4. **Report.** The claims and every record they cite are written as an HTML
+   page grouped by company, a JSON document, or both. The page holds no
+   script and loads nothing, so it stays inert whatever an app's names
+   contain.
+
+Everything before the evidence set touches the file system; everything after
+it is a pure function. That split is enforced by the crate layout (see
+[Crates](#crates)).
 
 ## Pipeline
 
@@ -83,6 +129,25 @@ flowchart TD
 
 `fuzz/` holds the fuzz targets. It is a workspace of its own, because it
 needs a nightly toolchain and the libFuzzer runtime.
+
+## Rule packs
+
+A rule is data: lists of literal tokens per kind of witness, tied to one
+company and one category. Every token cites a source that shows the literal
+in the SDK's own code or its vendor's documentation.
+
+```mermaid
+flowchart LR
+    S["rules/core/*.toml<br/>(edit these)"] -- "cargo xtask pack compile<br/>lints" --> P["rules/dist/core.pack.json<br/>(canonical JSON)"]
+    P -- "cargo xtask pack sign<br/>maintainer key" --> G["core.pack.json.minisig"]
+    P --> B["built into the exposure binary,<br/>signature checked on load"]
+    G --> B
+```
+
+To add or change a rule, follow
+[Adding or changing a rule](../CONTRIBUTING.md#adding-or-changing-a-rule). The
+rule format, the boundaries, the lints and advice on choosing tokens are
+in [`rules/README.md`](../rules/README.md).
 
 ## Reading files
 

@@ -91,7 +91,7 @@
         <div class="code" data-copy><pre><span class="p">$ </span>curl --proto '=https' --tlsv1.2 -fsSLO https://github.com/Adityaakr/exposure-scanner/releases/latest/download/install.sh
 <span class="p">$ </span>less install.sh
 <span class="p">$ </span>sh install.sh</pre></div>
-        <p>It downloads the binary for your machine and the release's <code>SHA256SUMS</code>, stops unless the two match, and puts <code>exposure</code> in <code>~/.local/bin</code>. It never uses <code>sudo</code> and changes no shell profile: if that folder is not on your <code>PATH</code>, it tells you the line to add. The checksum catches a damaged or swapped download, not a release that was itself tampered with. The Mac binaries are not notarized by Apple. <a href="https://github.com/Adityaakr/exposure-scanner#install">The same steps by hand</a>.</p>
+        <p>It downloads the binary for your machine and the release's <code>SHA256SUMS</code>, stops unless the two match, and puts <code>exposure</code> in <code>~/.local/bin</code>. It never uses <code>sudo</code> and changes no shell profile: if that folder is not on your <code>PATH</code>, it tells you the line to add. The checksum catches a damaged or swapped download, not a release that was itself tampered with. The Mac binaries are not notarized by Apple. <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/install.md">The same steps by hand</a>.</p>
 
         <h3>From source <span class="planned today">Works today</span></h3>
         <p>On a Mac with Apple silicon, or on Linux:</p>
@@ -394,7 +394,7 @@ exposure --help | --version</pre></div>
         <h2 id="verify-title">Verify a build</h2>
         <p>Two clean builds of one commit give the same binary, byte for byte. From a clone, this exports the commit twice to two folders, builds each in release mode, and compares the two binaries. CI runs it nightly on macOS and Linux.</p>
         <div class="code" data-copy><pre><span class="p">$ </span>cargo xtask repro</pre></div>
-        <p>A build on another machine of the same kind gives the same bytes with the same toolchain, target and cargo home folder. To check a downloaded binary against its source, <a href="https://github.com/Adityaakr/exposure-scanner#releases-and-verifying-a-build">build the release again</a>.</p>
+        <p>A build on another machine of the same kind gives the same bytes with the same toolchain, target and cargo home folder. To check a downloaded binary against its source, <a href="https://github.com/Adityaakr/exposure-scanner/blob/main/docs/install.md#releases-and-verifying-a-build">build the release again</a>.</p>
       </section>
 
       <section id="uninstall" aria-labelledby="uninstall-title">

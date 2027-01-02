@@ -76,6 +76,14 @@ Between steps 1 and 2 the formula names a tag that does not exist yet, so
 tag as soon as the pull request is merged. Between steps 2 and 4 Homebrew
 builds the new tag from source, as it did for every release up to v0.2.0.
 
+The pictures in the README are made from the code, by one command that needs
+Node 22 and Chrome. Run it when the output or the report page has changed, and
+look at each picture before you commit it:
+
+```sh
+node docs/images/make.mjs
+```
+
 The website describes the current release: `site/README.md` says what to
 change there in step 1, and [deploy.md](deploy.md) how to publish it after
 step 3.

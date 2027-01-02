@@ -6,6 +6,7 @@ of its canonical text, and the **claims** derived from that evidence. The
 HTML report is the same content laid out for reading, grouped by company. Every claim cites the records it rests
 on, so any statement in a report can be checked by hand against the app.
 
+- [At a glance](#at-a-glance)
 - [Claims](#claims)
 - [Grades](#grades)
 - [Whose it is](#whose-it-is)
@@ -14,6 +15,24 @@ on, so any statement in a report can be checked by hand against the app.
 - [Access claims](#access-claims)
 - [The HTML report](#the-html-report)
 - [What you can do](#what-you-can-do)
+
+## At a glance
+
+| In the report | What it tells you |
+|---|---|
+| Grade `contains` (in words: ships) | The app ships the code: a class, a package, a framework or an endpoint literal is in its files. It proves presence, not use |
+| Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`. It shows that the service was reached, not what was sent |
+| Grade `declares` | The app's own files name the endpoint, such as an update feed, or a tracking domain in a privacy manifest |
+| Grade `requested` | For what an app may access, such as the camera, your files or a job at login: the app asks for it. Whether you allowed it is not read |
+| Confidence | How direct the best evidence is: `high` for a name read from a table the app declares, `medium` for text found in the app's code or a binary, `low` for text inside a dependency or a resource |
+| Proof | Every finding cites its evidence records: the marker that was found, the file or table it was found in, and how often. In the HTML report they are under each finding; in JSON, each id under `evidence` is a record in the same file |
+| Coverage note | Something the scan could not read or did not understand, with the reason, such as `skipped`, `unreadable` or `unrecognized`, `compiled_script`. It is never passed off as "nothing found" |
+| Headline | Three counts and no score. They count findings in five categories only, listed under [The headline](#the-headline) |
+
+> [!NOTE]
+> `contains` proves presence, not use. An app can ship code it never calls,
+> or code of a service that has been retired. Only `contacts` shows that a
+> service was reached, and it shows no more than that: not what was sent.
 
 ## Claims
 
