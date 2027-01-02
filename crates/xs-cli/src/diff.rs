@@ -277,7 +277,9 @@ pub(crate) fn compare<'a>(old: &'a Report, new: &'a Report) -> Diff<'a> {
 }
 
 /// What one of the two scans read and the other did not: what each was asked
-/// to read, where it looked, and the parts only one of them could not read.
+/// to read, where it looked, and the parts each could not read that are not a
+/// gap of the other in the same words. Such a part can lie inside a larger gap
+/// of the other, so the line does not say that only one scan missed it.
 fn reads_differ(old: &Report, new: &Report) -> Vec<String> {
     let mut lines = Vec::new();
     for kind in AlsoRead::ALL {
@@ -325,7 +327,7 @@ fn reads_differ(old: &Report, new: &Report) -> Vec<String> {
             named.push(apps(unread_apps));
         }
         if !named.is_empty() {
-            lines.push(format!("only the {which} one could not read {}", named.join(", ")));
+            lines.push(format!("the {which} one could not read {}", named.join(", ")));
         }
     }
     lines

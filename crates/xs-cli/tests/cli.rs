@@ -17,10 +17,10 @@ use std::process::{Command, Output};
 
 use common::report_options;
 use xs_model::record::{
-    Browser, Collector, CoverageReason, CoverageRecord, CoverageStatus, Grade, Record, Subject,
-    SubjectKind, V1,
+    ArtifactRecord, Browser, Collector, CoverageReason, CoverageRecord, CoverageStatus, Facts,
+    Grade, Record, Subject, SubjectKind, V1,
 };
-use xs_model::{Confidence, Headline, Party, Report, SubjectDigest};
+use xs_model::{Confidence, Headline, Party, Report, Sha256Digest, SubjectDigest};
 
 const FIXTURE: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/macos/Skeleton.app");
@@ -1265,9 +1265,8 @@ fn diff_says_when_only_one_scan_could_look_into_a_folder() {
     mode(0o700);
     let (_, open, _) = scan_all(dir.path(), out.path(), &[]);
 
-    let line = |which| {
-        vec![format!("only the {which} one could not read folders in a folder that was given")]
-    };
+    let line =
+        |which| vec![format!("the {which} one could not read folders in a folder that was given")];
     assert_eq!(compared(&shut, &open), (false, [2, 0], Some(3), line("old")));
     assert_eq!(compared(&open, &shut), (false, [0, 2], Some(0), line("new")));
     assert_eq!(compared(&shut, &shut), (true, [0, 0], Some(0), vec![]));
@@ -1299,8 +1298,8 @@ fn diff_says_when_only_one_scan_could_look_into_a_folder() {
 #[test]
 fn diff_says_when_only_one_scan_could_read_a_browser() {
     let open: Report = serde_json::from_str(&scan(&[Path::new(FIXTURE)], 1)).unwrap();
-    let unread = |reason, count| {
-        let mut report = open.clone();
+    let unread_in = |report: &Report, reason, count| {
+        let mut report = report.clone();
         let note = CoverageRecord {
             v: V1,
             collector: Collector::BrowserExtension,
@@ -1320,10 +1319,54 @@ fn diff_says_when_only_one_scan_could_read_a_browser() {
         report.evidence.insert(Record::Coverage(note)).unwrap();
         report
     };
+    let unread = |reason, count| unread_in(&open, reason, count);
     let shut = unread(CoverageReason::NoPrivilege, 1);
-    let line =
-        |which| vec![format!("only the {which} one could not read Google Chrome's extensions")];
+    let line = |which| vec![format!("the {which} one could not read Google Chrome's extensions")];
     assert_eq!(compared(&shut, &open), (false, [0, 0], Some(0), line("old")));
     assert_eq!(compared(&open, &shut), (false, [0, 0], Some(0), line("new")));
     assert!(compared(&shut, &unread(CoverageReason::Unreadable, 2)).0);
+
+    // One scan read some of the browser's extensions and the other none, so
+    // neither is said to be the only one that missed some.
+    let mut with_extension = open.clone();
+    let extension = Subject {
+        kind: SubjectKind::Extension,
+        platform: Browser::Chrome.platform(),
+        id: String::from("abcdefghijklmnopabcdefghijklmnop"),
+        version: None,
+        digest: SubjectDigest::Bundle(Sha256Digest::of(b"made up")),
+    };
+    let artifact = ArtifactRecord {
+        v: V1,
+        collector: Collector::BrowserExtension,
+        subject: extension.clone(),
+        facts: Facts { browser: Some(Browser::Chrome), files_scanned: 1, ..Facts::default() },
+    };
+    with_extension.evidence.insert(Record::Artifact(artifact)).unwrap();
+    let partly = unread_in(&with_extension, CoverageReason::NoPrivilege, 1);
+    let lines = |old: &str, new: &str| {
+        vec![
+            format!("the old one could not read {old}"),
+            format!("the new one could not read {new}"),
+        ]
+    };
+    let (some, all) = ("some of Google Chrome's extensions", "Google Chrome's extensions");
+    assert_eq!(compared(&partly, &shut), (false, [0, 0], Some(0), lines(some, all)));
+    assert_eq!(compared(&shut, &partly), (false, [0, 0], Some(0), lines(all, some)));
+
+    // The same for one extension that could not be read.
+    let mut one = open.clone();
+    let note = CoverageRecord {
+        v: V1,
+        collector: Collector::BrowserExtension,
+        subject: Subject { digest: SubjectDigest::Unread, ..extension },
+        status: CoverageStatus::Skipped,
+        reason: CoverageReason::Unreadable,
+        location: None,
+        bytes: None,
+        count: 1,
+    };
+    one.evidence.insert(Record::Coverage(note)).unwrap();
+    assert_eq!(compared(&one, &shut), (false, [0, 0], Some(0), lines("1 extension", all)));
+    assert_eq!(compared(&shut, &one), (false, [0, 0], Some(0), lines(all, "1 extension")));
 }
