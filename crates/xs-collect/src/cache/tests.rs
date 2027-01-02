@@ -57,11 +57,11 @@ fn pack(sha256: Sha256Digest) -> Pack {
         matchers: BTreeMap::from([
             (
                 MatcherKind::AppleFramework,
-                vec![Token { lit: "Sentry.framework".into(), at: Boundary::Exact }],
+                vec![Token { lit: "Sentry.framework".into(), at: Boundary::Exact, alone: true }],
             ),
             (
                 MatcherKind::AndroidClassPrefix,
-                vec![Token { lit: "io.sentry.".into(), at: Boundary::Prefix }],
+                vec![Token { lit: "io.sentry.".into(), at: Boundary::Prefix, alone: true }],
             ),
         ]),
         min_distinct: BTreeMap::new(),

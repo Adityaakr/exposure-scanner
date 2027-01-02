@@ -633,6 +633,9 @@ fn eight_companies_in_one_cache_are_all_named() {
         ("widget.intercom.io", "sdk/intercom"),
         ("api.amplitude.com", "sdk/amplitude"),
         ("edge.fullstory.com", "sdk/fullstory"),
+        ("browser.sentry-cdn.com", "sdk/sentry"),
+        ("websdk.appsflyersdk.com", "sdk/appsflyer"),
+        ("websdk-recording.uxcam.com", "sdk/uxcam"),
     ];
     // Pages a person opens, on domains of the same companies.
     let pages = ["www.facebook.com", "www.linkedin.com", "www.bing.com", "app.posthog.com"];
@@ -661,7 +664,10 @@ fn eight_companies_in_one_cache_are_all_named() {
         assert!(pages.iter().all(|host| !text.contains(host)));
     }
     // Those four, and the one site the machine holds from the start.
-    assert!(told.contains("app caches: 5 other hosts in 1 cache that no rule names"), "{told}");
+    assert!(
+        told.contains("app caches: 5 other hosts in 1 cache that no rule names for a cache"),
+        "{told}"
+    );
     assert!(words(&page).contains("Counted, not listed"));
     assert!(words(&page).contains("a page may have asked for it"));
 }
@@ -721,6 +727,28 @@ fn a_catalogue_of_third_parties_in_a_script_names_nobody() {
     assert!(words(&page).contains("Read, set aside"));
 }
 
+/// A content policy names the hosts a page may load from. Three fraud services
+/// stand bare in this one, Turnstile's among them, and the app ships none.
+#[test]
+fn a_content_policy_with_the_turnstile_host_names_nobody() {
+    let machine = Machine::new();
+    let policy = "const csp=\"frame-src https://js.hcaptcha.com \
+                  https://client-api.arkoselabs.com https://challenges.cloudflare.com;\";";
+    write(
+        &machine.app.join("Contents/Resources/app.asar"),
+        asar(&[("main.js", policy.as_bytes())]),
+    );
+    let (_, report, _) = machine.scan(&[]);
+    let found = objects(&report);
+    for named in ["sdk/hcaptcha", "sdk/arkose", "sdk/cloudflare-turnstile"] {
+        assert!(!found.contains(&named), "{named}");
+    }
+    let lists = report.evidence.iter().filter(|(_, record)| {
+        matches!(record, Record::Coverage(note) if note.reason == CoverageReason::HostList)
+    });
+    assert_eq!(lists.count(), 1);
+}
+
 /// Text that names many companies is set aside whole, and with it the names
 /// of code that can inspect the device. The page says so beside each of the
 /// two files, so that no finding does not read as nothing there.
@@ -730,7 +758,7 @@ fn a_note_on_text_set_aside_says_that_device_inspection_is_left_out_too() {
     let hosts = [
         "cdn.arkoselabs.com",
         "m.castle.io",
-        "challenges.cloudflare.com/turnstile",
+        "challenges.cloudflare.com",
         "api.fpjs.io",
         "js.hcaptcha.com",
         "client.perimeterx.net",

@@ -150,6 +150,13 @@ folder name. The other three are searched for inside a value or in the bytes
 of a file. Write a `host` token so that it starts and ends with a letter or a
 digit: one that starts or ends with a dot cannot sit on a hostname boundary.
 
+A content token may end with `alone = false`, as in
+`{ lit = "challenges.cloudflare.com", at = "host", alone = false }`. It never
+makes a finding, and meets no `min_distinct`. Its company still counts when a
+file is checked for being a list of hosts (eight companies, or three fraud and
+bot-detection companies named bare). Use it for a host that lists name as
+often as code does, beside a token that is evidence.
+
 `min_distinct = { macho_token = 2 }` in a `[match]` table says that at least
 two different `macho_token` tokens of the rule must hit in one file before
 any of them counts.
@@ -198,7 +205,10 @@ fetched from there on this device.
 - Name only hosts that serve a script or take a beacon. An app that shows web
   pages caches them too, so a host a person opens, such as
   `www.facebook.com` or a vendor's sign-in page, would name the vendor for a
-  visit to its site.
+  visit to its site. Leave out a host that only takes POST requests, which
+  a cache does not keep, and one that serves another product too. Which rules
+  have no `cache_host`, and why, is in
+  [What a scan reads](../docs/scanning.md#an-apps-own-http-cache).
 - A `cache_host` token may be a bare registrable domain, unlike a content
   token: it is compared with a hostname, not searched for in a binary.
 - `cache_param` recognises a beacon by its shape, on any host, also one

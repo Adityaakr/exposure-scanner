@@ -3,6 +3,8 @@ name = "Sentry"
 entity = "sentry"
 category = "crash_reporting"
 sources = [
+    "https://docs.sentry.io/platforms/javascript/install/cdn/",
+    "https://docs.sentry.io/platforms/javascript/install/loader/",
     "https://raw.githubusercontent.com/getsentry/sentry-java/main/sentry/src/main/java/io/sentry/Sentry.java",
     "https://raw.githubusercontent.com/getsentry/sentry-java/main/sentry-android-core/src/main/AndroidManifest.xml",
     "https://raw.githubusercontent.com/getsentry/sentry-java/main/sentry-android-core/build.gradle.kts",
@@ -31,6 +33,7 @@ npm_package = ["@sentry/browser", "@sentry/electron", "@sentry/node", "@sentry/r
 apple_framework = ["Sentry.framework"]
 macho_objc_class = ["SentryHub", "SentryHubInternal", "SentrySDK", "SentrySDKInternal"]
 content_literal = [{ lit = "sentry.javascript.", at = "word" }]
+cache_host = ["browser.sentry-cdn.com", "js.sentry-cdn.com"]
 
 # Logseq 2.0.2 for macOS on Apple silicon bundles this SDK into `js/main.js`
 # of its `app.asar` (project spec, spike results).

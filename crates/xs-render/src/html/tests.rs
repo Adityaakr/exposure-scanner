@@ -39,7 +39,7 @@ fn layer() -> Layer {
         notes: notes.iter().map(|&note| note.into()).collect(),
         matchers: BTreeMap::from([(
             MatcherKind::AppleFramework,
-            vec![Token { lit: format!("{name}.framework"), at: Boundary::Exact }],
+            vec![Token { lit: format!("{name}.framework"), at: Boundary::Exact, alone: true }],
         )]),
         min_distinct: BTreeMap::new(),
         carried: vec![],

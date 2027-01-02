@@ -105,8 +105,10 @@ parameters, the DNS aliases and the name and organization on the certificate.
 It never reads a page, a cookie or a header. **Next release:** it also reads
 the day of the request, and looks at the value of a parameter, in memory,
 only to see whether it is empty. It keeps none. A host
-is kept in the report only if a rule names it or it is under the app's own
-domain; every other host is counted and forgotten. From this come findings at
+is kept in the report only if a rule names it or it is under a domain of the
+app's own: the one its app id spells and, in the **next release**, those its
+code signature names. The other hosts are counted: the report says how many
+there were, and never which (**next release**). From this come findings at
 grade `contacts`, and the finding "Third party behind a first-party name". It
 is off unless given, because a cache says what you did with an app, which an
 app's files do not.

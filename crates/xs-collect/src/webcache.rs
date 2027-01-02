@@ -67,8 +67,8 @@
 //!   when something else agrees with it: see [`certificate_agrees`].
 //!
 //! The app's own domain is the one its app id spells backwards
-//! (`com.example.app` gives `example.com`). An app whose id spells no
-//! domain has no host of its own here.
+//! (`com.example.app` gives `example.com`), and so are those its code
+//! signature names.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;

@@ -69,7 +69,7 @@ fn bundle(parent: &Path, main: &[u8], extra: &str) -> PathBuf {
 fn rule(id: &str, tokens: &[(MatcherKind, &str, Boundary)]) -> Rule {
     let mut matchers: BTreeMap<MatcherKind, Vec<Token>> = BTreeMap::new();
     for &(matcher, literal, at) in tokens {
-        matchers.entry(matcher).or_default().push(Token { lit: literal.into(), at });
+        matchers.entry(matcher).or_default().push(Token { lit: literal.into(), at, alone: true });
     }
     Rule {
         id: id.into(),

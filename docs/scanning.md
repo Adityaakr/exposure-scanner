@@ -536,13 +536,14 @@ parts that hold a digit and long parts taken out:
 `s-cdn.example.com/images/<n>.gif`. A short part made of letters stays,
 and so would a user name such as `first-last` or `first.last`; a path is only
 kept for a request that has the shape of a beacon. A host is
-recorded only if a rule names it or it is under the app's own domain; every
-other host in the cache is counted and forgotten, because an app that shows
-web pages caches what its user looked at.
+recorded only if a rule names it or it is under a domain of the app's own.
+Of the other hosts the report says how many there were (**next release**) and
+never which, because an app that shows web pages caches what its user looked
+at.
 
-The app's own domain is the one its app id spells backwards:
-`com.example.notes` owns `example.com`. An app whose id spells no domain has
-no host of its own here, and neither has one whose id spells a domain that
+One domain of the app's own is the one its app id spells backwards:
+`com.example.notes` owns `example.com`. An app whose id spells no domain gets
+none from it, and neither does one whose id spells a domain that
 many developers' apps are named after, such as `com.github.someone.app`.
 
 **Next release.** So are the domains its code signature names as its websites
@@ -552,6 +553,18 @@ in the facts of the app's record. Left out are the domains of link and
 sign-in services, such as `app.link`, and those the rule pack lists as a
 company's. Another domain of the app's own that answers for a host is not
 another party.
+
+Not every company the rule pack knows can be found in a cache. These rules
+name no host for one, and the hosts of their services are among those counted:
+
+| Rules | Why |
+|---|---|
+| App Center, App Center Analytics, App Center Crashes, Meta Audience Network, Google Mobile Ads, Firebase Cloud Messaging, Google DataTransport, Google Play Billing | SDKs for phones and native apps. They keep nothing in this kind of cache |
+| Aptabase | Its hosts take events by POST, which a cache does not keep, and serve the dashboard a person opens |
+| Countly | No fixed host: an app sends to the server its developer names, and the script comes from there or from a public library host |
+| Braze | Each customer has an endpoint of its own, and the host of its script also serves the manual a person opens |
+| Google Clearcut | Its host serves other Google services too, and the cache reader compares hosts, not paths |
+| Datadog RUM | The host of its script also serves Datadog's log SDK, which is another product, and its other hosts only take POST requests |
 
 ### What the requests carried
 
@@ -660,7 +673,7 @@ as "nothing found":
 | JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
 | **Next release.** A script that lists the hosts of many companies | `unrecognized`, `host_list`, with how many files: read, and what was found only in the list set aside: a company, and code that can inspect the device alike |
 | **Next release.** Compiled code whose text names eight or more companies: the string constants of an Android package, or the text of a Mach-O file | `unrecognized`, `names_many`, for the package as a whole or at the file: read, and nothing reported from that text alone, no company and no code that can inspect the device, because a list does that and so does an app that ships many SDKs |
-| **Next release.** With `--app-cache`, answers from hosts that no rule names and that are not under a domain of the app's own | `unrecognized`, `unlisted_host`, under the app, with how many hosts. Their names are in no record: an app that shows web pages keeps answers from the sites its user looked at |
+| **Next release.** With `--app-cache`, answers from hosts that no rule names for a cache and that are not under a domain of the app's own | `unrecognized`, `unlisted_host`, under the app, with how many hosts. Their names are in no record: an app that shows web pages keeps answers from the sites its user looked at |
 | **Next release.** With `--app-cache`, the app's data folder, a cache folder, the folder of partitions, or an entry of a cache that is a link | `skipped`, `link`, under the app, with how many: a link outside an app is never followed |
 | **Next release.** A job file or a Native Messaging manifest that is a link and is named after a scanned app, or a helper tool the app names that is a link | `skipped`, `link`, under the app, at that place |
 | **Next release.** One of the folders above, a browser's folder or its `NativeMessagingHosts`, or a profile or an extension in it, that is a link | `skipped`, `link`, said once for the scan like a folder that cannot be listed; whether the extension is installed is then not said |

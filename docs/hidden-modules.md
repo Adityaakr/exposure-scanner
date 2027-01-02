@@ -125,8 +125,8 @@ Decisions that follow from the study:
   it. The reader keeps to hosts, the shape of paths, the names of query
   parameters and whether each was filled, the day of a request, aliases and
   certificate names; it never reads a page, a cookie or a header, and keeps
-  no value; and it records a host only if a rule names it or it is under the
-  app's own domain. It is still a different kind of reading, so the person
+  no value; and it records a host only if a rule names it or it is under a
+  domain of the app's own, and counts the others. It is still a different kind of reading, so the person
   chooses it. Showing page titles is a further choice (`--show-titles`), on
   a terminal only.
 - **What an app set up outside its bundle is read by the default scan**,

@@ -42,7 +42,7 @@ fn pack() -> Pack {
         notes: vec![],
         matchers: BTreeMap::from([(
             MatcherKind::AppleFramework,
-            vec![Token { lit: "Sentry.framework".into(), at: Boundary::Exact }],
+            vec![Token { lit: "Sentry.framework".into(), at: Boundary::Exact, alone: true }],
         )]),
         min_distinct: BTreeMap::new(),
         carried: vec![],

@@ -14,12 +14,21 @@ sources = [
 # The host alone is no marker. Programs that show the web hold it in lists of
 # what a page may load, and so does the browser engine inside many apps. The
 # script's address, which every page that has the challenge must name, has a
-# path.
+# path. The bare host is no evidence by itself; it only helps to tell such a
+# list from code.
 [match]
 content_literal = [
+    { lit = "challenges.cloudflare-cn.com", at = "host", alone = false },
     { lit = "challenges.cloudflare-cn.com/turnstile/", at = "none" },
+    { lit = "challenges.cloudflare.com", at = "host", alone = false },
     { lit = "challenges.cloudflare.com/turnstile/", at = "none" },
 ]
-dex_string = [{ lit = "challenges.cloudflare.com/turnstile/", at = "none" }]
-macho_token = [{ lit = "challenges.cloudflare.com/turnstile/", at = "none" }]
+dex_string = [
+    { lit = "challenges.cloudflare.com", at = "host", alone = false },
+    { lit = "challenges.cloudflare.com/turnstile/", at = "none" },
+]
+macho_token = [
+    { lit = "challenges.cloudflare.com", at = "host", alone = false },
+    { lit = "challenges.cloudflare.com/turnstile/", at = "none" },
+]
 cache_host = ["challenges.cloudflare-cn.com", "challenges.cloudflare.com"]

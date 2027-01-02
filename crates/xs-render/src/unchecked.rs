@@ -172,7 +172,7 @@ pub fn not_read(evidence: &EvidenceSet, also_read: &[AlsoRead]) -> Vec<NotRead> 
     out
 }
 
-/// How many hosts answered a scanned app that no rule names, or nothing when
+/// How many hosts answered a scanned app that no rule names for a cache, or nothing when
 /// there were none: a clause that stands by itself. They are counted for each
 /// app, and no record names them.
 #[must_use]
@@ -189,7 +189,7 @@ pub fn unlisted_hosts(evidence: &EvidenceSet) -> Option<String> {
     let hosts = counts.iter().fold(0_u64, |sum, count| sum.saturating_add(*count));
     (hosts > 0).then(|| {
         format!(
-            "{} in {} that no rule names: counted, and not listed",
+            "{} in {} that no rule names for a cache: counted, and not listed",
             plural(hosts, "other host", "other hosts"),
             plural(counts.len() as u64, "cache", "caches"),
         )

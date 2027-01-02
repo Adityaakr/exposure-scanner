@@ -144,6 +144,14 @@ pub struct Token {
     pub lit: String,
     /// How it must sit in its surroundings.
     pub at: Boundary,
+    /// Whether a hit is evidence of the SDK. One that is not still counts
+    /// its company when a file is checked for being a list of hosts.
+    #[serde(default = "stands_alone", skip_serializing_if = "Clone::clone")]
+    pub alone: bool,
+}
+
+const fn stands_alone() -> bool {
+    true
 }
 
 /// A layer together with the hash of the exact bytes it was read from.
@@ -190,7 +198,7 @@ pub enum PackError {
     /// A text field is empty, too long or holds a control character.
     /// Payload: the item and the field.
     BadText(String, &'static str),
-    /// A rule has no tokens at all.
+    /// A rule has no token that is evidence.
     NoTokens(String),
     /// A token uses a boundary its matcher kind does not allow.
     BadBoundary(String, MatcherKind, Boundary),
@@ -219,7 +227,7 @@ impl fmt::Display for PackError {
             Self::BadText(item, field) => {
                 write!(f, "`{item}`: {field} is empty, too long or holds a control character")
             }
-            Self::NoTokens(rule) => write!(f, "rule `{rule}` has no tokens"),
+            Self::NoTokens(rule) => write!(f, "rule `{rule}` has no tokens that are evidence"),
             Self::BadBoundary(rule, matcher, boundary) => {
                 write!(f, "rule `{rule}`: {matcher} tokens cannot use the `{boundary}` boundary")
             }
@@ -805,7 +813,7 @@ fn check_rule(rule: &Rule) -> Result<(), PackError> {
     for note in &rule.notes {
         check_text(&rule.id, "note", note)?;
     }
-    if rule.matchers.values().all(Vec::is_empty) {
+    if !rule.matchers.values().flatten().any(|token| token.alone) {
         return Err(PackError::NoTokens(rule.id.clone()));
     }
     for (&matcher, tokens) in &rule.matchers {
@@ -822,7 +830,10 @@ fn check_rule(rule: &Rule) -> Result<(), PackError> {
         }
     }
     for (&matcher, &minimum) in &rule.min_distinct {
-        let available = rule.matchers.get(&matcher).map_or(0, Vec::len);
+        let available = rule
+            .matchers
+            .get(&matcher)
+            .map_or(0, |tokens| tokens.iter().filter(|token| token.alone).count());
         if minimum < 2 || usize::try_from(minimum).map_or(true, |minimum| minimum > available) {
             return Err(PackError::BadMinDistinct(rule.id.clone(), matcher));
         }
@@ -867,7 +878,7 @@ pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn token(lit: &str, at: Boundary) -> Token {
-        Token { lit: lit.into(), at }
+        Token { lit: lit.into(), at, alone: true }
     }
 
     pub(crate) fn layer() -> Layer {

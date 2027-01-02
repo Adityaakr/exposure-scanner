@@ -223,7 +223,7 @@ exposure: scope: the paths given and nothing else; the installed-app folders wer
 exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under a domain of the app's own, and the others are counted
 exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it)
 exposure: app caches: read 5 entries of 1 app
-exposure: app caches: 1 other host in 1 cache that no rule names: counted, and not listed
+exposure: app caches: 1 other host in 1 cache that no rule names for a cache: counted, and not listed
 exposure: beside the headline: 2 companies with a recorded connection, in categories the headline does not count
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 app read
 
@@ -278,7 +278,8 @@ Confidence is how direct the evidence is: high, medium or low.
 Not read
   - what the scanned apps set up outside their bundles to be started without
     being opened (--installed-items reads it)
-  - 1 other host in 1 cache that no rule names: counted, and not listed
+  - 1 other host in 1 cache that no rule names for a cache: counted, and not
+    listed
   - 2 coverage notes: what the scan set aside or could not interpret, each in
     the report with its reason
 
@@ -312,8 +313,9 @@ names of the query parameters and whether each was filled, the day of the
 request, the DNS aliases, and the name and organization on the certificate.
 It never reads a page, a cookie or a header. It looks at the value of a
 parameter only to see whether it is empty, and keeps none (0.3.0 does not
-look at it, nor at the day). A host that no rule names and that is not under
-the app's own domain is counted and forgotten. The option is off
+look at it, nor at the day). A host that no rule names for a cache and that is
+not under a domain of the app's own, which its app id spells or its code
+signature names, is counted and never listed. The option is off
 unless you give it, because a cache says what you did with an app, which an
 app's files do not. Details: [An app's own HTTP cache](scanning.md#an-apps-own-http-cache).
 

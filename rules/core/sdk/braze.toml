@@ -10,8 +10,10 @@ sources = [
 
 # A customer-data platform: the SDK tracks what the user does, tied to who the
 # user is, so it is profiling.
-# Braze gives each customer its own endpoint, so there is no host to name. The
-# script literal is the key the web SDK stores its device id under.
+# Braze gives each customer its own endpoint, so there is no host to name. Its
+# script host, js.appboycdn.com, also serves the SDK's manual, which a person
+# opens, so it is no cache_host.
+# The script literal is the key the web SDK stores its device id under.
 [match]
 manifest_component = ["com.braze.BrazeFlushPushDeliveryReceiver"]
 android_class_prefix = ["com.braze."]

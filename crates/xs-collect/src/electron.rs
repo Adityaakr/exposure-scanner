@@ -986,7 +986,7 @@ mod tests {
             domains: Vec::new(),
             sources: vec![format!("https://{id}.example/terms")],
         };
-        let token = |lit: &str, at| Token { lit: lit.into(), at };
+        let token = |lit: &str, at| Token { lit: lit.into(), at, alone: true };
         let rule = |id: &str, entity: &str, packages: &[&str], literals: Vec<Token>| Rule {
             id: id.into(),
             name: id.into(),

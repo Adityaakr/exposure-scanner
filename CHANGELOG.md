@@ -65,14 +65,18 @@ kinds of data the cached ones carried, in counts and never in values.
   new only because it was not looked for before. The JSON comparison has
   `same_reads`, and for each side `scope` and `also_read`.
 
-- **`--app-cache` names every company the rules know.** Until now only fraud
-  and bot-detection services could be found in a cache. 29 more rules name the
+- **`--app-cache` names more than fraud services.** Until now only fraud
+  and bot-detection services could be found in a cache. 32 more rules name the
   hosts their scripts and beacons use, and seven are new: Google tag and Tag
   Manager, Google Ads and Floodlight, Microsoft Advertising, Microsoft
   Clarity, LinkedIn Insight Tag, Contentsquare, and Google Clearcut, which is
   found in an app's code. An app that shows web pages keeps what those pages
-  fetched too, and the report says so.
-- **How many other hosts answered.** Hosts no rule names are counted, in the
+  fetched too, and the report says so. Thirteen rules of companies name no host
+  for a cache: SDKs for phones and native apps (App Center, Google Mobile Ads
+  and others), a service that only receives POST requests (Aptabase), one with
+  no fixed host (Countly), and three whose host also serves something else
+  (Braze, Datadog RUM, Google Clearcut). docs/scanning.md lists them.
+- **How many other hosts answered.** Hosts no rule names for a cache are counted, in the
   coverage note `unlisted_host`, and never listed.
 - **The publisher's own domains from the app's code signature.** Slack's app
   id spells `tinyspeck.com`, and its signature names `slack.com`. A third
@@ -109,7 +113,8 @@ kinds of data the cached ones carried, in counts and never in values.
   write such a file.
 - **Cloudflare Turnstile is found by the address of its script**, not by its
   host alone. Lists of what a page may load name the host, and so does the
-  browser engine inside many apps.
+  browser engine inside many apps. The bare host still counts when a file is
+  checked for being such a list.
 - Findings at low confidence no longer count in the headline.
 - `Your report:` and the line about the results cache print `~` for the home
   folder.

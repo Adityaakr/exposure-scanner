@@ -472,21 +472,24 @@ mod tests {
     /// Firebase), one that lists none (Acme), a rule in a headline category,
     /// one outside it, and a component.
     fn pack() -> Pack {
-        let rule =
-            |id: &str, name: &str, entity: Option<&str>, category: &str, notes: Vec<String>| Rule {
-                id: id.into(),
-                name: name.into(),
-                entity: entity.map(Into::into),
-                category: category.into(),
-                sources: vec![],
-                notes,
-                matchers: BTreeMap::from([(
-                    MatcherKind::AppleFramework,
-                    vec![Token { lit: format!("{name}.framework"), at: Boundary::Exact }],
-                )]),
-                min_distinct: BTreeMap::new(),
-                carried: vec![],
-            };
+        let rule = |id: &str,
+                    name: &str,
+                    entity: Option<&str>,
+                    category: &str,
+                    notes: Vec<String>| Rule {
+            id: id.into(),
+            name: name.into(),
+            entity: entity.map(Into::into),
+            category: category.into(),
+            sources: vec![],
+            notes,
+            matchers: BTreeMap::from([(
+                MatcherKind::AppleFramework,
+                vec![Token { lit: format!("{name}.framework"), at: Boundary::Exact, alone: true }],
+            )]),
+            min_distinct: BTreeMap::new(),
+            carried: vec![],
+        };
         let category =
             |id: &str, headline: bool| Category { id: id.into(), name: id.into(), headline };
         let entity =

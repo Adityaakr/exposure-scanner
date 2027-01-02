@@ -130,8 +130,10 @@ and fuzzed, and both are held to less than they could read:
   is not a terminal. What could drive a terminal is taken out of a title
   first.
 - **Only what concerns the app.** A host is recorded only if a rule names it
-  or it is under the app's own domain. Every other host is counted and
-  forgotten, so a report does not list what a person looked at in an app.
+  or it is under a domain of the app's own: the one its app id spells, and
+  those its code signature names. The report says how many other hosts there
+  were and never which, so it does not list what a person looked at in an
+  app.
 - **Only the app's own folders.** A cache is looked for under the names
   the app declares: its id, and what its property list calls it. Not the
   name of its executable or of its bundle folder, which would give an app

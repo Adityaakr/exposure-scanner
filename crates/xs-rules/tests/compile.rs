@@ -289,6 +289,32 @@ fn a_boundary_must_suit_its_matcher() {
     assert_one(&problems, "unknown boundary `regex`");
 }
 
+/// Only a token that is searched for in text can be marked as no evidence,
+/// and a rule needs one that is.
+#[test]
+fn a_content_token_can_be_marked_as_no_evidence() {
+    let marked = r#"{ lit = "js.example.com", at = "host", alone = false }"#;
+    let other = r#"{ lit = "js.example.com/load/", at = "none" }"#;
+    let rule = with_match(&format!("content_literal = [{marked}, {other}]"));
+    let files = files(&[("sdk/sentry.toml", &rule), ("sdk/sparkle.toml", SPARKLE)]);
+    let layer = compiled(&files).layer;
+    let tokens: Vec<(&str, bool)> = layer.rules[0].matchers[&MatcherKind::ContentLiteral]
+        .iter()
+        .map(|token| (token.lit.as_str(), token.alone))
+        .collect();
+    assert_eq!(tokens, [("js.example.com", false), ("js.example.com/load/", true)]);
+
+    let only = "only a content token can have `alone`";
+    for refused in [
+        r#"privacy_manifest = [{ lit = "js.example.com", at = "host", alone = false }]"#,
+        r#"content_literal = [{ lit = "js.example.com", at = "host", alone = true }]"#,
+    ] {
+        assert_one(&problems_for(&with_match(refused)), only);
+    }
+    let problems = problems_for(&with_match(&format!("content_literal = [{marked}]")));
+    assert_one(&problems, "has no tokens that are evidence");
+}
+
 /// The matcher for hosts a privacy manifest declares: a token is a whole
 /// host or, with the `host` boundary, a parent of one. Nothing is searched
 /// for.

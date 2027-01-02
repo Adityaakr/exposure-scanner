@@ -10,7 +10,9 @@ sources = [
     "https://repo1.maven.org/maven2/com/aptabase/aptabase/0.0.6/aptabase-0.0.6.aar",
 ]
 
-# The two hosts are the regions an app key selects between.
+# The two hosts are the regions an app key selects between. They receive
+# events by POST and serve the dashboard a person opens, so neither is a
+# cache_host.
 [match]
 android_class_prefix = ["com.aptabase."]
 dex_string = [{ lit = "eu.aptabase.com", at = "host" }, { lit = "us.aptabase.com", at = "host" }]

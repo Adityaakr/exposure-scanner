@@ -1125,7 +1125,7 @@ pub enum CoverageReason {
     /// never followed, so that nothing can point the scan somewhere else.
     Link,
     /// From the collector of HTTP caches: answers from hosts that no rule
-    /// names and that are not under a domain of the app's own. They are
+    /// names for a cache and that are not under a domain of the app's own. They are
     /// counted and no record names them: an app that shows web pages caches
     /// what its user looked at. The count is how many hosts.
     UnlistedHost,

@@ -6,6 +6,7 @@ sources = [
     "https://github.com/AppsFlyerSDK/AppsFlyerFramework/releases/download/7.0.4/AppsFlyerLib-Static-SPM.xcframework.zip",
     "https://raw.githubusercontent.com/AppsFlyerSDK/AppsFlyerFramework/HEAD/Package.swift",
     "https://raw.githubusercontent.com/AppsFlyerSDK/AppsFlyerFramework/HEAD/Resources/PrivacyInfo.xcprivacy",
+    "https://dev.appsflyer.com/hc/docs/dl_smart_banner_v2",
     "https://repo1.maven.org/maven2/com/appsflyer/af-android-sdk/7.0.4/af-android-sdk-7.0.4.aar",
 ]
 
@@ -16,3 +17,4 @@ android_class_prefix = ["com.appsflyer."]
 apple_framework = ["AppsFlyerLib.framework"]
 macho_objc_class = ["AppsFlyerConsent", "AppsFlyerDeepLink", "AppsFlyerLib"]
 privacy_manifest = [{ lit = "appsflyersdk.com", at = "host" }]
+cache_host = ["websdk.appsflyersdk.com"]

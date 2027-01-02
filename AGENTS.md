@@ -158,7 +158,7 @@ write the JSON report to a file you name.
 |---|---|---|---|---|
 | What is in this app? | `exposure scan PATH.app --no-open --json app.json` | The app's files, each once, in bounded windows | Anything outside the bundle. It runs nothing and follows no link inside the app | Under 1 s |
 | Check my whole Mac | `exposure scan --no-open --json mac.json --html mac.html` | Apps in `/Applications` and `~/Applications`; each browser extension's manifest; what those apps set up outside their bundles | `/System/Applications`; history, cookies, pages; the apps' HTTP caches | About 2 s, then 0.1 s |
-| Who did this app contact, and who is behind its own hosts? | `exposure scan PATH.app --app-cache --no-open --json app.json` | Also the app's own HTTP cache in the home folder: of each cached answer the host, the shape of the path, the names of query parameters and whether each was filled, the day of the request, DNS aliases, the name on the certificate | A page, a cookie, a header. No value of a parameter is kept: one is looked at only to see whether it is empty. A browser's cache. A host no rule names and not under the app's own domain is counted and forgotten | Under 1 s for the made-up app; a large cache takes longer |
+| Who did this app contact, and who is behind its own hosts? | `exposure scan PATH.app --app-cache --no-open --json app.json` | Also the app's own HTTP cache in the home folder: of each cached answer the host, the shape of the path, the names of query parameters and whether each was filled, the day of the request, DNS aliases, the name on the certificate | A page, a cookie, a header. No value of a parameter is kept: one is looked at only to see whether it is empty. A browser's cache. A host no rule names for a cache and not under a domain of the app's own is counted, never listed | Under 1 s for the made-up app; a large cache takes longer |
 | What did this app set up outside itself? | `exposure scan PATH.app --installed-items --no-open --json app.json` | Also job files in `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons`, helper tools, Native Messaging manifests: only the keys that name a program, an app or an extension | Arguments, environment variables, descriptions. A file that names no scanned app | Under 1 s |
 | What is in this Android app? | `exposure scan FILE.apk --no-open --json apk.json` | The package: manifest, DEX classes and strings, file names. `.aab` too. Any system, no phone | Nothing is installed or unpacked to disk | Under 1 s |
 | What can my browser extensions do? | `exposure scan --no-open --json mac.json`, or by path: a `.xpi` file, a Chromium `<id>/<version>` folder, or the `Extensions` folder that holds them | `manifest.json`, and the message catalogue its name refers to | History, cookies, bookmarks, saved logins, pages, the extension's scripts | Under 1 s |
@@ -589,7 +589,7 @@ exposure: scope: the paths given and nothing else; the installed-app folders wer
 exposure: also read: what the scanned apps set up outside their bundles to be started without being opened: the job files in ~/Library/LaunchAgents, /Library/LaunchAgents and /Library/LaunchDaemons, the helper tools in /Library/PrivilegedHelperTools, and the Native Messaging manifests in the folders of browsers, of each only the keys that name a program, an app or an extension
 exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under a domain of the app's own, and the others are counted
 exposure: app caches: read 5 entries of 1 app
-exposure: app caches: 1 other host in 1 cache that no rule names: counted, and not listed
+exposure: app caches: 1 other host in 1 cache that no rule names for a cache: counted, and not listed
 exposure: beside the headline: 2 companies with a recorded connection, in categories the headline does not count
 exposure: cache: 0 apps unchanged since an earlier scan and not read again, 1 app read
 
@@ -643,7 +643,8 @@ contacts: the app's cache has an answer from there, which a web page shown in
 Confidence is how direct the evidence is: high, medium or low.
 
 Not read
-  - 1 other host in 1 cache that no rule names: counted, and not listed
+  - 1 other host in 1 cache that no rule names for a cache: counted, and not
+    listed
   - 3 coverage notes: what the scan set aside or could not interpret, each in
     the report with its reason
 

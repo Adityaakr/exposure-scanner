@@ -16,6 +16,9 @@ sources = [
 # tokens: an app writes them into its own pages to label elements, so they are
 # in apps that do not ship the SDK. Datadog's log collection SDK is a separate
 # product and has no rule here.
+#
+# No cache_host: www.datadoghq-browser-agent.com serves that SDK too, and the
+# intake hosts only receive POST requests.
 [match]
 android_class_prefix = ["com.datadog.android.rum."]
 npm_package = ["@datadog/browser-rum", "@datadog/browser-rum-slim"]

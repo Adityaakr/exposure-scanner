@@ -532,7 +532,10 @@ mod tests {
             notes: vec![],
             matchers: BTreeMap::from([(
                 MatcherKind::ContentLiteral,
-                tokens.iter().map(|&(lit, at)| Token { lit: lit.into(), at }).collect(),
+                tokens
+                    .iter()
+                    .map(|&(lit, at)| Token { lit: lit.into(), at, alone: true })
+                    .collect(),
             )]),
             min_distinct: BTreeMap::new(),
             carried: vec![],

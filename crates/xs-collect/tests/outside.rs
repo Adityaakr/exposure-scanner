@@ -34,7 +34,7 @@ const ID_B: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
 const BEACON_NAMES: [&str; 6] = ["fa", "fb", "fc", "fd", "fe", "ff"];
 
 fn tokens(literals: &[&str], at: Boundary) -> Vec<Token> {
-    literals.iter().map(|lit| Token { lit: (*lit).into(), at }).collect()
+    literals.iter().map(|lit| Token { lit: (*lit).into(), at, alone: true }).collect()
 }
 
 fn category(id: &str) -> Category {

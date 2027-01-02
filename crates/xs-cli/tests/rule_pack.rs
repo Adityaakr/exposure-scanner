@@ -86,6 +86,12 @@ fn every_token_finds_its_own_rule_and_no_other() {
                 }
                 let verdict = matchers.judge(&hits(&matchers, matcher, &values));
                 let what = format!("{} {matcher} `{}`", rule.id, token.lit);
+                checked += 1;
+                if !token.alone {
+                    assert!(verdict.edges.is_empty(), "{what} is evidence by itself");
+                    assert!(verdict.mentions.iter().any(|held| held.finding.token == token));
+                    continue;
+                }
                 assert!(
                     verdict.edges.iter().any(|edge| edge.rule.id == rule.id && edge.token == token),
                     "{what} found nothing: {verdict:?}"
@@ -95,7 +101,6 @@ fn every_token_finds_its_own_rule_and_no_other() {
                     std::slice::from_ref(&rule.id),
                     "{what} also found another rule"
                 );
-                checked += 1;
             }
         }
     }

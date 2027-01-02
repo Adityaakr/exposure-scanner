@@ -19,7 +19,7 @@ pub(crate) fn rule(
 ) -> Rule {
     let mut matchers: BTreeMap<MatcherKind, Vec<Token>> = BTreeMap::new();
     for &(kind, lit, at) in tokens {
-        matchers.entry(kind).or_default().push(Token { lit: lit.into(), at });
+        matchers.entry(kind).or_default().push(Token { lit: lit.into(), at, alone: true });
     }
     Rule {
         id: id.into(),

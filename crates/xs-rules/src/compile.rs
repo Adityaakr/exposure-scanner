@@ -633,16 +633,17 @@ fn boundary(name: &str) -> Option<Boundary> {
         .find(|boundary| boundary.as_str() == name)
 }
 
-/// Reads one token: a bare string, or `{ lit = "…", at = "…" }`.
+/// Reads one token: a bare string, or `{ lit = "…", at = "…" }`, which a
+/// content token may end with `alone = false`.
 fn lower_token(
     file: &str,
     kind: MatcherKind,
     item: &toml::Value,
     problems: &mut Problems,
 ) -> Option<Token> {
-    let (lit, at) = match item {
+    let (lit, at, alone) = match item {
         toml::Value::String(lit) => match kind.default_boundary() {
-            Some(at) => (lit.as_str(), at),
+            Some(at) => (lit.as_str(), at, true),
             None => {
                 problems.add(
                     file,
@@ -656,7 +657,9 @@ fn lower_token(
         toml::Value::Table(table) => {
             let lit = table.get("lit").and_then(toml::Value::as_str);
             let at = table.get("at").and_then(toml::Value::as_str);
-            let (Some(lit), Some(at_name), 2) = (lit, at, table.len()) else {
+            let alone = table.get("alone").is_none();
+            let keys = if alone { 2 } else { 3 };
+            let (Some(lit), Some(at_name), true) = (lit, at, table.len() == keys) else {
                 problems.add(
                     file,
                     format!("a {kind} token table must be exactly {{ lit = \"…\", at = \"…\" }}"),
@@ -668,7 +671,17 @@ fn lower_token(
                     .add(file, format!("{kind} token `{lit}` has unknown boundary `{at_name}`"));
                 return None;
             };
-            (lit, at)
+            if !alone
+                && (!kind.is_content()
+                    || table.get("alone").and_then(toml::Value::as_bool) != Some(false))
+            {
+                problems.add(
+                    file,
+                    format!("{kind} token `{lit}`: only a content token can have `alone`, as `alone = false`"),
+                );
+                return None;
+            }
+            (lit, at, alone)
         }
         _ => {
             problems.add(file, format!("a {kind} token must be a string or a {{ lit, at }} table"));
@@ -712,7 +725,7 @@ fn lower_token(
             );
         }
     }
-    (problems.0.len() == before).then(|| Token { lit: lit.to_string(), at })
+    (problems.0.len() == before).then(|| Token { lit: lit.to_string(), at, alone })
 }
 
 /// Whether `token` is nothing more than a brand's domain, such as

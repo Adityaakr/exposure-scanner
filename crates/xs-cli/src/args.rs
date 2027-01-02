@@ -129,8 +129,10 @@ options:
                 requests in the cache carried, such as an account ID or a
                 page title. A cache keeps only some requests, so none found
                 does not prove that none was sent. A host is
-                kept in the report only if a rule names it or it is under
-                the app's own domain; the others are counted and forgotten.
+                kept in the report only if a rule names it or it is under a
+                domain of the app's own: the one its app id spells, and
+                those its code signature names. The others are counted, and
+                the report says how many, not which.
                 Off unless given, since a cache says what you did with the
                 app, which an app's files do not.
   --show-titles With --app-cache: also print the page titles that requests in

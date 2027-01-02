@@ -29,6 +29,10 @@
 //!   different tokens of one matcher kind hit before that kind counts, so a
 //!   single coincidental string proves nothing.
 //!
+//! A token the pack marks `alone = false` is never evidence. It is a bare host
+//! that stands in lists as often as in code. It counts its company in the
+//! breadth guard and among the bare hosts, and it adds nothing to a minimum.
+//!
 //! The scope control (control 1) is not applied here. It is enforced before
 //! the search, by [`Matchers::content`](crate::Matchers::content) and
 //! [`Matchers::match_value`](crate::Matchers::match_value), which find
@@ -87,6 +91,8 @@ pub enum Held {
     /// Fewer different tokens of the rule hit than its `min_distinct` asks
     /// of this matcher kind.
     BelowMinimum,
+    /// The token is marked as no evidence by itself.
+    NotAlone,
 }
 
 /// A hit that was held back, and why.
@@ -183,7 +189,7 @@ pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
     // Tokens are unique within a rule and matcher kind, and the accumulator
     // holds each pattern once, so this counts different tokens.
     let mut distinct: BTreeMap<(&str, MatcherKind), u32> = BTreeMap::new();
-    for (token, _) in &found {
+    for (token, _) in found.iter().filter(|(token, _)| token.token.alone) {
         let count = distinct.entry((token.rule.id.as_str(), token.matcher)).or_insert(0);
         *count = count.saturating_add(1);
     }
@@ -199,6 +205,8 @@ pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
                     .is_some_and(|company| bare_companies.contains_key(company)));
         let held = if listed {
             Some(Held::ListLike)
+        } else if !token.token.alone {
+            Some(Held::NotAlone)
         } else if hit < minimum {
             Some(Held::BelowMinimum)
         } else {
@@ -476,6 +484,61 @@ mod tests {
         }
         // Without its code, the three bare hosts are the list they look like.
         assert_eq!(named(&format!("{others}c('https://cdn.vendor-0.example');")), (vec![], true));
+    }
+
+    /// A token marked as no evidence makes no finding and meets no minimum,
+    /// and its company still counts in both guards, for every kind of text.
+    #[test]
+    fn a_token_that_does_not_stand_alone_only_helps_to_tell_a_list() {
+        let kinds = [MatcherKind::ContentLiteral, MatcherKind::MachoToken, MatcherKind::DexString];
+        for kind in kinds {
+            let hosts: Vec<String> = (0..8).map(|n| format!("js.vendor-{n}.example")).collect();
+            let rules = (0..8)
+                .map(|n| {
+                    let mut tokens = vec![(kind, hosts[n].as_str(), Boundary::Host)];
+                    if n == 0 {
+                        tokens.push((kind, "js.vendor-0.example/load/", Boundary::None));
+                        tokens.push((kind, "vendor-0-loader", Boundary::None));
+                    }
+                    let mut rule =
+                        rule(&format!("sdk/vendor-{n}"), Some(&format!("vendor-{n}")), &tokens);
+                    rule.category = CATEGORY_FRAUD_DETECTION.into();
+                    if n == 0 {
+                        rule.matchers.get_mut(&kind).unwrap()[0].alone = false;
+                        rule.min_distinct.insert(kind, 2);
+                    }
+                    rule
+                })
+                .collect();
+            let entities = (0..8).map(|n| entity(&format!("vendor-{n}"), None)).collect();
+            let pack = pack_of(entities, rules);
+            let matchers = Matchers::build(&pack).unwrap();
+            let judged = |texts: &[String]| {
+                let mut hits = HitAcc::new();
+                if kind == MatcherKind::DexString {
+                    for text in texts {
+                        matchers.match_value(kind, SCRIPT, text.as_bytes(), &mut hits);
+                    }
+                } else {
+                    hits = scan(&matchers, kind, SCRIPT, texts.join("\n").as_bytes());
+                }
+                let verdict = matchers.judge(&hits);
+                (verdict.edges.len(), verdict.is_list_like())
+            };
+            let bare = |range: core::ops::Range<usize>| -> Vec<String> {
+                range.map(|n| format!("https://{}", hosts[n])).collect()
+            };
+            assert_eq!(judged(&bare(0..1)), (0, false), "{kind}");
+            let path = String::from("https://js.vendor-0.example/load/x.js");
+            assert_eq!(judged(core::slice::from_ref(&path)), (0, false), "{kind}");
+            assert_eq!(judged(&[path, "vendor-0-loader".into()]), (2, false), "{kind}");
+            assert_eq!(judged(&bare(1..8)).1, kind == MatcherKind::ContentLiteral, "{kind}");
+            assert_eq!(judged(&bare(0..8)), (0, true), "{kind}");
+            if kind == MatcherKind::ContentLiteral {
+                assert_eq!(judged(&bare(1..3)), (2, false));
+                assert_eq!(judged(&bare(0..3)), (0, true));
+            }
+        }
     }
 
     #[test]

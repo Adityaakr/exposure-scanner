@@ -1311,7 +1311,11 @@ mod tests {
     pub(super) fn pack_with(tokens: &[(MatcherKind, &str, Boundary)]) -> Pack {
         let mut matchers: BTreeMap<MatcherKind, Vec<Token>> = BTreeMap::new();
         for &(matcher, literal, at) in tokens {
-            matchers.entry(matcher).or_default().push(Token { lit: literal.into(), at });
+            matchers.entry(matcher).or_default().push(Token {
+                lit: literal.into(),
+                at,
+                alone: true,
+            });
         }
         pack(vec![Rule {
             id: "sdk/sample".into(),
@@ -1635,7 +1639,7 @@ mod tests {
             notes: vec![],
             matchers: BTreeMap::from([(
                 MatcherKind::AppleFramework,
-                vec![Token { lit: "Sentry.framework".into(), at: Boundary::Exact }],
+                vec![Token { lit: "Sentry.framework".into(), at: Boundary::Exact, alone: true }],
             )]),
             min_distinct: BTreeMap::new(),
             carried: vec![],
