@@ -15,7 +15,7 @@ use xs_collect::{ScanOptions, scan};
 use xs_formats::macho_build::{self, Binary, Section, fat};
 use xs_match::Matchers;
 use xs_model::matcher::Boundary;
-use xs_model::pack::{Category, Layer, LoadedLayer, Rule, Token};
+use xs_model::pack::{Category, Entity, Layer, LoadedLayer, Rule, Token};
 use xs_model::record::{
     CoverageReason, CoverageRecord, CoverageStatus, EdgeRecord, Facts, Grade, ObjectKind, Record,
     Region, Scope, V1,
@@ -327,6 +327,78 @@ fn a_literal_in_a_binary_s_data_is_found_and_one_among_its_instructions_is_not()
 
     write(&root.join("Contents/MacOS/Example"), &in_code);
     assert_eq!(found(&evidence(&root)), []);
+}
+
+/// A binary whose text names eight companies, one of which it also defines
+/// a class of: only that one is named, and the note is the one for compiled
+/// code, not the one for a script that is a list.
+#[test]
+fn the_text_of_a_binary_that_names_many_companies_is_set_aside_with_a_note() {
+    let hosts: Vec<String> = (0..8).map(|n| format!("in.vendor-{n}.example")).collect();
+    let layer = Layer {
+        format: V1,
+        fixes: xs_model::fix::Fixes::default(),
+        layer: "core".into(),
+        version: 1,
+        license: "CC-BY-4.0".into(),
+        categories: vec![Category {
+            id: "component".into(),
+            name: "Component".into(),
+            headline: false,
+        }],
+        entities: (0..8)
+            .map(|n| Entity {
+                id: format!("vendor-{n}"),
+                name: format!("Vendor {n}"),
+                parent: None,
+                website: format!("https://vendor-{n}.example/"),
+                team_ids: vec![],
+                app_ids: vec![],
+                domains: vec![],
+                sources: vec![format!("https://vendor-{n}.example/legal")],
+            })
+            .collect(),
+        rules: (0..8)
+            .map(|n| {
+                let class = format!("VNDR{n}Client");
+                let mut rule = rule(
+                    &format!("sdk/vendor-{n}"),
+                    &[
+                        (MatcherKind::MachoToken, &hosts[n], Boundary::Host),
+                        (MatcherKind::MachoObjcClass, &class, Boundary::Exact),
+                    ],
+                );
+                rule.entity = Some(format!("vendor-{n}"));
+                rule
+            })
+            .collect(),
+    };
+    let pack = Pack::new(vec![LoadedLayer { layer, sha256: Sha256Digest::of(b"") }]).unwrap();
+    let scanned = |count: usize| {
+        let dir = tempfile::tempdir().unwrap();
+        let text: String =
+            hosts[..count].iter().map(|host| format!("https://{host}/v1\0")).collect();
+        let main = Binary::new()
+            .section(Section::data("__TEXT", "__cstring", text.as_bytes()))
+            .section(Section::data("__TEXT", "__objc_classname", b"VNDR0Client\0"))
+            .build();
+        let root = bundle(dir.path(), &main, "");
+        scan(&[root], &Matchers::build(&pack).unwrap(), ScanOptions::default()).unwrap().evidence
+    };
+    let seven = scanned(7);
+    assert_eq!(found(&seven).len(), 8);
+    assert!(gaps(&seven).is_empty());
+    let eight = scanned(8);
+    assert_eq!(found(&eight), [("sdk/vendor-0".to_string(), MatcherKind::MachoObjcClass)]);
+    assert_eq!(
+        gaps(&eight),
+        [(
+            "Contents/MacOS/Example".to_string(),
+            CoverageStatus::Unrecognized,
+            CoverageReason::NamesMany,
+            1
+        )]
+    );
 }
 
 /// Design report, section 5.2 control 1: a browser engine holds host names

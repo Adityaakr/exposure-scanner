@@ -1004,7 +1004,9 @@ fn the_summary_is_the_headline_of_the_claims_and_says_what_it_counts() {
     );
     let text = summary.text();
     assert!(text.contains("These three numbers do not count every finding."));
-    assert!(text.contains("in the categories Analytics and Session replay."));
+    assert!(text.contains(
+        "in the categories Analytics and Session replay, at medium confidence or higher."
+    ));
     assert!(text.contains("There is no score."));
     assert!(summary.descendants().into_iter().all(|e| !e.has_class("zero")));
     // How much was found, then the counts and the totals, then what was
@@ -1044,8 +1046,38 @@ fn the_summary_is_the_headline_of_the_claims_and_says_what_it_counts() {
 /// whichever way the findings missed the counts.
 const ZEROS: &str = "None of the findings adds to these three counts, which is why they are \
                      zero. A count takes a finding that names a company in a counted \
-                     category: a company is counted from grade contains up, and an app only for \
-                     a third-party finding.";
+                     category, at medium confidence or higher: a company is counted from grade \
+                     contains up, and an app only for a third-party finding.";
+
+/// A company whose only trace is text inside a bundled library is not
+/// counted although its category is, and the page gives that as the reason
+/// wherever it says the company does not count.
+#[test]
+fn a_finding_left_out_for_its_confidence_is_not_blamed_on_its_category() {
+    let pack = pack();
+    let notes = subject(Platform::Macos, "org.example.notes", 1);
+    let evidence = set([
+        artifact(&notes, "Notes", None),
+        sdk(&notes, "sdk/acme-analytics", MatcherKind::ContentLiteral, None),
+    ]);
+    let claims = claims(&evidence, &pack);
+    assert_eq!(claims.len(), 1);
+    assert_eq!(claims[0].confidence, xs_model::claim::Confidence::Low);
+    assert_eq!(xs_model::Headline::of(&claims), xs_model::Headline::default());
+    let root = render(&claims, &evidence, &meta(&pack), &pack);
+    let headings: Vec<String> =
+        section(&root, "findings").named("h3").into_iter().map(Element::text).collect();
+    assert_eq!(headings, ["Acme <Analytics> & \"Sons\" not counted: low confidence"]);
+    let text = finding(&root, &claims, "org.example.notes", "sdk/acme-analytics").text();
+    assert!(text.contains("In the summaryNot counted: its confidence is low."), "{text}");
+    let summary = section(&root, "summary");
+    assert!(summary.text().contains(
+        "in the categories Analytics and Session replay, at medium confidence or higher."
+    ));
+    let zero = summary.descendants().into_iter().find(|e| e.has_class("zero")).unwrap();
+    assert_eq!(zero.text(), ZEROS);
+    assert!(!root.text().contains("not in the counted categories"));
+}
 
 /// The case the owner reported: findings, none of them in a counted
 /// category. Three zeros must not read as "nothing found": the findings
@@ -1587,9 +1619,9 @@ fn coverage_says_where_the_scan_looked_or_that_it_is_not_on_record() {
 #[test]
 fn every_coverage_reason_and_matcher_has_words() {
     use CoverageReason::{
-        CodeNotRead, CompiledScript, EncryptedBinary, HostList, Link, Missing, NoPrivilege,
-        OverBudget, ParseError, SharedName, SupersededVersion, UnexpectedCase, Unreadable,
-        UnrecognizedRecord, UnsupportedFormat,
+        CodeNotRead, CompiledScript, EncryptedBinary, HostList, Link, Missing, NamesMany,
+        NoPrivilege, OverBudget, ParseError, SharedName, SupersededVersion, UnexpectedCase,
+        Unreadable, UnrecognizedRecord, UnsupportedFormat,
     };
     let reasons = [
         NoPrivilege,
@@ -1606,6 +1638,7 @@ fn every_coverage_reason_and_matcher_has_words() {
         SharedName,
         CodeNotRead,
         HostList,
+        NamesMany,
         Link,
     ];
     let mut seen: Vec<&str> = reasons.into_iter().map(words::reason_words).collect();

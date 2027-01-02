@@ -23,7 +23,8 @@
 //!   an entry of a catalogue. And when [`BARE_LIMIT`] fraud and
 //!   bot-detection companies are found only as bare hosts, the file is a
 //!   content policy or a block list: such services are named together there,
-//!   and an app that ships the code of one goes on with a path.
+//!   and an app that ships the code of one goes on with a path, or names a
+//!   variable of its script.
 //! * **Distinct-token minimum** (control 5). A rule may demand that several
 //!   different tokens of one matcher kind hit before that kind counts, so a
 //!   single coincidental string proves nothing.
@@ -41,7 +42,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use xs_model::claim::CATEGORY_FRAUD_DETECTION;
-use xs_model::matcher::MatcherKind;
+use xs_model::matcher::{Boundary, MatcherKind};
 use xs_model::pack::{Rule, Token};
 use xs_model::text;
 
@@ -115,6 +116,14 @@ impl Verdict<'_> {
     pub fn is_list_like(&self) -> bool {
         self.mentions.iter().any(|mention| mention.held == Held::ListLike)
     }
+
+    /// Whether a hit of `matcher` was held back because it stands in a list.
+    #[must_use]
+    pub fn is_list_like_in(&self, matcher: MatcherKind) -> bool {
+        self.mentions
+            .iter()
+            .any(|mention| mention.held == Held::ListLike && mention.finding.matcher == matcher)
+    }
 }
 
 pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
@@ -151,17 +160,24 @@ pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
     let list_like = companies.len() >= BREADTH_LIMIT;
 
     let in_script = |finding: &Finding<'_>| finding.matcher == MatcherKind::ContentLiteral;
-    let bare = |token: &TokenRef<'p>, finding: &Finding<'p>| {
-        in_script(finding)
-            && token.rule.category == CATEGORY_FRAUD_DETECTION
-            && hits.only_bare(finding.pattern)
+    let fraud_company = |token: &TokenRef<'p>, finding: &Finding<'p>| {
+        if !in_script(finding) || token.rule.category != CATEGORY_FRAUD_DETECTION {
+            return None;
+        }
+        let company = matchers.pack().company_of(token.rule.entity.as_deref()?)?;
+        Some(company.id.as_str())
     };
-    let bare_companies: BTreeSet<&str> = found
-        .iter()
-        .filter(|(token, finding)| bare(token, finding))
-        .filter_map(|(token, _)| matchers.pack().company_of(token.rule.entity.as_deref()?))
-        .map(|company| company.id.as_str())
-        .collect();
+    // A company is an entry of a list only if all that names it is bare
+    // addresses. A word is the name of a variable: that is code, whatever
+    // comes after it.
+    let mut bare_companies: BTreeMap<&str, bool> = BTreeMap::new();
+    for (token, finding) in &found {
+        if let Some(company) = fraud_company(token, finding) {
+            let bare = token.token.at != Boundary::Word && hits.only_bare(finding.pattern);
+            *bare_companies.entry(company).or_insert(true) &= bare;
+        }
+    }
+    bare_companies.retain(|_, bare| *bare);
     let bare_list = bare_companies.len() >= BARE_LIMIT;
 
     // Tokens are unique within a rule and matcher kind, and the accumulator
@@ -178,7 +194,9 @@ pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
         let hit = distinct.get(&(token.rule.id.as_str(), token.matcher)).copied().unwrap_or(0);
         let listed = (list_like && token.matcher.is_content())
             || (in_script(&finding) && hits.only_listed(finding.pattern))
-            || (bare_list && bare(&token, &finding));
+            || (bare_list
+                && fraud_company(&token, &finding)
+                    .is_some_and(|company| bare_companies.contains_key(company)));
         let held = if listed {
             Some(Held::ListLike)
         } else if hit < minimum {
@@ -197,10 +215,10 @@ pub(crate) fn judge<'p>(matchers: &Matchers<'p>, hits: &HitAcc) -> Verdict<'p> {
 #[cfg(test)]
 mod tests {
     use alloc::format;
+    use alloc::string::ToString as _;
     use alloc::vec;
 
     use xs_model::Pack;
-    use xs_model::matcher::Boundary;
     use xs_model::pack::Entity;
     use xs_model::record::Scope;
 
@@ -416,6 +434,48 @@ mod tests {
         assert_eq!(found(&script_naming(3)), (3, 0));
         // One of them loaded and three named: the one stays.
         assert_eq!(found(&format!("{}{}", policy(4), script_naming(1))), (1, 3));
+    }
+
+    /// The snippet a page loads such a service with names a variable and an
+    /// address with a path. Beside it, two bare hosts are no list.
+    #[test]
+    fn a_fraud_service_that_is_loaded_is_no_entry_of_a_list_of_bare_hosts() {
+        let hosts = ["cdn.vendor-0.example", "js.vendor-1.example", "js.vendor-2.example"];
+        let rules = (0..3)
+            .map(|n| {
+                let mut tokens = vec![(MatcherKind::ContentLiteral, hosts[n], Boundary::Host)];
+                if n == 0 {
+                    tokens.push((MatcherKind::ContentLiteral, "window._vendor", Boundary::Word));
+                }
+                let mut rule =
+                    rule(&format!("sdk/vendor-{n}"), Some(&format!("vendor-{n}")), &tokens);
+                rule.category = CATEGORY_FRAUD_DETECTION.into();
+                rule
+            })
+            .collect();
+        let entities = (0..3).map(|n| entity(&format!("vendor-{n}"), None)).collect();
+        let pack = pack_of(entities, rules);
+        let matchers = Matchers::build(&pack).unwrap();
+        let named = |script: &str| {
+            let hits = scan(&matchers, MatcherKind::ContentLiteral, SCRIPT, script.as_bytes());
+            let verdict = matchers.judge(&hits);
+            let mut ids: Vec<String> =
+                rule_ids(&verdict.edges).into_iter().map(String::from).collect();
+            ids.dedup();
+            (ids, verdict.is_list_like())
+        };
+        let others = "a('https://js.vendor-1.example');b('https://js.vendor-2.example');";
+        let variable = "var _v = window._vendor = window._vendor || [];";
+        let all = ["sdk/vendor-0", "sdk/vendor-1", "sdk/vendor-2"].map(String::from).to_vec();
+        for own in [
+            format!("{variable} s.src='https://cdn.vendor-0.example/s.js';"),
+            format!("{variable} s.src='https://cdn.vendor-0.example';"),
+            variable.to_string(),
+        ] {
+            assert_eq!(named(&format!("{own}{others}")), (all.clone(), false), "{own}");
+        }
+        // Without its code, the three bare hosts are the list they look like.
+        assert_eq!(named(&format!("{others}c('https://cdn.vendor-0.example');")), (vec![], true));
     }
 
     #[test]

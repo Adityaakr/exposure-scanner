@@ -172,20 +172,35 @@ impl Out<'_> {
         app: usize,
         key: &'static str,
         region: Region,
-        place: &str,
+        location: &RelPath,
         example: Option<&str>,
         state: Option<ItemState>,
     ) {
-        let Some(location) = outside::place(place) else {
-            // The name of the file holds what no record can carry, such as a
-            // line break. It is there for the app, and cannot be told.
-            let count = self.gaps.entry((app, None, CoverageReason::Unreadable)).or_insert(0);
-            *count = count.saturating_add(1);
-            return;
-        };
-        let said = (app, key, region, location, example.map(str::to_owned), state);
+        let said = (app, key, region, location.clone(), example.map(str::to_owned), state);
         let count = self.edges.entry(said).or_insert(0);
         *count = count.saturating_add(1);
+    }
+
+    /// Counts one file at `place` that is there for `app` and was not read.
+    /// A name that holds what no record can carry, such as a line break,
+    /// cannot be told, and the file is counted as that.
+    fn gap(&mut self, app: usize, place: &str, reason: CoverageReason) {
+        let key = match outside::place(place) {
+            Some(location) => (app, Some(location), reason),
+            None => (app, None, CoverageReason::Unreadable),
+        };
+        let count = self.gaps.entry(key).or_insert(0);
+        *count = count.saturating_add(1);
+    }
+
+    /// The place of one file that is there for `app`, as a record names it.
+    /// One that cannot be told is counted.
+    fn location(&mut self, app: usize, place: &str) -> Option<RelPath> {
+        let location = outside::place(place);
+        if location.is_none() {
+            self.gap(app, place, CoverageReason::Unreadable);
+        }
+        location
     }
 
     /// Makes the records of what was found and not read of each app.
@@ -236,17 +251,26 @@ impl Out<'_> {
         let mut found = Vec::new();
         let support = outside::APPLICATION_SUPPORT;
         if let Some(folder) = self.folder(base, support) {
-            let names = self.listed(base, &folder, support, true, MAX_FOLDERS);
+            let (names, mut linked) = self.listed(base, &folder, support, true, MAX_FOLDERS);
             let mut candidates = Vec::new();
             for name in names {
                 let first = folder.join(&name);
-                let below = self.listed(base, &first, support, true, MAX_FOLDERS);
+                let (below, links) = self.listed(base, &first, support, true, MAX_FOLDERS);
                 candidates
                     .extend(below.iter().map(|sub| (first.join(sub), format!("{name}/{sub}"))));
+                linked.extend(links.iter().map(|sub| format!("{name}/{sub}")));
                 candidates.push((first, name));
             }
+            // Programs keep links of their own here. Only one in the place of
+            // a browser's folder hides manifests.
+            for name in linked {
+                if name == MOZILLA || browser::leads_to_known_folder(&name) {
+                    self.unlisted(base, CoverageReason::Link, support, &folder.join(&name));
+                }
+            }
             for (candidate, name) in candidates {
-                match outside::real_dir(&candidate.join(NATIVE_MESSAGING)) {
+                let manifests = candidate.join(NATIVE_MESSAGING);
+                match outside::real_dir(&manifests) {
                     Ok(true) => {
                         let known = name == MOZILLA || browser::is_known_folder(&name);
                         let shown = if known { name.as_str() } else { FOLDER };
@@ -256,6 +280,9 @@ impl Out<'_> {
                             noted: support,
                             known,
                         });
+                    }
+                    Ok(false) if outside::is_link(&manifests) => {
+                        self.unlisted(base, CoverageReason::Link, support, &candidate);
                     }
                     Ok(false) => {}
                     Err(reason) => self.unlisted(base, reason, support, &candidate),
@@ -281,7 +308,7 @@ impl Out<'_> {
     }
 
     /// The folder at `place` below `base`, if it is there. One the system
-    /// would not tell of is noted.
+    /// would not tell of, or that is a link, is noted.
     fn folder(&mut self, base: Base<'_>, place: &str) -> Option<PathBuf> {
         match outside::real_folder(base.path, place) {
             Ok(folder) => folder,
@@ -293,8 +320,8 @@ impl Out<'_> {
     }
 
     /// The names of the folders (`folders`) or the files of `folder`, at
-    /// most `limit` of them. A folder that could not be listed, or not to
-    /// its end, is noted at `place`.
+    /// most `limit` of them, and the names of the links in it. A folder that
+    /// could not be listed, or not to its end, is noted at `place`.
     fn listed(
         &mut self,
         base: Base<'_>,
@@ -302,19 +329,19 @@ impl Out<'_> {
         place: &str,
         folders: bool,
         limit: usize,
-    ) -> Vec<String> {
+    ) -> (Vec<String>, Vec<String>) {
         match outside::list(folder, folders, limit) {
-            Listing::Names(names, over, _) => {
+            Listing::Names(names, over, links) => {
                 if over > 0 {
                     self.unlisted(base, CoverageReason::OverBudget, place, folder);
                 }
-                names
+                (names, links)
             }
             Listing::Refused(reason) => {
                 self.unlisted(base, reason, place, folder);
-                Vec::new()
+                (Vec::new(), Vec::new())
             }
-            Listing::Absent => Vec::new(),
+            Listing::Absent => (Vec::new(), Vec::new()),
         }
     }
 
@@ -341,17 +368,32 @@ impl Out<'_> {
             })
             .collect();
         for index in named {
-            let count = self.gaps.entry((index, outside::place(place), reason)).or_insert(0);
-            *count = count.saturating_add(1);
+            self.gap(index, place, reason);
         }
+    }
+
+    /// The names of the files of `folder`, at `place`, that end in `ending`.
+    /// A link is not followed, and is noted for the apps it is named after.
+    fn files(
+        &mut self,
+        base: Base<'_>,
+        folder: &Path,
+        noted: &str,
+        place: &str,
+        ending: &str,
+    ) -> Vec<String> {
+        let (mut names, links) = self.listed(base, folder, noted, false, MAX_FILES);
+        names.retain(|name| name.ends_with(ending));
+        for name in links.iter().filter(|name| name.ends_with(ending)) {
+            self.unread(name, CoverageReason::Link, &format!("{place}/{name}"));
+        }
+        names
     }
 
     /// The job files of one folder.
     fn jobs(&mut self, base: Base<'_>, place: &str, key: &'static str) {
         let Some(folder) = self.folder(base, place) else { return };
-        let mut names = self.listed(base, &folder, place, false, MAX_FILES);
-        names.retain(|name| name.ends_with(".plist"));
-        for name in names {
+        for name in self.files(base, &folder, place, place, ".plist") {
             let place = format!("{place}/{name}");
             let job = match outside::read_small(&folder.join(&name), launchd::MAX_BYTES) {
                 Small::Bytes(bytes) => match launchd::parse(&bytes) {
@@ -386,7 +428,8 @@ impl Out<'_> {
                 let Some(example) = program.as_deref().or(helper).or(named) else { continue };
                 let state = (program.is_none() && helper.is_none()).then_some(ItemState::NamesApp);
                 let example = text::clean(example, text::MAX_EXAMPLE_BYTES);
-                self.edge(index, key, base.region, &place, Some(&example), state);
+                let Some(location) = self.location(index, &place) else { continue };
+                self.edge(index, key, base.region, &location, Some(&example), state);
             }
         }
     }
@@ -396,14 +439,17 @@ impl Out<'_> {
     fn helper_tools(&mut self, root: Base<'_>) {
         let place = "Library/PrivilegedHelperTools";
         let Some(folder) = self.folder(root, place) else { return };
-        for name in self.listed(root, &folder, place, false, MAX_FILES) {
-            for index in 0..self.apps.len() {
-                let Some(app) = self.apps.get(index) else { continue };
-                if app.helpers.contains(&name) {
-                    let place = format!("{place}/{name}");
-                    let key = access::item::PRIVILEGED_HELPER_TOOLS;
-                    self.edge(index, key, root.region, &place, None, None);
-                }
+        let (names, links) = self.listed(root, &folder, place, false, MAX_FILES);
+        for index in 0..self.apps.len() {
+            let Some(app) = self.apps.get(index) else { continue };
+            for name in names.iter().filter(|name| app.helpers.contains(name)) {
+                let place = format!("{place}/{name}");
+                let Some(location) = self.location(index, &place) else { continue };
+                let key = access::item::PRIVILEGED_HELPER_TOOLS;
+                self.edge(index, key, root.region, &location, None, None);
+            }
+            for name in links.iter().filter(|name| app.helpers.contains(name)) {
+                self.gap(index, &format!("{place}/{name}"), CoverageReason::Link);
             }
         }
     }
@@ -413,9 +459,7 @@ impl Out<'_> {
         let browser = found.path.as_path();
         let folder = browser.join(NATIVE_MESSAGING);
         let place = format!("{}/{NATIVE_MESSAGING}", found.place);
-        let mut names = self.listed(base, &folder, found.noted, false, MAX_FILES);
-        names.retain(|name| name.ends_with(".json"));
-        for name in names {
+        for name in self.files(base, &folder, found.noted, &place, ".json") {
             let place = format!("{place}/{name}");
             let limit = native_messaging::MAX_BYTES;
             let host = match outside::read_small(&folder.join(&name), limit) {
@@ -441,6 +485,7 @@ impl Out<'_> {
                 if inside(program, &app.root).is_none() {
                     continue;
                 }
+                let Some(location) = self.location(index, &place) else { continue };
                 let key = access::item::NATIVE_MESSAGING_HOSTS;
                 // What is there of the other side is only said of the
                 // user's own folders: a shared one serves every account.
@@ -448,7 +493,7 @@ impl Out<'_> {
                 let used = own.then(|| is_used(browser, host.firefox));
                 if host.extensions.is_empty() {
                     let state = (used == Some(false)).then_some(ItemState::BrowserUnused);
-                    self.edge(index, key, base.region, &place, None, state);
+                    self.edge(index, key, base.region, &location, None, state);
                 }
                 for id in &host.extensions {
                     let state = match used {
@@ -473,7 +518,7 @@ impl Out<'_> {
                             }
                         },
                     };
-                    self.edge(index, key, base.region, &place, Some(id), state);
+                    self.edge(index, key, base.region, &location, Some(id), state);
                 }
             }
         }
@@ -519,6 +564,7 @@ fn profiles_place(browser_place: &str, firefox: bool) -> String {
 /// Every folder that could not be looked into, each with why, when the
 /// extension was not found in those that were: the one the profiles are
 /// in, if it could not be listed or not to its end, and each such profile.
+/// A link in the place of a profile or of the extension is never followed.
 fn holds_extension(
     browser: &Path,
     id: &str,
@@ -534,8 +580,8 @@ fn holds_extension(
         (false, _) => Some(browser.to_path_buf()),
     };
     let Some(profiles) = profiles else { return Ok(false) };
-    let (names, over) = match outside::list(&profiles, true, MAX_PROFILES) {
-        Listing::Names(names, over, _) => (names, over),
+    let (names, over, links) = match outside::list(&profiles, true, MAX_PROFILES) {
+        Listing::Names(names, over, links) => (names, over, links),
         Listing::Refused(reason) => return Err(vec![(reason, profiles)]),
         Listing::Absent => return Ok(false),
     };
@@ -543,17 +589,25 @@ fn holds_extension(
     if over > 0 {
         unread.push((CoverageReason::OverBudget, profiles.clone()));
     }
+    // A running Chromium browser keeps links beside its profiles, such as
+    // its lock.
+    let profile_links =
+        links.iter().filter(|name| firefox || *name == "Default" || name.contains("Profile"));
+    unread.extend(profile_links.map(|name| (CoverageReason::Link, profiles.join(name))));
     for profile in names {
         let profile = profiles.join(profile);
+        let extensions = profile.join(if firefox { "extensions" } else { EXTENSIONS });
+        let (folder, archive) = (extensions.join(id), extensions.join(format!("{id}.xpi")));
         let held = if firefox {
-            let extensions = profile.join("extensions");
-            outside::real_file(&extensions.join(format!("{id}.xpi")))
-                .and_then(|file| Ok(file || outside::real_dir(&extensions.join(id))?))
+            outside::real_file(&archive).and_then(|file| Ok(file || outside::real_dir(&folder)?))
         } else {
-            outside::real_dir(&profile.join(EXTENSIONS).join(id))
+            outside::real_dir(&folder)
         };
         match held {
             Ok(true) => return Ok(true),
+            Ok(false) if outside::is_link(&folder) || (firefox && outside::is_link(&archive)) => {
+                unread.push((CoverageReason::Link, profile));
+            }
             Ok(false) => {}
             Err(reason) => unread.push((reason, profile)),
         }

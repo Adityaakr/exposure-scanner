@@ -338,6 +338,11 @@ pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
              block list does. A list does not show that the app ships their code, so a company \
              named only there was set aside and is not in this report."
         }
+        CoverageReason::NamesMany => {
+            "The text in its compiled code names many companies. A list of companies does \
+             that, and so does an app that ships the code of many, and the text does not tell \
+             which it is. So no company was named from that text alone."
+        }
         CoverageReason::Link => {
             "It is a link to somewhere else. A link outside an app is never followed, so what \
              it leads to was not read."

@@ -151,6 +151,15 @@ pub(crate) fn is_known_folder(folder: &str) -> bool {
     PROFILE_ROOTS.iter().any(|(_, root)| *root == folder) || OTHER_BROWSER_FOLDERS.contains(&folder)
 }
 
+/// Whether `folder` is a known browser's folder or one that holds such a
+/// folder, as `Google` holds Chrome's.
+pub(crate) fn leads_to_known_folder(folder: &str) -> bool {
+    let known = PROFILE_ROOTS.iter().map(|(_, root)| *root).chain(OTHER_BROWSER_FOLDERS);
+    known
+        .filter_map(|known| known.strip_prefix(folder))
+        .any(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 /// The folder, below a user's home folder, that applications keep their
 /// data in on macOS.
 const APPLICATION_SUPPORT: &str = "Library/Application Support";

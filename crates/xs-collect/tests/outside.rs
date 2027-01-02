@@ -1084,6 +1084,174 @@ fn a_job_file_whose_name_cannot_be_told_is_counted() {
     );
 }
 
+/// One manifest is one file, however many extensions it lists.
+#[cfg(unix)]
+#[test]
+fn a_manifest_whose_name_cannot_be_told_is_counted_once() {
+    let machine = Machine::new();
+    let chrome = machine.home.join("Library/Application Support/Google/Chrome");
+    write(
+        &chrome.join("NativeMessagingHosts/com.example\n.bridge.json"),
+        bridge(&machine, &[ID_A, ID_B]),
+    );
+    let evidence = machine.items();
+    assert!(items(&evidence).is_empty());
+    assert_eq!(
+        gaps(&evidence, Collector::MacosInstalledItems),
+        [(CoverageStatus::Skipped, CoverageReason::Unreadable, None, 1)]
+    );
+}
+
+/// A Native Messaging manifest that lets `extensions` start a program of
+/// the machine's first app.
+#[cfg(unix)]
+fn bridge(machine: &Machine, extensions: &[&str]) -> String {
+    let origins: Vec<String> =
+        extensions.iter().map(|id| format!("\"chrome-extension://{id}/\"")).collect();
+    format!(
+        r#"{{"name": "com.example.bridge", "path": "{}", "type": "stdio",
+            "allowed_origins": [{}]}}"#,
+        machine.app.join("Contents/Helpers/native-host").display(),
+        origins.join(", ")
+    )
+}
+
+/// An app's data folder that was moved to another disk and linked to is not
+/// an app without a cache. The same goes for the folder all of them are in,
+/// which is said once for the scan.
+#[cfg(unix)]
+#[test]
+fn a_linked_data_folder_is_said_to_be_a_link_and_not_missing() {
+    use std::os::unix::fs::symlink;
+    let mut machine = Machine::new();
+    machine.entry_in(
+        "Moved/Example/Cache/Cache_Data",
+        &answered("1/0/https://x.riskcheck.example.net/a", &[], None),
+    );
+    let support = machine.home.join("Library/Application Support");
+    fs::create_dir_all(&support).unwrap();
+    symlink(machine.home.join("Moved/Example"), support.join("Example")).unwrap();
+    let evidence = machine.cache();
+    assert!(edges(&evidence, Collector::MacosHttpCache).is_empty());
+    let link = |kind, id: &str, place: &str| {
+        (kind, id.to_owned(), CoverageReason::Link, Some(place.to_owned()), 1)
+    };
+    let place = "Library/Application Support";
+    assert_eq!(
+        item_notes(&evidence),
+        [link(SubjectKind::App, "com.example.app", &format!("{place}/Example"))]
+    );
+
+    fs::remove_dir_all(&support).unwrap();
+    symlink(machine.home.join("Moved"), &support).unwrap();
+    assert_eq!(item_notes(&machine.cache()), [link(SubjectKind::Folders, "home", place)]);
+}
+
+/// A job file, a helper tool and a manifest that are links, as a manager of
+/// settings files makes them, are noted for the app they are named after.
+#[cfg(unix)]
+#[test]
+fn linked_files_outside_the_bundle_are_noted_for_the_app_they_are_named_after() {
+    use std::os::unix::fs::symlink;
+    let machine = Machine::with_plist(
+        "<key>SMPrivilegedExecutables</key><dict><key>org.example.tool</key><string>x</string></dict>",
+    );
+    let kept = machine.home.join("kept");
+    write(&kept, "x");
+    let agents = machine.home.join("Library/LaunchAgents");
+    let tools = machine.root.join("Library/PrivilegedHelperTools");
+    let hosts = machine.home.join("Library/Application Support/Google/Chrome/NativeMessagingHosts");
+    for (folder, names) in [
+        (&agents, &["com.example.app.agent.plist", "com.other.agent.plist"][..]),
+        (&tools, &["org.example.tool", "org.example.unnamed"]),
+        (&hosts, &["com.example.app.bridge.json", "com.example.app.note.txt"]),
+    ] {
+        fs::create_dir_all(folder).unwrap();
+        for name in names {
+            symlink(&kept, folder.join(name)).unwrap();
+        }
+    }
+    let evidence = machine.items();
+    assert!(items(&evidence).is_empty());
+    let link = |place: &str| {
+        let place = Some(place.to_owned());
+        (SubjectKind::App, "com.example.app".to_owned(), CoverageReason::Link, place, 1)
+    };
+    assert_eq!(
+        item_notes(&evidence),
+        [
+            link(
+                "Library/Application Support/Google/Chrome/NativeMessagingHosts/com.example.app.bridge.json"
+            ),
+            link("Library/LaunchAgents/com.example.app.agent.plist"),
+            link("Library/PrivilegedHelperTools/org.example.tool"),
+        ]
+    );
+}
+
+/// Behind a profile or an extension that is a link the extension may well be
+/// installed: that is not said either way. The links a running browser keeps
+/// beside its profiles hide nothing.
+#[cfg(unix)]
+#[test]
+fn an_extension_behind_a_link_is_not_said_to_be_absent() {
+    use std::os::unix::fs::symlink;
+    let state = |link: Option<&str>| {
+        let machine = Machine::new();
+        let chrome = machine.home.join("Library/Application Support/Google/Chrome");
+        write(
+            &chrome.join("NativeMessagingHosts/com.example.bridge.json"),
+            bridge(&machine, &[ID_A]),
+        );
+        fs::create_dir_all(chrome.join("Default/Extensions")).unwrap();
+        symlink("a-host-1234", chrome.join("SingletonLock")).unwrap();
+        if let Some(link) = link {
+            symlink(&machine.app, chrome.join(link)).unwrap();
+        }
+        let evidence = machine.items();
+        let told = items(&evidence);
+        assert_eq!(told.len(), 1);
+        (told[0].5, item_notes(&evidence))
+    };
+    assert_eq!(state(None), (Some(ItemState::ExtensionAbsent), vec![]));
+    let note = (
+        SubjectKind::Folders,
+        "home".to_owned(),
+        CoverageReason::Link,
+        Some("Library/Application Support/Google/Chrome/*".to_owned()),
+        1,
+    );
+    for link in ["Profile 1".to_owned(), format!("Default/Extensions/{ID_A}")] {
+        assert_eq!(state(Some(&link)), (None, vec![note.clone()]), "{link}");
+    }
+}
+
+/// A browser's folder, or the folder of its manifests, that is a link is
+/// noted for the scan. A link of another program is not.
+#[cfg(unix)]
+#[test]
+fn a_linked_browser_folder_is_noted_for_the_scan() {
+    use std::os::unix::fs::symlink;
+    for (link, count) in
+        [("Google", 1), ("Google/Chrome", 1), ("Google/Chrome/NativeMessagingHosts", 1), ("X/y", 0)]
+    {
+        let machine = Machine::new();
+        let support = machine.home.join("Library/Application Support");
+        let link = support.join(link);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        symlink(&machine.app, &link).unwrap();
+        let notes = item_notes(&machine.items());
+        let note = (
+            SubjectKind::Folders,
+            "home".to_owned(),
+            CoverageReason::Link,
+            Some("Library/Application Support/*".to_owned()),
+            1,
+        );
+        assert_eq!(notes, vec![note; count], "{}", link.display());
+    }
+}
+
 fn job(label: &str, program: &str, extra: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>

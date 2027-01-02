@@ -605,9 +605,9 @@ fn headline(page: &mut Markup, view: &View<'_>) {
         page.text(&list_words(&view.counted_categories));
     }
     page.raw(
-        ". Every other finding, such as crash reporting or an update feed, is in the list \
-         of what was found and in the findings below, and in none of these numbers. There is \
-         no score.",
+        ", at medium confidence or higher. Every other finding, such as crash reporting, an \
+         update feed or text inside a bundled library alone, is in the list of what was found \
+         and in the findings below, and in none of these numbers. There is no score.",
     );
     page.close();
     page.raw("\n");
@@ -615,8 +615,8 @@ fn headline(page: &mut Markup, view: &View<'_>) {
         page.raw(
             "<p class=\"zero\">None of the findings adds to these three counts, which is why \
              they are zero. A count takes a finding that names a company in a counted \
-             category: a company is counted from grade <code>contains</code> up, and an app \
-             only for a third-party finding.</p>\n",
+             category, at medium confidence or higher: a company is counted from grade \
+             <code>contains</code> up, and an app only for a third-party finding.</p>\n",
         );
     }
     page.raw("<div class=\"counts\">\n");
@@ -813,6 +813,8 @@ fn company_block(page: &mut Markup, input: &Input<'_>, company: &Company<'_>) {
     page.raw(" ");
     if company.counted {
         page.classed("span", "tag counted", "counted in the summary");
+    } else if company.apps.iter().flat_map(|app| &app.findings).any(|f| f.category.headline) {
+        page.classed("span", "tag uncounted", "not counted: low confidence");
     } else {
         page.classed("span", "tag uncounted", "not in the counted categories");
     }
@@ -1226,7 +1228,10 @@ fn counted(page: &mut Markup, finding: &Finding<'_>) {
         page.text(finding.category.name);
         page.raw(" is not one of the counted categories.");
     } else {
-        page.raw("Not counted.");
+        page.raw(
+            "Not counted: its confidence is low. It rests only on text inside a dependency or \
+             a resource, which can name a company without the app shipping its code.",
+        );
     }
 }
 
@@ -1441,7 +1446,7 @@ fn coverage_row(page: &mut Markup, app: &App<'_>, id: &RecordId, note: &Coverage
         "td",
         &[],
         match note.reason {
-            CoverageReason::HostList => "Read, set aside",
+            CoverageReason::HostList | CoverageReason::NamesMany => "Read, set aside",
             _ => words::status_words(note.status),
         },
     );

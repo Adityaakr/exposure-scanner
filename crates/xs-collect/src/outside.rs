@@ -136,7 +136,7 @@ pub(crate) fn real_file(path: &Path) -> Result<bool, CoverageReason> {
 ///
 /// # Errors
 ///
-/// Why the system would not say what a step is.
+/// Why the system would not say what a step is, or that a step is a link.
 pub(crate) fn real_folder(
     base: &Path,
     components: &str,
@@ -144,8 +144,10 @@ pub(crate) fn real_folder(
     let mut path = base.to_path_buf();
     for component in components.split('/') {
         path.push(component);
-        if !real_dir(&path)? {
-            return Ok(None);
+        match stat(&path)? {
+            Some(metadata) if metadata.is_symlink() => return Err(CoverageReason::Link),
+            Some(metadata) if metadata.is_dir() => {}
+            _ => return Ok(None),
         }
     }
     Ok(Some(path))
@@ -154,8 +156,8 @@ pub(crate) fn real_folder(
 /// What listing a folder gave.
 pub(crate) enum Listing {
     /// The names of its entries of the wanted type, in byte order, how many
-    /// more there were than the budget, and how many entries are links.
-    Names(Vec<String>, u64, u64),
+    /// more there were than the budget, and the names of the links in it.
+    Names(Vec<String>, u64, Vec<String>),
     /// Nothing is there.
     Absent,
     /// The system refused.
@@ -177,12 +179,12 @@ pub(crate) fn list(folder: &Path, folders: bool, limit: usize) -> Listing {
         Err(error) => return Listing::Refused(refusal(&error)),
     };
     let mut names = Vec::new();
-    let mut links: u64 = 0;
+    let mut links = Vec::new();
     for entry in listing {
         let Ok(entry) = entry else { return Listing::Refused(CoverageReason::Unreadable) };
         let kind = entry.file_type();
         if kind.as_ref().is_ok_and(std::fs::FileType::is_symlink) {
-            links = links.saturating_add(1);
+            links.push(entry.file_name().to_string_lossy().into_owned());
         }
         let wanted = kind.is_ok_and(|kind| if folders { kind.is_dir() } else { kind.is_file() });
         if wanted && let Ok(name) = entry.file_name().into_string() {
@@ -191,6 +193,7 @@ pub(crate) fn list(folder: &Path, folders: bool, limit: usize) -> Listing {
     }
     // The order a file system lists in is its own; the cut must not be.
     names.sort_unstable();
+    links.sort_unstable();
     let over = names.len().saturating_sub(limit) as u64;
     names.truncate(limit);
     Listing::Names(names, over, links)

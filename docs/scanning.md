@@ -126,7 +126,7 @@ window its content policy. A company named only in a list is not reported. A
 script is taken for a list, or for holding one, when it names eight or more
 companies of the rule pack; for a host with 20 or more other domains within
 two kilobytes of it; and when it names three or more fraud and bot-detection
-companies by nothing but their bare hosts. The coverage note `unrecognized`,
+companies by nothing but their bare hosts, without a path. The coverage note `unrecognized`,
 `host_list` says how many such files there were. A company that the same
 script, or another, also names outside the list is still reported.
 
@@ -587,7 +587,10 @@ as "nothing found":
 | An `Info.plist` that names more than 64 helper tools under `SMPrivilegedExecutables` | `skipped`, `over_budget`, at `Contents/Info.plist`; the first 64 are kept |
 | JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
 | **Next release.** A script that lists the hosts of many companies | `unrecognized`, `host_list`, with how many files: read, and a company named only in the list set aside |
-| **Next release.** With `--app-cache`, a cache folder, the folder of partitions, or an entry of a cache that is a link | `skipped`, `link`, under the app, with how many: a link outside an app is never followed |
+| **Next release.** Compiled code whose text names eight or more companies: the string constants of an Android package, or the text of a Mach-O file | `unrecognized`, `names_many`, for the package as a whole or at the file: read, and no company named from that text alone, because a list does that and so does an app that ships many SDKs |
+| **Next release.** With `--app-cache`, the app's data folder, a cache folder, the folder of partitions, or an entry of a cache that is a link | `skipped`, `link`, under the app, with how many: a link outside an app is never followed |
+| **Next release.** A job file or a Native Messaging manifest that is a link and is named after a scanned app, or a helper tool the app names that is a link | `skipped`, `link`, under the app, at that place |
+| **Next release.** One of the folders above, a browser's folder or its `NativeMessagingHosts`, or a profile or an extension in it, that is a link | `skipped`, `link`, said once for the scan like a folder that cannot be listed; whether the extension is installed is then not said |
 | **Next release.** A job file or a Native Messaging manifest for a scanned app whose name holds what no record can carry, such as a line break | `skipped`, `unreadable`, under the app and at no place, with how many |
 | A cache entry that is damaged; a cache entry whose fields after the certificate this build cannot read, so that its DNS aliases are not known (its host is still used, and its certificate when a rule names it); a cache folder, the app's data folder, or its container, that cannot be listed or entered (`Library/Application Support` itself is every app's, and is said once for the scan as in the row after next); a cache in Chromium's older block-file layout, or kept as databases as newer Chromium keeps it, which this build has no reader for | `unrecognized`, `parse_error`; `unrecognized`, `unsupported_format`, with how many entries; `skipped`, `unreadable` or `no_privilege`; `skipped`, `unsupported_format`; each under the app, by collector `macos.http_cache` |
 | An app no HTTP cache was found for, in a scan with `--app-cache`: it keeps none where the scan looks, as an app that is not built on Chromium does not | `skipped`, `missing`, under the app, by collector `macos.http_cache`. The report does not show who that app contacted, and "Not read" says for how many apps this is so |

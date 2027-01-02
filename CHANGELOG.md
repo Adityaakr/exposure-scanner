@@ -104,14 +104,16 @@ kinds of data the cached ones carried, in counts and never in values.
   auditor, whose script holds a catalogue of third parties, was said to ship
   the code of each company in it that the rules know. The same went for a list
   of fraud services in a content policy or an array. Such a script is now
-  set aside, and a coverage note, `host_list`, says so.
+  set aside, and a coverage note, `host_list`, says so. When the text in
+  compiled code names that many companies, the note is `names_many`.
 - Apps with the Monaco editor were reported for reading hardware details,
   because the editor ships a list of what a browser offers.
 - An app named after the site its code is kept on, such as
   `com.github.someone.app`, no longer counts all of `github.com` as its own.
 - A job file whose name holds a line break or a mark that reorders text was
-  passed over without a word. So was a cache folder or an entry of a cache
-  that is a link. Each is now a coverage note.
+  passed over without a word. So was a data folder, a cache, a job file, a
+  manifest or a browser's profile that is a link. Each is now a coverage note,
+  and an extension behind such a link is no longer said to be absent.
 - An error that quotes a file's name or content can no longer send codes to
   the terminal.
 - Characters that show nothing, which can carry text for a program that reads

@@ -1238,7 +1238,11 @@ fn records(
     let token_of = |finding: &Finding<'_>| {
         (finding.rule.id.clone(), finding.matcher, finding.token.lit.clone())
     };
-    let evidence: BTreeSet<_> = matchers.judge(&whole).edges.iter().map(token_of).collect();
+    let verdict = matchers.judge(&whole);
+    if verdict.is_list_like_in(MatcherKind::DexString) {
+        gaps.count(CoverageStatus::Unrecognized, CoverageReason::NamesMany);
+    }
+    let evidence: BTreeSet<_> = verdict.edges.iter().map(token_of).collect();
     for (location, hits) in &dex_files {
         let verdict = matchers.judge(hits);
         let found =
@@ -1779,6 +1783,48 @@ mod tests {
             ["AndroidDex android_class_prefix com.vendor. 1 Some(\"com.vendor.Sdk\") classes.dex \
               ClassDefs"]
         );
+        assert!(coverage(&scan(&seven, &pack)).is_empty());
+        assert_eq!(coverage(&scan(&eight, &pack)), ["Unrecognized NamesMany - None 1"]);
+    }
+
+    /// An app that ships the code of seven companies and names an eighth
+    /// only in its strings: the eighth is not named, and a note says that
+    /// the strings were set aside.
+    #[test]
+    fn a_company_named_only_among_many_in_the_strings_leaves_a_note() {
+        let entities: Vec<String> = (0..8).map(|n| format!("vendor-{n}")).collect();
+        let hosts: Vec<String> = (0..8).map(|n| format!("collect.vendor-{n}.example")).collect();
+        let classes: Vec<String> = (0..8).map(|n| format!("com.vendor{n}.")).collect();
+        let rules = (0..8)
+            .map(|n| {
+                rule(
+                    &format!("sdk/vendor-{n}"),
+                    &entities[n],
+                    &[
+                        (MatcherKind::DexString, hosts[n].as_str(), Boundary::Host),
+                        (MatcherKind::AndroidClassPrefix, classes[n].as_str(), Boundary::Prefix),
+                    ],
+                )
+            })
+            .collect();
+        let entity_ids: Vec<&str> = entities.iter().map(String::as_str).collect();
+        let pack = pack_of(&entity_ids, rules);
+        let mut dex = DexBuilder::new();
+        for host in &hosts {
+            dex = dex.string(host);
+        }
+        for class in &classes[..7] {
+            dex = dex.class(&format!("{class}Sdk"));
+        }
+        let apk = ZipBuilder::new()
+            .deflated(MANIFEST, &testkit::manifest("com.example.app", "1", &[]))
+            .deflated("classes.dex", &dex.finish())
+            .finish();
+        let records = scan(&apk, &pack);
+        let found = edges(&records);
+        assert_eq!(found.len(), 7, "{found:?}");
+        assert!(found.iter().all(|edge| edge.contains("android_class_prefix")), "{found:?}");
+        assert_eq!(coverage(&records), ["Unrecognized NamesMany - None 1"]);
     }
 
     #[test]

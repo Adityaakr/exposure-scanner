@@ -1166,7 +1166,8 @@ pub(crate) fn finish(
         // The hits of one file are judged together, whatever part of the
         // file each came from.
         let verdict = matchers.judge(&found.hits);
-        let lists = u32::from(verdict.is_list_like());
+        let lists = u32::from(verdict.is_list_like_in(MatcherKind::ContentLiteral));
+        let names_many = u32::from(verdict.is_list_like_in(MatcherKind::MachoToken));
         for finding in verdict.edges {
             let (region, scope) = match finding.matcher {
                 MatcherKind::MachoObjcClass => (Region::ObjcClassname, file_scope),
@@ -1182,6 +1183,7 @@ pub(crate) fn finish(
             (CoverageStatus::Skipped, CoverageReason::OverBudget, found.over_budget),
             (CoverageStatus::Skipped, CoverageReason::UnsupportedFormat, found.unsupported),
             (CoverageStatus::Unrecognized, CoverageReason::HostList, lists),
+            (CoverageStatus::Unrecognized, CoverageReason::NamesMany, names_many),
         ];
         for (status, reason, count) in gaps {
             plan.gaps.add(status, reason, Some(path.clone()), None, count);

@@ -575,7 +575,7 @@ not read. In this order:
 6. **What was not read**: the `not read` and `not checked` lines, and every
    coverage note, each with the option or step that reads it.
 7. **The headline**, as three counts, and why it is 0 when there are
-   findings: only five categories count.
+   findings: only five categories count, and none at low confidence.
 
 ### A worked example
 

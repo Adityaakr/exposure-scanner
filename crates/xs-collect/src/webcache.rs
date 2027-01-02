@@ -185,8 +185,9 @@ pub(crate) struct Folders {
     /// The places of those that another scanned app, with another id, goes
     /// by the name of just as much.
     shared: Vec<String>,
-    /// The places of the app's own that its data may be in and that the
-    /// system would not let the scan look into, each with why.
+    /// The places of the app's own that its data may be in and that were not
+    /// looked into, each with why: the system would not let the scan, or it
+    /// is a link.
     refused: Vec<(String, CoverageReason)>,
 }
 
@@ -220,7 +221,7 @@ pub(crate) fn assign(home: &Path, apps: &[App]) -> (Vec<Folders>, Option<Coverag
         Err(reason) => (None, Some(reason)),
     };
     for ((index, app), folders) in apps.iter().enumerate().zip(&mut assigned) {
-        let mut roots: Vec<(String, (PathBuf, Vec<String>))> = Vec::new();
+        let mut roots: Vec<(String, DataRoot)> = Vec::new();
         roots.extend(support.clone().map(|root| (outside::APPLICATION_SUPPORT.to_owned(), root)));
         if outside::is_component(&app.subject.id) {
             // The app's own container: what refuses there is the app's.
@@ -234,14 +235,16 @@ pub(crate) fn assign(home: &Path, apps: &[App]) -> (Vec<Folders>, Option<Coverag
                 Err(reason) => folders.refused.push((root, reason)),
             }
         }
-        for (root, (folder, names)) in roots {
-            for name in names {
-                if app.names.iter().any(|known| known.eq_ignore_ascii_case(&name)) {
-                    claims
-                        .entry(folder.join(&name))
-                        .or_default()
-                        .push((index, format!("{root}/{name}")));
-                }
+        let known = |name: &&String| app.names.iter().any(|own| own.eq_ignore_ascii_case(name));
+        for (root, DataRoot { folder, names, links }) in roots {
+            for name in names.iter().filter(known) {
+                claims
+                    .entry(folder.join(name))
+                    .or_default()
+                    .push((index, format!("{root}/{name}")));
+            }
+            for name in links.iter().filter(known) {
+                folders.refused.push((format!("{root}/{name}"), CoverageReason::Link));
             }
         }
     }
@@ -294,8 +297,12 @@ pub(crate) fn read(
         match outside::real_dir(&partitions) {
             Ok(true) => match outside::list(&partitions, true, MAX_PARTITIONS) {
                 Listing::Names(names, over, links) => {
-                    if links > 0 {
-                        outcome.gap(CoverageReason::Link, &format!("{place}/{PARTITIONS}"), links);
+                    if !links.is_empty() {
+                        outcome.gap(
+                            CoverageReason::Link,
+                            &format!("{place}/{PARTITIONS}"),
+                            links.len() as u64,
+                        );
                     }
                     // The name opens the folder and goes no further.
                     caches.extend(names.iter().map(|name| {
@@ -354,8 +361,8 @@ pub(crate) fn read(
                     }
                     match outside::list(&data, false, usize::MAX) {
                         Listing::Names(names, _, links) => {
-                            if links > 0 {
-                                outcome.gap(CoverageReason::Link, &place, links);
+                            if !links.is_empty() {
+                                outcome.gap(CoverageReason::Link, &place, links.len() as u64);
                             }
                             outcome.found = true;
                             let tally = tallies.entry(place).or_default();
@@ -450,18 +457,28 @@ impl Outcome {
     }
 }
 
-/// The folder at `root` below `home` and the names of the folders in it,
-/// if it is there: where apps keep their data, in folders named after
-/// them. Letter case is not told apart by who looks a name up in it, as on
-/// the volumes macOS installs on.
+/// A folder apps keep their data in, in folders named after them.
+#[derive(Clone)]
+struct DataRoot {
+    folder: PathBuf,
+    /// The names of the folders in it.
+    names: Vec<String>,
+    /// The names of the links in it.
+    links: Vec<String>,
+}
+
+/// The folder at `root` below `home` and the names of what is in it, if it
+/// is there. Letter case is not told apart by who looks a name up in it, as
+/// on the volumes macOS installs on.
 ///
 /// # Errors
 ///
-/// Why the system would not let the scan look into it.
-fn names_in(home: &Path, root: &str) -> Result<Option<(PathBuf, Vec<String>)>, CoverageReason> {
+/// Why it was not looked into: the system would not let the scan, or it is
+/// a link.
+fn names_in(home: &Path, root: &str) -> Result<Option<DataRoot>, CoverageReason> {
     let Some(folder) = outside::real_folder(home, root)? else { return Ok(None) };
     match outside::list(&folder, true, usize::MAX) {
-        Listing::Names(names, ..) => Ok(Some((folder, names))),
+        Listing::Names(names, _, links) => Ok(Some(DataRoot { folder, names, links })),
         Listing::Refused(reason) => Err(reason),
         Listing::Absent => Ok(None),
     }

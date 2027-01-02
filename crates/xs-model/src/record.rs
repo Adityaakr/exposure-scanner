@@ -1105,6 +1105,10 @@ pub enum CoverageReason {
     /// ships the code of the companies in it, so a company found only there
     /// was set aside. The count is how many files.
     HostList,
+    /// The text in compiled code names many companies. A list does that, and
+    /// so does an app that ships the code of many, so no company was named
+    /// from that text alone.
+    NamesMany,
     /// A file or a folder outside the artifact is a link. A link there is
     /// never followed, so that nothing can point the scan somewhere else.
     Link,
