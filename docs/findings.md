@@ -123,7 +123,7 @@ app's own file, and these do not hold up:
 
 | The scan says | In | What the file shows |
 |---|---|---|
-| Cloudflare Turnstile, `medium` | Arc, Canva, Claude, Dia | The address is one entry in a list: of hosts the app allows, or of captcha services that Chromium counts. Turnstile's own code is not there |
+| Cloudflare Turnstile, `medium` | Arc, Canva, Claude, Dia | The address is one entry in a list: of hosts the app allows, or of captcha services that Chromium counts. Turnstile's own code is not there. Since these scans the rule was narrowed to the address of Turnstile's script, and the bare address is no longer a finding |
 | Input monitoring and local network discovery, `medium` | Dropbox | Both are in PyObjC, a library that offers Python nearly every call of macOS |
 | Hotjar, Intercom, Mixpanel, New Relic, OneSignal, Rollbar, Segment, `low` | Antigravity | Names in the lists of Lighthouse, a page tester inside the bundled `chrome-devtools-mcp` |
 

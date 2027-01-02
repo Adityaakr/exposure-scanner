@@ -88,7 +88,7 @@ one app does can cost the scan the others (see
 | Embedded-script sections such as `__BUN,__bun` | `content_literal` | SDK literals in the script of an app compiled into its runtime |
 | `NSPrivacyTrackingDomains` of every `PrivacyInfo.xcprivacy` | `privacy_manifest` | Tracking domains the app or a library declares, each shown as a host |
 | `SUFeedURL` of `Contents/Info.plist` | `update_feed` | The host the app fetches its updates from |
-| Code signature of the main executable | (a fact, not a witness) | The Apple Team ID the signature names, and whether the app asks for the App Sandbox. Both are read, not verified |
+| Code signature of the main executable | (a fact, not a witness) | The Apple Team ID the signature names, and whether the app asks for the App Sandbox. **Next release:** also [the websites it names](#an-apps-own-http-cache). All are read, not verified |
 | `*UsageDescription` keys of `Contents/Info.plist` | `usage_description` | A permission the app asks for, with the purpose it states ([access](#what-an-app-may-access)) |
 | Entitlements in the code signature of the main executable | `entitlement` | A permission the app asks for ([access](#what-an-app-may-access)) |
 | `Contents/Library/LoginItems`, `LaunchAgents`, `LaunchDaemons` and `LaunchServices`, and `SMPrivilegedExecutables` of `Contents/Info.plist` | `installed_item` | What the app ships to be started without being opened ([outside the bundle](#what-an-app-set-up-outside-its-bundle)) |
@@ -390,7 +390,9 @@ authentication.
   wording.
 - An entitlement that holds a list, such as a sandbox exception for paths on
   your disk, is recorded with the number of its entries and never the
-  entries.
+  entries. **Next release:** the one exception is the list of the app's
+  websites, whose domains are kept ([An app's own HTTP
+  cache](#an-apps-own-http-cache)).
 - An Android permission the manifest limits with `android:maxSdkVersion`
   keeps that level as `max_sdk` in its record. When every witness of a claim
   stops at a level, the claim's `notes` say which devices it is limited to,
@@ -641,9 +643,11 @@ whatever is in the home folder of whoever scans it.
 ```console
 $ exposure scan /Applications/Notes.app --app-cache --json report.json
 ...
-exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under the app's own domain
+exposure: looked for: the HTTP cache each scanned app keeps in your home folder, under ~/Library/Application Support or in the app's container, to read of each cached answer the host, the shape of the path, the names of the query parameters and whether each was filled, the day of the request, the DNS aliases and the names on the certificate; never a page, a cookie or a header, and no value of a parameter is kept; a host is kept only if a rule names it or it is under a domain of the app's own, and the others are counted
 exposure: not read: what the scanned apps set up outside their bundles to be started without being opened (--installed-items reads it)
 exposure: app caches: read 5 entries of 1 app
+exposure: app caches: 1 other host in 1 cache that no rule names for a cache: counted, and not listed
+...
 ```
 
 The JSON report lists what was read besides the apps in `also_read`, and the

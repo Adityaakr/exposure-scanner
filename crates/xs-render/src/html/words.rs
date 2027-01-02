@@ -348,8 +348,8 @@ pub(crate) const fn reason_words(reason: CoverageReason) -> &'static str {
         }
         CoverageReason::UnlistedHost => {
             "The cache also holds answers from hosts that no rule names for a cache and that are \
-             not under a domain of the app's own. They were counted and are not listed: an app that shows web \
-             pages keeps answers from the sites its user looked at."
+             not under a domain of the app's own. They were counted and are not listed: an app \
+             that shows web pages keeps answers from the sites its user looked at."
         }
         CoverageReason::Link => {
             "It is a link to somewhere else. A link outside an app is never followed, so what \
