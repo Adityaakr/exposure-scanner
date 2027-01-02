@@ -10,11 +10,16 @@ sources = [
 
 # A challenge that tells people from bots. It has no SDK of its own for
 # phones: an app shows it in a web view, from this host.
+#
+# The host alone is no marker. Programs that show the web hold it in lists of
+# what a page may load, and so does the browser engine inside many apps. The
+# script's address, which every page that has the challenge must name, has a
+# path.
 [match]
 content_literal = [
-    { lit = "challenges.cloudflare-cn.com", at = "host" },
-    { lit = "challenges.cloudflare.com", at = "host" },
+    { lit = "challenges.cloudflare-cn.com/turnstile/", at = "none" },
+    { lit = "challenges.cloudflare.com/turnstile/", at = "none" },
 ]
-dex_string = [{ lit = "challenges.cloudflare.com", at = "host" }]
-macho_token = [{ lit = "challenges.cloudflare.com", at = "host" }]
+dex_string = [{ lit = "challenges.cloudflare.com/turnstile/", at = "none" }]
+macho_token = [{ lit = "challenges.cloudflare.com/turnstile/", at = "none" }]
 cache_host = ["challenges.cloudflare-cn.com", "challenges.cloudflare.com"]

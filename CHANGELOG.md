@@ -107,6 +107,9 @@ kinds of data the cached ones carried, in counts and never in values.
 - **A job file that only names an app** in `AssociatedBundleIdentifiers` is
   reported at medium confidence, with the state `names_app`: any program can
   write such a file.
+- **Cloudflare Turnstile is found by the address of its script**, not by its
+  host alone. Lists of what a page may load name the host, and so does the
+  browser engine inside many apps.
 - Findings at low confidence no longer count in the headline.
 - `Your report:` and the line about the results cache print `~` for the home
   folder.

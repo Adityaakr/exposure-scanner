@@ -307,3 +307,21 @@ fn the_search_automatons_of_the_pack_stay_small() {
     println!("search automatons: {bytes} bytes for {} tokens", matchers.pattern_count());
     assert!(bytes > 0 && bytes < 4 << 20, "{bytes} bytes");
 }
+
+/// A program that shows the web lists the hosts a page may load from, and
+/// the browser engine inside an app has such a list too. That is no sign of
+/// Turnstile; the address of its script is, and its hosts can be blocked.
+#[test]
+fn the_turnstile_host_in_a_list_is_no_finding_and_its_script_is() {
+    let pack = pack();
+    let matchers = Matchers::build(&pack).unwrap();
+    for (matcher, list) in [
+        (MatcherKind::ContentLiteral, "frame-src https://challenges.cloudflare.com;"),
+        (MatcherKind::MachoToken, "\0challenges.cloudflare.com\0"),
+        (MatcherKind::DexString, "challenges.cloudflare.com"),
+    ] {
+        assert_eq!(found(&verdict(&matchers, matcher, &[list])), Vec::<String>::new(), "{matcher}");
+        let script = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=ready";
+        assert_eq!(found(&verdict(&matchers, matcher, &[script])), ["sdk/cloudflare-turnstile"]);
+    }
+}

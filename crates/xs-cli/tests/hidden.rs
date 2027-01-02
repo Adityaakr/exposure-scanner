@@ -730,7 +730,7 @@ fn a_note_on_text_set_aside_says_that_device_inspection_is_left_out_too() {
     let hosts = [
         "cdn.arkoselabs.com",
         "m.castle.io",
-        "challenges.cloudflare.com",
+        "challenges.cloudflare.com/turnstile",
         "api.fpjs.io",
         "js.hcaptcha.com",
         "client.perimeterx.net",
