@@ -2266,6 +2266,64 @@ fn an_entry_says_when_it_rests_on_text_alone() {
     assert!(entry.contains("Found as text inside a library or a file the app ships"), "{entry}");
 }
 
+/// An entry for a company that only the app's cache names says so, and that
+/// a web page may have asked for it, on the page and in the terminal. It
+/// ranks as the company's code would, and what High means covers it.
+#[test]
+fn an_entry_says_when_it_rests_on_a_cached_answer_alone() {
+    let pack = advised_pack();
+    let notes = subject(Platform::Macos, "org.example.notes", 1);
+    let other = subject(Platform::Macos, "org.example.other", 2);
+    let Record::Edge(mut cached) =
+        sdk(&notes, "sdk/acme-analytics", MatcherKind::CacheHost, Some("collect.acme.com"))
+    else {
+        unreachable!()
+    };
+    cached.collector = Collector::MacosHttpCache;
+    cached.proof.token = "acme.com".into();
+    cached.proof.location =
+        RelPath::new("Library/Application Support/Notes/Cache/Cache_Data").unwrap();
+    cached.proof.region = Region::HttpCache;
+    cached.proof.scope = Scope::Resource;
+    let cached = Record::Edge(cached);
+    let said = "Found only in the app's cache, not as code the app ships: a web page shown in \
+                the app may have asked for it.";
+    let read = |evidence: &EvidenceSet| {
+        let derived = claims(evidence, &pack);
+        let root = render(&derived, evidence, &meta(&pack), &pack);
+        let todos = super::checklist(&derived, evidence, &meta(&pack), &pack).unwrap();
+        (checklist(&root), section(&root, "actions").text(), todos[0].about.clone())
+    };
+
+    let (heads, text, about) = read(&set([artifact(&notes, "Notes", None), cached.clone()]));
+    assert_eq!(heads, ["High AcmeAnalytics Analytics"]);
+    assert!(text.contains(said), "{text}");
+    assert!(about.ends_with(said), "{about}");
+    assert!(
+        text.contains("or an answer from its servers in the app's cache, in an app that company"),
+        "{text}"
+    );
+
+    // The same app, or another one, ships the code: not only the cache.
+    for ships in [&notes, &other] {
+        let mut records = vec![
+            artifact(&notes, "Notes", None),
+            cached.clone(),
+            sdk(ships, "sdk/acme-analytics", MatcherKind::AppleFramework, None),
+        ];
+        if ships == &other {
+            records.push(artifact(&other, "Other", None));
+        }
+        let mut evidence = EvidenceSet::new();
+        for record in records {
+            evidence.insert(record).unwrap();
+        }
+        let (heads, text, about) = read(&evidence);
+        assert_eq!(heads, ["High AcmeAnalytics Analytics"]);
+        assert!(!text.contains("Found only in") && !about.contains("Found only in"), "{text}");
+    }
+}
+
 /// Security review M6: removing an extension deletes what it keeps in the
 /// browser, which for a wallet is the vault. Every step that removes one
 /// says so, on the page and in the terminal.

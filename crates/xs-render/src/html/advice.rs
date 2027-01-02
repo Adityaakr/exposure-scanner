@@ -41,7 +41,7 @@ use xs_model::matcher::Boundary;
 use xs_model::pack::Pack;
 use xs_model::permission::{self, Permission};
 use xs_model::record::{
-    Browser, EdgeRecord, EdgeType, ObjectKind, Platform, Record, SubjectKind, declared,
+    Browser, EdgeRecord, EdgeType, Grade, ObjectKind, Platform, Record, SubjectKind, declared,
 };
 
 use super::view::{App, Finding, Found, View};
@@ -53,9 +53,9 @@ use crate::markup::{Markup, Value};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Priority {
     /// Code of a company in a category the headline counts, such as
-    /// analytics or advertising, in an app it does not publish; and a
-    /// browser extension that may read the pages a person visits or what
-    /// they do in the browser.
+    /// analytics or advertising, or an answer from its servers in the app's
+    /// cache, in an app it does not publish; and a browser extension that
+    /// may read the pages a person visits or what they do in the browser.
     High,
     /// What an app may reach of the person and their surroundings: the
     /// camera, the microphone, the screen, location and personal data. A
@@ -1098,9 +1098,9 @@ pub(crate) fn actions(page: &mut Markup, pack: &Pack, view: &View<'_>) {
         "<details class=\"more\">\n<summary>What High, Medium and Low mean</summary>\n\
          <ul class=\"priorities\">\n\
          <li><span class=\"prio p-high\">High</span> Code of a company that does advertising, \
-         analytics, attribution, profiling or session replay, in an app that company does not \
-         publish; and a browser extension that may read the pages you visit or what you do in \
-         the browser.</li>\n\
+         analytics, attribution, profiling or session replay, or an answer from its servers in \
+         the app's cache, in an app that company does not publish; and a browser extension that \
+         may read the pages you visit or what you do in the browser.</li>\n\
          <li><span class=\"prio p-medium\">Medium</span> What apps may reach of you and your \
          surroundings: camera, microphone, screen, location and personal data; a domain an \
          app declares for tracking; a fraud or bot-detection service of another company; and \
@@ -1213,14 +1213,23 @@ fn outside_apps<'v, 'a>(view: &'v View<'a>, found: &'v Found<'a>) -> Vec<(&'v Ap
 /// How many app names [`how_found`] lists before it says how many more.
 const NAMED_WEAK: usize = 3;
 
-/// How the code of a channel entry was found, where it rests on text alone
-/// (security review, S2): a name read from a table an app declares is high
+/// What a channel entry says when no app ships the code and all there is to
+/// go by is an answer in the app's cache.
+const ONLY_CACHED: &str = "Found only in the app's cache, not as code the app ships: a web page \
+                           shown in the app may have asked for it.";
+
+/// How a channel entry was found, where that is weaker than a name read
+/// from a table: [`ONLY_CACHED`], or that its code rests on text alone
+/// (security review, S2). A name read from a table an app declares is high
 /// confidence, and text in its code or in a library it ships is not. The
 /// sentence is there for each entry whose finding, in some app, is of
 /// medium or low confidence, and names those apps when they are not all of
-/// them. `None` when every app's finding is high confidence.
+/// them. `None` when there is neither to say.
 pub(crate) fn how_found(view: &View<'_>, found: &Found<'_>) -> Option<String> {
     let apps = outside_apps(view, found);
+    if !apps.is_empty() && apps.iter().all(|(_, claim)| claim.rungs == [Grade::Contacts]) {
+        return Some(String::from(ONLY_CACHED));
+    }
     let weak: Vec<&(&App<'_>, &Claim)> =
         apps.iter().filter(|(_, claim)| claim.confidence < Confidence::High).collect();
     if weak.is_empty() {

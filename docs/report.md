@@ -21,7 +21,7 @@ on, so any statement in a report can be checked by hand against the app.
 | In the report | What it tells you |
 |---|---|
 | Grade `contains` (in words: ships) | The app ships the code: a class, a package, a framework or an endpoint literal is in its files. It proves presence, not use |
-| Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`. It shows that the service was reached, and by itself not what was sent. **Next release:** for a service whose rule explains its requests, the finding adds [which kinds of data the cached ones carried](scanning.md#what-the-requests-carried) |
+| Grade `contacts` (contacted) | A connection was recorded: the HTTP cache the app keeps holds an answer from there. Reported only with `--app-cache`. It shows that the service was reached, which a web page shown in the app may have asked for, and by itself not what was sent. **Next release:** for a service whose rule explains its requests, the finding adds [which kinds of data the cached ones carried](scanning.md#what-the-requests-carried) |
 | Grade `declares` | The app's own files name the endpoint, such as an update feed, or a tracking domain in a privacy manifest |
 | Grade `requested` | For what an app may access, such as the camera, your files or a job at login: the app asks for it. Whether you allowed it is not read |
 | Confidence | How direct the best evidence is: `high` for a name read from a table the app declares, `medium` for text found in the app's code or a binary, or for a file outside the app that only names it, `low` for text inside a dependency or a resource |
@@ -96,7 +96,7 @@ evidence supports, and new evidence can raise a grade but never lower it.
 |---|---|---|---|---|---|
 | Channel | `declares` | declares | The app's own files name the endpoint | An update feed URL, a tracking domain in a privacy manifest | Now |
 | Channel | `contains` | ships | The app ships the SDK's code | A class, package, framework or endpoint literal | Now |
-| Channel | `contacts` | contacted | A connection was recorded | The HTTP cache an app keeps: an entry fetched from a host, read only with `--app-cache`. Later: an iOS app privacy report, a capture log | Now, with `--app-cache` |
+| Channel | `contacts` | contacted | A connection was recorded; a web page shown in the app may have asked for it | The HTTP cache an app keeps: an entry fetched from a host, read only with `--app-cache`. Later: an iOS app privacy report, a capture log | Now, with `--app-cache` |
 | Channel | `confirmed` | confirmed | The receiver lists the sender, or a payload was inspected | A platform data archive, a lab capture | Milestone 4 |
 | Access | `requested` | may access | The app asks for the permission | A manifest entry, a usage description, an entitlement | Now |
 | Access | `granted` | granted | The user allowed it | The OS permission store | Milestone 2 |
@@ -290,11 +290,14 @@ Notes 3.1.0 (macOS app)
   Permissions: 2 (Background program at login, Link to browser extensions)
 
 contains: the app ships the code; that does not show that it runs.
-contacts: the app's cache has an answer from there; by itself not what was sent.
+contacts: the app's cache has an answer from there, which a web page shown in
+  the app may have asked for; by itself not what was sent.
 Confidence is how direct the evidence is: high, medium or low.
 
 Not read
-  - 2 coverage notes: what the scan set aside or could not interpret, each in
+  - 1 other host in 1 cache that no rule names for a cache: counted, and not
+    listed
+  - 3 coverage notes: what the scan set aside or could not interpret, each in
     the report with its reason
 ```
 
@@ -312,8 +315,9 @@ Not read
 **What it lists.** The table is cut to what a person takes in at once. It
 lists the five apps and browser extensions with the most to look at, in the
 order of the report's checklist: first code of another company in a category
-the headline counts, then fraud and bot-detection services, third parties
-behind a first-party name and tracking domains an app declares, then the
+the headline counts, or an answer from its servers in the app's cache, then
+fraud and bot-detection services, third parties behind a first-party name
+and tracking domains an app declares, then the
 other services of other companies. Of each it lists at most six findings and
 says how many more the report has; and when it lists several apps, the code
 that can inspect the device and what names no company take one line each,
@@ -410,8 +414,8 @@ about folders inside the place before it, which it counts in `count` and
 does not name; without that ending it is about the one folder at that
 place itself. The new reason is `shared_name`, for a data folder that
 scanned apps with different ids declare the name of. The next release adds
-the reasons `code_not_read`, `host_list`, `names_many` and `link`, the
-`state` `names_app` and the collector `discovery`
+the reasons `code_not_read`, `host_list`, `names_many`, `link` and
+`unlisted_host`, the `state` `names_app` and the collector `discovery`
 ([What could not be read](scanning.md#what-could-not-be-read)).
 
 A test scans a bundle and a package whose app names, ids, versions and class
@@ -431,7 +435,7 @@ The checklist lists what exposes the most first:
 
 | Priority | What it covers |
 |---|---|
-| **High** | Code of a company in a counted category (advertising, analytics, attribution, profiling, session replay) in an app it does not publish; and a browser extension that may read the pages you visit or what you do in the browser, unless that access is only optional. |
+| **High** | Code of a company in a counted category (advertising, analytics, attribution, profiling, session replay), or an answer from its servers in the app's cache, in an app it does not publish; and a browser extension that may read the pages you visit or what you do in the browser, unless that access is only optional. |
 | **Medium** | What an app may reach of you and your surroundings: the camera, the microphone, the screen, location, personal data and communications. A domain an app itself declares it tracks through. A fraud or bot-detection service of another company, and a third party behind a first-party name whose company is known. Any other browser extension. Code of a company in a counted category that, in every app, was found only as text inside a library or file the app ships (low confidence). |
 | **Low** | The rest you can act on: other services of a company in an app, such as crash reporting, and access to files, nearby devices or other apps, and what an app set up to be started without being opened. |
 
@@ -445,7 +449,10 @@ there.
 An entry for a service says how it was found where that is weaker than a
 name read from a table the app declares: "Found as text in the app's code
 (one kind of evidence)", naming the apps it holds for when it does not hold
-for all of them. The terminal says the same.
+for all of them. Where no app ships the code and the cache of each is all
+there is to go by, it says "Found only in the app's cache, not as code the
+app ships: a web page shown in the app may have asked for it". The terminal
+says the same.
 
 Every step that removes a browser extension adds that removing it deletes
 what it keeps in the browser: for a wallet or a password manager, have its

@@ -704,7 +704,7 @@ writes to the default place prints the first of them:
 
 | Finding | What the person can do |
 |---|---|
-| Code of another company in a counted category | The app's own opt-out where its publisher documents one; block the SDK's hosts with an outbound firewall such as LuLu or Little Snitch. The report lists the hosts |
+| Code of another company in a counted category, or an answer from its servers in the app's cache | The app's own opt-out where its publisher documents one; block the SDK's hosts with an outbound firewall such as LuLu or Little Snitch. The report lists the hosts |
 | A fraud or bot-detection service | The same, with the warning that blocking it can stop them from signing in or paying |
 | A third party behind a first-party name | Block the app's own host: a block list of the third party's names does not match it |
 | A permission | macOS: the pane of **System Settings > Privacy & Security**. Android: **Settings > Apps > the app > Permissions** |

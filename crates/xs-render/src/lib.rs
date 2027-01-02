@@ -59,8 +59,9 @@ pub use crate::unchecked::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TodoPriority {
     /// Code of an advertising, analytics, attribution, profiling or session
-    /// replay company in an app it does not publish, and a browser extension
-    /// that may read the pages a person visits.
+    /// replay company, or an answer from its servers in the app's cache, in
+    /// an app it does not publish, and a browser extension that may read the
+    /// pages a person visits.
     High,
     /// What apps may reach of a person: camera, microphone, screen,
     /// location, personal data; a domain an app declares for tracking; and

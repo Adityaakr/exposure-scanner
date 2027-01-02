@@ -207,7 +207,8 @@ fn subjects(apps: u64, extensions: u64, which: &str) -> Option<String> {
 
 /// Where a finding stands among those a person would look at first, lowest
 /// first. It follows the checklist of the report: code of a company in a
-/// category the headline counts comes first; then a fraud or bot-detection
+/// category the headline counts, or an answer from its servers in the app's
+/// cache, comes first; then a fraud or bot-detection
 /// service, another company behind a name of the app's own, a tracking
 /// domain the app declares, and what the first rests on weak evidence for;
 /// then the other services of other companies; then the rest.
