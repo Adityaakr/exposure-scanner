@@ -1,5 +1,5 @@
-//! Collection: the front half of the pipeline, and the only crate that opens
-//! files.
+//! Collection: the front half of the pipeline, and the scanner's only crate
+//! that opens files.
 //!
 //! ```text
 //! discover ─▶ plan ─▶ read (one pass: hash + match) ─▶ records ─▶ evidence set

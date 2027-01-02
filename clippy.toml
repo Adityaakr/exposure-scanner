@@ -1,6 +1,7 @@
 # Lint configuration for every crate that has no clippy.toml of its own.
 # Clippy stops at the first clippy.toml it finds walking up from a crate, so
-# xs-formats and xs-rules (which add file-system bans) repeat this list.
+# xs-formats and xs-rules (which add file-system bans) repeat this list, and
+# xs-live, which is not the scanner, repeats the part of it that it keeps.
 
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true

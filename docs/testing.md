@@ -50,6 +50,9 @@ $ python3 -m venv /tmp/mitm && /tmp/mitm/bin/pip install mitmproxy
 $ EXPOSURE_LIVE_MITMDUMP=/tmp/mitm/bin/mitmdump cargo test -p exposure-live
 ```
 
+CI does not run its Electron test, which also needs
+`EXPOSURE_LIVE_ELECTRON` to name an `Electron.app` and is skipped without it.
+
 Tests that scan real apps need them in a local cache folder and pass with a
 notice without it; see [`tests/fixtures/README.md`](../tests/fixtures/README.md).
 `cargo xtask fixtures negatives --dir DIR --all` fetches the negative corpus.
