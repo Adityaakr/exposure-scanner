@@ -78,6 +78,7 @@ fn a_bundled_script_gives_sentry_and_posthog_whatever_the_window() {
     assert_eq!(
         edges(&whole),
         [
+            "sdk/posthog eu.i.posthog.com 1",
             "sdk/posthog i.posthog.com 2",
             "sdk/posthog us.i.posthog.com 1",
             "sdk/sentry sentry.javascript. 1",
@@ -95,7 +96,7 @@ fn the_same_script_inside_a_runtime_gives_nothing() {
     let pack = seed_pack();
     let matchers = Matchers::build(&pack).unwrap();
     for scope in [Scope::Dependency, Scope::Resource] {
-        assert_eq!(script_verdict(&matchers, scope, BUNDLE.as_bytes(), 64).edges.len(), 3);
+        assert_eq!(script_verdict(&matchers, scope, BUNDLE.as_bytes(), 64).edges.len(), 4);
     }
     let verdict = script_verdict(&matchers, Scope::Runtime, BUNDLE.as_bytes(), 64);
     assert_eq!(verdict, Verdict::default());

@@ -417,8 +417,8 @@ $ jq -r '.evidence[] | select(.kind == "artifact") | [.subject.platform, .subjec
 android	org.example.exposure.skeleton	1.0.0	Skeleton
 macos	org.example.exposure.electron-skeleton	1.0.0	ElectronSkeleton
 macos	org.example.exposure.skeleton	1.0.0	Skeleton
-android	org.example.exposure.skeleton	1.0.0	Skeleton
 firefox	addon@example.org	0.9.1	Example Proxy
+android	org.example.exposure.skeleton	1.0.0	Skeleton
 ```
 
 Every company's code or host, with the app's name:
