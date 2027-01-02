@@ -429,7 +429,14 @@ answer was in.
 | The host of the address, or a DNS alias stored with the answer | `cache_host` | A service a rule names: the app fetched from it |
 | The names of the query parameters of one request | `cache_param` | A beacon whose shape a vendor's script fixes, such as Sift's: the request is recognised by its parameter names, even on a host under the app's own domain |
 | The DNS aliases, for a host under the app's own domain | `cache_alias` or `cache_delivery` | Another domain answers for the app's host. A delivery network or hosting platform a rule names is reported as that; anything else as a third party behind a first-party name, or as another domain behind one when the rule pack lists no company for it |
-| The name and organization the first certificate was issued to, for a host under the app's own domain | `cache_certificate` | The same, when the certificate is another party's |
+| The name and organization the first certificate was issued to, for a host under the app's own domain | `cache_certificate` | The same, when the certificate is another party's and something else agrees with it |
+
+A hosting platform puts many customers on one certificate and names it after
+one of them, so that name alone does not say who answers. It counts when a
+DNS alias of the host is under the same domain, or when a rule names it as a
+host its service answers from and no alias leads to another domain. Any
+other is passed over, so a party nobody lists that only its certificate
+shows is not reported.
 
 What is never read: the body of an answer, its headers and so its cookies,
 the value of any parameter, and the other names a certificate lists (they
@@ -490,7 +497,7 @@ as "nothing found":
 | The main executable `Info.plist` names, when there is no file at that place or only a link | `skipped`, `missing`, at that place |
 | An `Info.plist` that names more than 64 helper tools under `SMPrivilegedExecutables` | `skipped`, `over_budget`, at `Contents/Info.plist`; the first 64 are kept |
 | JavaScript compiled to a V8 code cache (`.jsc`) | `unrecognized`, `compiled_script`, with how many files: searched as bytes for the text it stores as plain characters, its compiled code not decoded |
-| A cache entry that is damaged; a cache entry whose fields after the certificate this build cannot read, so that its DNS aliases are not known (its host and its certificate are still used); a cache folder, the app's data folder, or its container, that cannot be listed or entered (`Library/Application Support` itself is every app's, and is said once for the scan as in the row after next); a cache in Chromium's older block-file layout, or kept as databases as newer Chromium keeps it, which this build has no reader for | `unrecognized`, `parse_error`; `unrecognized`, `unsupported_format`, with how many entries; `skipped`, `unreadable` or `no_privilege`; `skipped`, `unsupported_format`; each under the app, by collector `macos.http_cache` |
+| A cache entry that is damaged; a cache entry whose fields after the certificate this build cannot read, so that its DNS aliases are not known (its host is still used, and its certificate when a rule names it); a cache folder, the app's data folder, or its container, that cannot be listed or entered (`Library/Application Support` itself is every app's, and is said once for the scan as in the row after next); a cache in Chromium's older block-file layout, or kept as databases as newer Chromium keeps it, which this build has no reader for | `unrecognized`, `parse_error`; `unrecognized`, `unsupported_format`, with how many entries; `skipped`, `unreadable` or `no_privilege`; `skipped`, `unsupported_format`; each under the app, by collector `macos.http_cache` |
 | An app no HTTP cache was found for, in a scan with `--app-cache`: it keeps none where the scan looks, as an app that is not built on Chromium does not | `skipped`, `missing`, under the app, by collector `macos.http_cache`. The report does not show who that app contacted |
 | A data folder that scanned apps with different ids declare the name of | `skipped`, `shared_name`, under each of those apps: what it holds could not be said to be one app's |
 | A job file or a Native Messaging manifest that names a scanned app and cannot be parsed | `unrecognized`, `parse_error`, or `skipped`, `unreadable` or `over_budget`, under the app, by collector `macos.installed_items` |
@@ -609,8 +616,8 @@ both.
 document for pointing a customer's host at them, such as `cloudfront.net`.
 They are matched only against what an app's HTTP cache stored for a host
 under the app's own domain, its DNS aliases and the name its certificate
-was issued to, so that an app's own server behind such a network is reported as that and not
-as a hidden third party.
+was issued to, so that an app's own server behind such a network is reported
+as that and not as a hidden third party.
 
 **Code that can inspect the device** is found by what the code calls: an npm
 package such as `node-machine-id`; a call in a script such as

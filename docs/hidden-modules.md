@@ -107,7 +107,7 @@ could not read. Every part below keeps to that.
 |---|---|---|---|
 | Fraud, bot-detection and fingerprinting vendors, as a category of their own | The same markers as for any SDK: class prefixes, frameworks, npm packages, hosts in scripts and binaries | The vendor's code is in the app | `contains` |
 | The same vendors, seen at work | The host of a cached answer or a DNS alias stored with it, and for a beacon whose shape the vendor's script fixes, the names of its query parameters | The app fetched from the vendor on this device | `contacts` |
-| A third party behind a first-party name | For a cached answer from a host under the app's own domain: the DNS aliases and the name and organization on the certificate | Another domain answers for the app's host. The report names the host, the domain, and the company when the rule pack lists one | `contacts` |
+| A third party behind a first-party name | For a cached answer from a host under the app's own domain: the DNS aliases, and the name and organization on the certificate when an alias or a rule agrees with it | Another domain answers for the app's host. The report names the host, the domain, and the company when the rule pack lists one | `contacts` |
 | A delivery network in front of the app's own server | The same aliases and certificate name, matched against the names networks and hosting platforms document for this | The app's server is reached through that network. Said as such, not as a disguise | `contacts` |
 | Code that can inspect the device | npm packages, names in scripts, and the names of system functions in binaries and native modules | The app is able to do this. Not that it does, why, or that anything leaves the device | `contains`, with no company |
 | Compiled JavaScript | The bytes of a `.jsc` file, searched like a script | What the file stores as plain text. The compiled code is not decoded, and the file is listed as read and not understood | as found |
@@ -161,6 +161,11 @@ Decisions that follow from the study:
 - **An app's own domain is the one its app id spells.** An app called
   `com.example.notes` owns `example.com` for this purpose. A publisher that
   serves from another domain of its own is not recognised as first party.
+- **A certificate alone, unless a rule names it.** Hosting platforms put many
+  customers on one certificate and name it after one of them. On 2027-01-02
+  the status page of one company answered with a certificate named after
+  another's, with 29 names on it. Such a name is not taken for who answers.
+  The cost: a party no rule lists, with no alias, is not seen.
 - **The other names on a certificate** are not read, only the name and the
   organization it was issued to: the other names are a vendor's other
   customers.

@@ -50,7 +50,9 @@
 //!   the host itself, under the built-in rule
 //!   [`declared::CLOAKED_HOST`], with the other name as its proof. Who is
 //!   behind that name is for the derivation to say, or to say it does not
-//!   know.
+//!   know. A hosting platform puts many customers on one certificate and
+//!   names it after one of them, so the name on a certificate counts only
+//!   when something else agrees with it: see [`certificate_agrees`].
 //!
 //! The app's own domain is the one its app id spells backwards
 //! (`com.example.app` gives `example.com`). An app whose id spells no
@@ -468,6 +470,32 @@ struct Beacon<'p> {
     example: String,
 }
 
+/// Whether `name`, the name on the certificate an entry was answered with,
+/// says who answers.
+///
+/// Alone it does not: a certificate shared by the customers of a hosting
+/// platform is named after any one of them, and would make that customer
+/// answer for the hosts of all the others. It does when an alias of the
+/// host is under the same domain. And it does when a rule names it as a
+/// host its service answers from, unless an alias leads to another domain
+/// than the host's: then the host is served from there, whatever its
+/// certificate is called.
+fn certificate_agrees(entry: &Entry, name: &str, matchers: &Matchers<'_>) -> bool {
+    let under = |alias: &str, other: &str| {
+        alias == other
+            || registrable(other).is_some_and(|domain| registrable(alias) == Some(domain))
+    };
+    if entry.aliases.iter().any(|alias| under(alias, name)) {
+        return true;
+    }
+    if entry.aliases.iter().any(|alias| !under(alias, &entry.request.host)) {
+        return false;
+    }
+    let mut service = HitAcc::new();
+    matchers.match_value(MatcherKind::CacheHost, Scope::Resource, name.as_bytes(), &mut service);
+    !service.is_empty()
+}
+
 /// What the entries of the cache folders at one place add up to.
 #[derive(Default)]
 struct Tally<'p> {
@@ -630,6 +658,9 @@ impl<'p> Tally<'p> {
             );
             if !network.is_empty() {
                 networks.merge(&network);
+                continue;
+            }
+            if kind == MatcherKind::CacheCertificate && !certificate_agrees(entry, name, matchers) {
                 continue;
             }
             // The finding is about whoever answers: the domain the other

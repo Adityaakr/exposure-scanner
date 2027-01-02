@@ -568,6 +568,41 @@ fn an_own_host_aliased_to_a_hosting_platform_s_documented_name_is_content_delive
     assert!(words(&page).contains("Vercel"));
 }
 
+/// A certificate shared by the customers of a hosting platform is named
+/// after one of them. When that is a company the rule pack lists, with its
+/// domain or even with the host of its rule, the company is not named: the
+/// alias says that the platform answers.
+#[test]
+fn a_shared_certificate_named_after_a_listed_company_names_nobody() {
+    for company in ["posthog", "hcaptcha"] {
+        let machine = Machine::new();
+        let shared = x509::build::certificate(None, Some(&format!("status.{company}.com")));
+        let entry = Entry {
+            key: "1/0/https://updates.example.com/",
+            body: b"<html></html>",
+            certificates: &[&shared],
+            aliases: Some(&["updates.example.com", "z5s8xghvb0vf.pages.example.net"]),
+            vary: true,
+        };
+        let cache = machine.home.join("Library/Application Support/Notes/Cache/Cache_Data");
+        write(&cache.join("00000000000000b2_0"), entry.file());
+        let (_, report, _) = machine.scan(&["--app-cache"]);
+
+        let platform = claim(&report, "example.net");
+        assert_eq!((platform.company.as_deref(), platform.party), (None, Party::Unknown));
+        assert_eq!(
+            proofs(&report, "example.net"),
+            [(
+                MatcherKind::CacheAlias,
+                "updates.example.com",
+                1,
+                Some("z5s8xghvb0vf.pages.example.net")
+            )]
+        );
+        assert_no_output_holds(&machine, &["--app-cache"], company);
+    }
+}
+
 /// The brief of the cache reader: names, and nothing a request carried.
 #[test]
 fn no_value_a_request_carried_and_no_other_site_reaches_any_output() {

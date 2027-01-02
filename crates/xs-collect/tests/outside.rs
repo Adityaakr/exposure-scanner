@@ -500,32 +500,83 @@ fn one_cached_answer_counts_once_however_many_of_its_names_say_the_same() {
     );
 }
 
+/// By the alias, which says who answers, and by the certificate because the
+/// alias agrees with it: the next test has the certificate alone.
 #[test]
 fn a_host_answered_by_a_party_nobody_lists_is_still_reported() {
     let mut machine = Machine::new();
-    let certificate = x509::build::certificate(None, Some("*.unlisted-vendor.example"));
-    machine.entry(&answered("1/0/https://t.example.com/collect", &[&certificate], None));
+    let certificate = x509::build::certificate(None, Some("*.unlisted.example.org"));
+    machine.entry(&answered(
+        "1/0/https://t.example.com/collect",
+        &[&certificate],
+        Some(&["t.example.com", "edge-7.unlisted.example.org"]),
+    ));
     let evidence = machine.cache();
     let found = edges(&evidence, Collector::MacosHttpCache);
-    assert_eq!(found.len(), 1);
-    let edge = found[0];
+    for edge in &found {
+        assert_eq!((edge.object.kind, edge.object.id.as_str()), (ObjectKind::Host, "example.org"));
+        assert_eq!(edge.proof.token, "t.example.com");
+    }
+    let mut names: Vec<_> =
+        found.iter().map(|edge| (edge.proof.matcher, edge.proof.example.as_deref())).collect();
+    names.sort();
     assert_eq!(
-        (edge.object.kind, edge.object.id.as_str()),
-        (ObjectKind::Host, "unlisted-vendor.example")
+        names,
+        [
+            (MatcherKind::CacheAlias, Some("edge-7.unlisted.example.org")),
+            (MatcherKind::CacheCertificate, Some("unlisted.example.org")),
+        ]
     );
-    assert_eq!(edge.proof.matcher, MatcherKind::CacheCertificate);
-    assert_eq!(edge.proof.token, "t.example.com");
-    assert_eq!(edge.proof.example.as_deref(), Some("unlisted-vendor.example"));
+}
+
+/// A hosting platform puts many customers on one certificate and names it
+/// after one of them, so the name alone does not say who answers. Seen in
+/// public on 2027-01-02: a status page of one company with a certificate
+/// named after another company's.
+#[test]
+fn a_certificate_alone_does_not_say_who_answers() {
+    let other = x509::build::certificate(None, Some("status.other-customer.example"));
+    // A name the rule of the service holds, as a shared certificate has it
+    // when the service is a customer of the platform too.
+    let service =
+        x509::build::certificate(Some("Riskcheck, Inc."), Some("status.riskcheck.example.net"));
+    let platform = ["status.example.com", "z5s8.pages.example.org"];
+    let page = "1/0/https://status.example.com/";
+
+    for (certificate, aliases, expected) in [
+        (&other, None, &[][..]),
+        (&other, Some(&["status.example.com"][..]), &[]),
+        (&other, Some(&platform[..]), &[(MatcherKind::CacheAlias, "example.org")]),
+        (&service, Some(&platform[..]), &[(MatcherKind::CacheAlias, "example.org")]),
+        // No alias leads anywhere else, and the rule says that the service
+        // answers from there: a host that is the service's by its address.
+        (&service, None, &[(MatcherKind::CacheCertificate, "example.net")]),
+        (
+            &service,
+            Some(&["status.example.com"][..]),
+            &[(MatcherKind::CacheCertificate, "example.net")],
+        ),
+    ] {
+        let mut machine = Machine::new();
+        machine.entry(&answered(page, &[certificate], aliases));
+        let evidence = machine.cache();
+        let found: Vec<(MatcherKind, &str)> = edges(&evidence, Collector::MacosHttpCache)
+            .iter()
+            .map(|edge| (edge.proof.matcher, edge.object.id.as_str()))
+            .collect();
+        assert_eq!(found, expected, "{aliases:?}");
+    }
 }
 
 /// An entry whose fields after the certificate cannot be read still gives
 /// its certificate, and the scan says that its aliases are not known
-/// instead of passing for a cache that was read to the end.
+/// instead of passing for a cache that was read to the end. The certificate
+/// is a service's that a rule names, since no other counts by itself.
 #[test]
 fn an_entry_read_only_as_far_as_its_certificate_is_a_coverage_note() {
     let mut machine = Machine::new();
-    let certificate = x509::build::certificate(None, Some("*.unlisted-vendor.example"));
-    let aliases = ["t.example.com", "other-vendor.example"];
+    let certificate = x509::build::certificate(None, Some("b-0.riskcheck.example.net"));
+    let aliases = ["t.example.com", "b-0.riskcheck.example.net"];
     let chain: [&[u8]; 1] = [&certificate];
     let entry = answered("1/0/https://t.example.com/collect", &chain, Some(&aliases));
     machine.entry(&entry);
@@ -548,8 +599,9 @@ fn an_entry_read_only_as_far_as_its_certificate_is_a_coverage_note() {
     assert_eq!(
         found,
         [
-            (MatcherKind::CacheAlias, "other-vendor.example", 1),
-            (MatcherKind::CacheCertificate, "unlisted-vendor.example", 2),
+            (MatcherKind::CacheHost, "sdk/riskcheck", 1),
+            (MatcherKind::CacheAlias, "example.net", 1),
+            (MatcherKind::CacheCertificate, "example.net", 2),
         ]
     );
     assert_eq!(

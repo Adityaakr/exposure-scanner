@@ -70,7 +70,9 @@ that the service was reached, and not what was sent, when or how often.
   This is the first evidence graded `contacts`.
 - **A third party behind a first-party name** (`cloaked_host`): a host under
   the app's own domain that a name under another domain answers for, by a DNS
-  alias or by its certificate. The report names the app's host, the domain
+  alias, or by its certificate when an alias or a rule agrees with it: a
+  certificate shared by the customers of a hosting platform is named after any
+  one of them, and that one is not named. The report names the app's host, the domain
   that answers, the company when the rule pack lists one, and the proof; when
   it lists none it does not call the domain a third party: it says that who
   runs it is not known and that it may be the publisher's own. Eighteen rules for
