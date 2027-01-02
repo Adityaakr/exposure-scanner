@@ -36,6 +36,19 @@ $ cargo xtask weight             # the release binary is within its size budget
 $ fuzz/run.sh 60 4               # every fuzz target for 60 s, 4 at a time (nightly toolchain, cargo-fuzz)
 ```
 
+`exposure-live` is not the scanner and is tested by itself. A made-up app
+sends the fake secrets to made-up servers on the same machine in each way
+the program claims to read, through a real mitmproxy; the servers count what
+arrives, and the report must say the same. Other marked values (cookies,
+tokens, account names, answers) are sent along and must be in no output and
+in no file but the app's own. A run is also stopped with Ctrl-C and killed,
+and must leave nothing. CI installs mitmproxy for it; to run it yourself:
+
+```console
+$ python3 -m venv /tmp/mitm && /tmp/mitm/bin/pip install mitmproxy
+$ EXPOSURE_LIVE_MITMDUMP=/tmp/mitm/bin/mitmdump cargo test -p exposure-live
+```
+
 Tests that scan real apps need them in a local cache folder and pass with a
 notice without it; see [`tests/fixtures/README.md`](../tests/fixtures/README.md).
 `cargo xtask fixtures negatives --dir DIR --all` fetches the negative corpus.
@@ -54,6 +67,7 @@ formula are checked when they change.
 | Check | Pull request | Merge to `main` | Every night | Workflow |
 |---|---|---|---|---|
 | Format, lints, tests, real Android apps, 8 negative-control apps, pure crates, dependency bans, rule pack, guardrails | Yes | Yes | Yes | `ci`, job `checks` |
+| `exposure-live`: whole runs of a made-up app through mitmproxy | Yes | Yes | Yes | `ci`, job `checks` |
 | No socket, size budget, benchmark on the fixtures, every report the same as the commit before | Yes | Yes | Yes | `ci`, job `reports` |
 | Fuzzing, every target | 30 s each | No | 300 s each | `ci`, job `fuzz` |
 | macOS: tests, rule pack, no socket, size budget, every report the same | When its workflow or the toolchain changes | Yes | Yes | `ci-macos` |

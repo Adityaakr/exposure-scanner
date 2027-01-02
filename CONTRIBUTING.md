@@ -37,7 +37,7 @@ merged, however useful it is otherwise. Most are enforced by CI.
 |---|---|
 | **No network** | No dependency that can open a socket, directly or through its own dependencies. `cargo deny check` and `cargo xtask no-network` fail otherwise. |
 | **Deterministic** | No clock, no environment variables, no randomly seeded maps (`HashMap`, `HashSet`) anywhere a report is built. Lints ban them. Records hold paths inside an app only. |
-| **Pure core** | `xs-model`, `xs-match`, `xs-derive` and `xs-render` are `no_std` and build for `wasm32v1-none`. Only `xs-collect` opens files. |
+| **Pure core** | `xs-model`, `xs-match`, `xs-derive` and `xs-render` are `no_std` and build for `wasm32v1-none`. In the scanner, only `xs-collect` opens files. |
 | **Hostile inputs** | Parsers take a byte slice, use no `unsafe` (it is forbidden), and stop at fixed budgets of bytes, items and depth. Symbolic links inside an app are never followed. |
 | **Rules are data** | A rule is a literal plus one boundary from a fixed list. No regular expressions, no scripts. |
 | **Graded facts** | Wording states what the evidence shows and no more: "ships", "may access", never "spies" or "sends your data". |

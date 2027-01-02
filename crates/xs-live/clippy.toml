@@ -1,0 +1,24 @@
+# Lint configuration for exposure-live: the workspace list (see
+# ../../clippy.toml, kept in step by hand because clippy does not merge
+# configuration files) without the bans on starting a process, reading the
+# environment and waiting, which are what this program does. The bans on
+# sockets stay: the traffic goes through mitmproxy, never through this code.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "iteration order is randomly seeded; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "iteration order is randomly seeded; use BTreeSet" },
+    { path = "std::time::SystemTime", reason = "a report holds no timestamp" },
+    { path = "std::net::TcpStream", reason = "only mitmproxy opens sockets" },
+    { path = "std::net::TcpListener", reason = "only mitmproxy opens sockets" },
+    { path = "std::net::UdpSocket", reason = "only mitmproxy opens sockets" },
+    { path = "std::os::unix::net::UnixStream", reason = "only mitmproxy opens sockets" },
+    { path = "std::os::unix::net::UnixDatagram", reason = "only mitmproxy opens sockets" },
+    { path = "std::os::unix::net::UnixListener", reason = "only mitmproxy opens sockets" },
+]

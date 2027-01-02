@@ -1,0 +1,29 @@
+[package]
+name = "exposure-live"
+description = "Records where one app sends fake secrets, through an installed mitmproxy. Not part of the scanner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "exposure-live"
+path = "src/main.rs"
+
+[dependencies]
+xs-model.workspace = true
+xs-formats.workspace = true
+xs-rules.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+lexopt.workspace = true
+rustix.workspace = true
+signal-hook.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

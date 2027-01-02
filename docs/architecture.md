@@ -93,7 +93,8 @@ either way ([details](scanning.md#the-results-cache)).
 ## Crates
 
 One Cargo workspace. Dependencies only point down the table; an arrow in the
-graph reads "depends on".
+graph reads "depends on". The graph is that of the scanner. `exposure-live`
+is a program beside it: nothing in the graph depends on it.
 
 ```mermaid
 flowchart TD
@@ -125,6 +126,7 @@ flowchart TD
 | `xs-render` | Claims and evidence in, report out: the JSON document, the HTML page and the findings table a scan prints in the terminal | `no_std` |
 | `xs-collect` | Discovery, scheduling, reading and the results cache, one module per collector | std |
 | `exposure` (`crates/xs-cli`) | The `exposure` binary | std |
+| `exposure-live` (`crates/xs-live`) | Not the scanner: starts one app behind an installed mitmproxy and reports which fake secrets were seen leaving ([Live test](live-test.md)). Uses `xs-model`, `xs-formats` and `xs-rules` | std, processes, the environment; no sockets |
 | `xtask` | Developer tooling: pack compile and sign, guardrails, no-network checks, benchmark, differential test, fixtures, the size budget, a release's binaries and its formula. Never shipped | anything |
 
 `fuzz/` holds the fuzz targets. It is a workspace of its own, because it

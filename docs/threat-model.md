@@ -31,6 +31,11 @@ them.
 | **The build chain** | A dependency, a compromised crate | Put network or execution code into the binary |
 | **A reader of a shared report** | A report file passed on, or a terminal log | Learn the person's apps |
 
+This page is about `exposure`, the scanner. `exposure-live` is another
+program, which starts an app and records its traffic on purpose; what it does
+to a Mac and what it keeps is in
+[Live test](live-test.md#what-it-does-to-your-mac).
+
 The person running the scanner is trusted: they can write anything into their
 own report, cache and files, and nothing here tries to stop them.
 

@@ -211,7 +211,8 @@ A report lists the apps you use, so keep it private.
 
 - **Whether code runs.** It reads files. It does not watch apps.
 - **Live traffic.** From a cache it sees only the requests the cache kept, so
-  none found does not prove that none was sent.
+  none found does not prove that none was sent. A program of its own for
+  that, [the live test](docs/live-test.md), comes with the next release.
 - **Companies not on its list.** It knows 63 SDKs and services, and some code
   hides its name. An empty result does not mean an app is clean.
 - **What happens on a company's servers**, such as passing data on.
@@ -239,6 +240,7 @@ A report lists the apps you use, so keep it private.
 | [The report](docs/report.md) | How to read each part |
 | [What a scan reads](docs/scanning.md) | File by file, and the list of SDKs |
 | [Hidden modules](docs/hidden-modules.md) | How companies hide in apps, with sources |
+| [Live test](docs/live-test.md) | Next release: see whether fake secrets you give one app leave your Mac |
 | [Architecture](docs/architecture.md) | How it is built |
 | [Testing](docs/testing.md) | What is tested, and when |
 | [Threat model](docs/threat-model.md) | What it protects, and what it does not |

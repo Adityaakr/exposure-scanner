@@ -6,6 +6,8 @@ version can change commands, the report format or the evidence format.
 
 ## Unreleased
 
+Next release.
+
 What the requests in an app's cache carried. 0.3.0 could say that an app
 reached a service, and not what it sent there. For a service whose own public
 script explains the fields of its requests, `--app-cache` now says which
@@ -31,6 +33,20 @@ kinds of data the cached ones carried, in counts and never in values.
   ([rules/README.md](rules/README.md)).
 - `carried` in the proof of a JSON evidence record: optional, so the schema
   stays `exposure-report/1`.
+- **`exposure-live`**, a program of its own beside the scanner, for a
+  question no scan of files can answer: does what I give this app leave my
+  Mac? It makes a small project with fake secrets, starts the one app you
+  name behind a proxy made for the run, and reports which of the fake
+  secrets were seen leaving, to which hosts, and how much was sent.
+  `exposure-live compare` shows two runs side by side, such as one with the
+  app's telemetry on and one with it off. It needs mitmproxy, which you
+  install. It is an early version, tried on made-up apps only, and is built
+  from source. Programs built with Go 1.26 or older refuse its certificate
+  on a Mac: their hosts are listed as not readable, never as clean. What else
+  it can never show is in [docs/live-test.md](docs/live-test.md).
+
+  `exposure` itself is unchanged: it still starts nothing it scans, has no
+  network code, and does not depend on the new program.
 
 ### Changed
 

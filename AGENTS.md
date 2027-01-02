@@ -792,7 +792,7 @@ Rules a change must keep, most of them enforced by CI:
 - **Deterministic.** No clock, no environment, no `HashMap` or `HashSet`
   where a report is built.
 - **Pure core.** `xs-model`, `xs-match`, `xs-derive` and `xs-render` are
-  `no_std`. Only `xs-collect` opens files.
+  `no_std`. In the scanner, only `xs-collect` opens files.
 - **Hostile inputs.** Parsers take a byte slice, use no `unsafe`, and stop at
   fixed budgets.
 - **Fixtures are synthetic only.** Nothing under `tests/fixtures` is a real
@@ -824,7 +824,7 @@ Rules a change must keep, most of them enforced by CI:
 | Where | What |
 |---|---|
 | `crates/xs-cli` | The `exposure` binary: command line, commands, `diff`, `--fail-on` |
-| `crates/xs-collect` | Finding and reading apps, the results cache. The only crate that opens files |
+| `crates/xs-collect` | Finding and reading apps, the results cache. The scanner's only crate that opens files |
 | `crates/xs-formats` | Bounded parsers over byte slices |
 | `crates/xs-match`, `crates/xs-derive` | Matchers; evidence to claims |
 | `crates/xs-render` | The JSON document, the HTML page, the table |

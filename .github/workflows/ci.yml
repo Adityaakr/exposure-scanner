@@ -96,6 +96,17 @@ jobs:
         env:
           EXPOSURE_FIXTURE_CACHE: ${{ runner.temp }}/real-apps
 
+      # `exposure-live`, which is not the scanner, drives mitmproxy. Its
+      # whole runs need one: pinned by hash, in an environment of its own.
+      - name: A live run finds what the made-up app sends, and nothing else gets out
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mitmproxy"
+          "$RUNNER_TEMP/mitmproxy/bin/pip" install --quiet --require-hashes --only-binary :all: \
+            --requirement crates/xs-live/tests/made_up/requirements.txt
+          cargo test --locked -p exposure-live --test live
+        env:
+          EXPOSURE_LIVE_MITMDUMP: ${{ runner.temp }}/mitmproxy/bin/mitmdump
+
       - name: No negative-control app has a channel to another company
         run: cargo test --locked --all-features -p exposure --test negative_corpus -- --nocapture
         env:
