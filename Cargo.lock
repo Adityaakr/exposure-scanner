@@ -214,6 +214,7 @@ name = "exposure"
 version = "0.3.0"
 dependencies = [
  "lexopt",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

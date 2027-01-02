@@ -428,8 +428,9 @@ pub(crate) fn about_category(category: &str, named: bool) -> Option<&'static str
              fraud risk or a bot. Such a service works by collecting what tells one device \
              from another, such as screen size, time zone, fonts, hardware and browser \
              details, and it can link what it collects across the apps and sites that use \
-             it. What this one collected here is not in the report: the scan reads no \
-             request contents.",
+             it. Where requests to it were found in the app's cache and the rule explains \
+             their fields, the finding says which kinds of data they carried. What else it \
+             collected is not in the report.",
         )
     } else if is_cloaked_host(category) && !named {
         Some(

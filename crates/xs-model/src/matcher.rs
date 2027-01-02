@@ -60,8 +60,9 @@ pub enum MatcherKind {
     /// record of a connection it made, so a hit is graded `contacts`.
     CacheHost,
     /// The names of the query parameters of one request in the app's own
-    /// HTTP cache: the shape of a beacon. Values are never read. A rule
-    /// asks for several names of one request with `min_distinct`.
+    /// HTTP cache: the shape of a beacon. A rule can match a name and never
+    /// a value, and asks for several names of one request with
+    /// `min_distinct`.
     CacheParam,
     /// A DNS alias the cache stored for a host under the app's own domain,
     /// or the name the certificate it answered with was issued to, for the

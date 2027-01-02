@@ -10,6 +10,10 @@
 //! company; and how many permissions the app asks for. After the apps comes
 //! what the scan did not read.
 //!
+//! Under a service whose request was found in an app's HTTP cache, and whose
+//! rule says what its fields hold, is what those requests carried: in how
+//! many of them each kind of data was, and on which days.
+//!
 //! A scan of a whole machine finds more than a screen holds. Unless the
 //! whole table is asked for, it lists the [`TABLE_APPS`] apps a person would
 //! look at first and [`TABLE_ROWS`] findings of each, names the code that
@@ -27,17 +31,20 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Reverse;
 
+use xs_model::carried::DataGroup;
 use xs_model::claim::{
     CATEGORY_CLOAKED_HOST, CATEGORY_CONTENT_DELIVERY, CATEGORY_DEVICE_INSPECTION,
     CATEGORY_FRAUD_DETECTION, Party,
 };
 use xs_model::pack::{Entity, Pack};
-use xs_model::record::{Grade, Record, SubjectKind, declared};
+use xs_model::record::{EdgeRecord, Grade, Record, SubjectKind, declared};
 use xs_model::{Claim, Confidence, EvidenceSet, MatcherKind};
 
+use crate::carried::{CAVEAT, Summary};
 use crate::html::view::{App, Finding, View};
 use crate::html::words::{confidence_name, grade_name, list_words, plural};
 use crate::html::{build_words, plain, words};
@@ -114,7 +121,8 @@ pub fn table(
     };
     // One app is listed in full; of several, each is cut to what matters.
     let detailed = style.whole || listed == 1;
-    let parts: Vec<Vec<Part>> = blocks.iter().map(|block| block.parts(detailed)).collect();
+    let parts: Vec<Vec<Part>> =
+        blocks.iter().map(|block| block.parts(detailed, style.whole)).collect();
     let columns = Columns::of(parts.iter().flatten().flat_map(|part| &part.rows));
 
     if parts.iter().flatten().any(|part| !part.rows.is_empty()) {
@@ -351,8 +359,16 @@ struct Row {
     category: String,
     grade: Grade,
     confidence: Confidence,
-    /// What is said under the row, in a sentence.
-    detail: Option<String>,
+    /// What is said under the row.
+    under: Vec<Under>,
+}
+
+/// Something said under a row.
+enum Under {
+    /// A sentence.
+    Text(String),
+    /// A kind of data, and how many requests carried it.
+    Count(&'static str, String),
 }
 
 impl Row {
@@ -362,9 +378,39 @@ impl Row {
             category: if category { plain(finding.category.name) } else { String::new() },
             grade: finding.claim.grade,
             confidence: finding.claim.confidence,
-            detail: None,
+            under: Vec::new(),
         }
     }
+}
+
+/// What the requests of a service carried, for under its row: who the
+/// person is and what they had open, kind by kind, and what it says of the
+/// device in a sentence. In the `whole` table every kind has its line.
+fn carried_lines(carried: &Summary, whole: bool) -> Vec<Under> {
+    let mut lines = Vec::new();
+    lines.push(Under::Text(format!("{} carried:", carried.subject())));
+    let groups: &[DataGroup] = if whole {
+        &[DataGroup::PersonAndPage, DataGroup::Device, DataGroup::Request]
+    } else {
+        &[DataGroup::PersonAndPage]
+    };
+    for &group in groups {
+        lines.extend(carried.kinds(group).map(|(kind, count)| Under::Count(kind.name(), count)));
+    }
+    if !whole {
+        let (seen, all) = carried.seen(DataGroup::Device);
+        if !seen.is_empty() {
+            lines.push(Under::Text(format!(
+                "And {} of {all} kinds of data about the device and the browser: {}.",
+                seen.len(),
+                seen.join("; "),
+            )));
+        }
+    }
+    lines.push(Under::Text(carried.days()));
+    lines.extend(carried.left_out().map(Under::Text));
+    lines.push(Under::Text(String::from(CAVEAT)));
+    lines
 }
 
 /// What a group of rows is under.
@@ -387,6 +433,28 @@ struct Part<'a> {
 }
 
 impl<'v, 'a> Block<'v, 'a> {
+    /// The findings' records a claim rests on.
+    fn edges<'s>(&'s self, claim: &'s Claim) -> impl Iterator<Item = &'s EdgeRecord> {
+        let records = &self.app.records;
+        claim.evidence.iter().filter_map(move |id| {
+            let at = records.binary_search_by(|(other, _)| (*other).cmp(id)).ok()?;
+            match records.get(at)? {
+                (_, Record::Edge(edge)) => Some(edge),
+                _ => None,
+            }
+        })
+    }
+
+    /// The row of a finding that names a company, with what its requests
+    /// carried under it.
+    fn row(&self, finding: &Finding<'_>, whole: bool) -> Row {
+        let mut row = Row::of(finding, true);
+        if let Some(carried) = Summary::of(self.edges(finding.claim)) {
+            row.under = carried_lines(&carried, whole);
+        }
+        row
+    }
+
     /// Every finding about a channel, whatever it is listed under.
     fn channels(&self) -> impl Iterator<Item = &'v Finding<'a>> {
         self.companies
@@ -416,8 +484,9 @@ impl<'v, 'a> Block<'v, 'a> {
     /// name of the app's own, the code that can inspect the device, the
     /// publisher's own services, and what names no company. Unless
     /// `detailed`, the code that can inspect the device and what names no
-    /// company are left to a line each ([`Self::draw`]).
-    fn parts(&self, detailed: bool) -> Vec<Part<'a>> {
+    /// company are left to a line each ([`Self::draw`]). `whole` is whether
+    /// everything is listed ([`TableStyle::whole`]).
+    fn parts(&self, detailed: bool, whole: bool) -> Vec<Part<'a>> {
         let company = |own: bool| {
             self.companies
                 .iter()
@@ -426,7 +495,7 @@ impl<'v, 'a> Block<'v, 'a> {
                 })
                 .map(move |&(entity, ref findings)| Part {
                     heading: Heading::Company(entity, own),
-                    rows: findings.iter().map(|finding| Row::of(finding, true)).collect(),
+                    rows: findings.iter().map(|finding| self.row(finding, whole)).collect(),
                 })
         };
         let mut parts: Vec<Part<'a>> = company(false).collect();
@@ -443,7 +512,7 @@ impl<'v, 'a> Block<'v, 'a> {
         if detailed {
             parts.push(Part {
                 heading: Heading::Unnamed,
-                rows: self.unnamed.iter().map(|finding| Row::of(finding, true)).collect(),
+                rows: self.unnamed.iter().map(|finding| self.row(finding, whole)).collect(),
             });
         }
         parts.retain(|part| !part.rows.is_empty());
@@ -460,14 +529,7 @@ impl<'v, 'a> Block<'v, 'a> {
             // The app's own host, then the names it was answered under and
             // the names on the certificates.
             let mut hosts: BTreeMap<&str, (BTreeSet<&str>, BTreeSet<&str>)> = BTreeMap::new();
-            for id in &claim.evidence {
-                let record = self
-                    .app
-                    .records
-                    .binary_search_by(|(other, _)| (*other).cmp(id))
-                    .ok()
-                    .and_then(|at| self.app.records.get(at));
-                let Some((_, Record::Edge(edge))) = record else { continue };
+            for edge in self.edges(claim) {
                 let proof = &edge.proof;
                 let names = hosts.entry(proof.token.as_str()).or_default();
                 match (proof.matcher, proof.example.as_deref()) {
@@ -501,7 +563,7 @@ impl<'v, 'a> Block<'v, 'a> {
                     category: String::new(),
                     grade: claim.grade,
                     confidence: claim.confidence,
-                    detail: Some(plain(&detail)),
+                    under: vec![Under::Text(plain(&detail))],
                 });
             }
         }
@@ -599,8 +661,18 @@ impl<'v, 'a> Block<'v, 'a> {
                     _ => String::from(confidence_name(row.confidence)),
                 };
                 out.push(columns.row(&row.name, &row.category, &format!("{grade}, {confidence}")));
-                if let Some(detail) = &row.detail {
-                    out.wrapped(detail, "      ", "      ");
+                let width = row.under.iter().map(|under| match under {
+                    Under::Text(_) => 0,
+                    Under::Count(name, _) => name.chars().count(),
+                });
+                let width = width.max().unwrap_or(0);
+                for under in &row.under {
+                    match under {
+                        Under::Text(text) => out.wrapped(text, "      ", "      "),
+                        Under::Count(name, count) => {
+                            out.push(format!("        {name:<width$}  {count}"));
+                        }
+                    }
                 }
                 shown += 1;
             }
@@ -765,7 +837,9 @@ fn legend(out: &mut Lines, pen: &Pen, grades: &BTreeSet<Grade>) {
         let shows = match grade {
             Grade::Declares => "the app's own files name it; no connection was observed",
             Grade::Contains => "the app ships the code; that does not show that it runs",
-            Grade::Contacts => "the app's cache holds an answer from there; not what was sent",
+            Grade::Contacts => {
+                "the app's cache has an answer from there; by itself not what was sent"
+            }
             Grade::Confirmed => "the receiver lists the app as a sender, or a payload was read",
             Grade::Requested | Grade::Granted | Grade::Used => continue,
         };

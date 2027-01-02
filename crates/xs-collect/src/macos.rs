@@ -753,6 +753,7 @@ fn sdk_edge(
             scope,
             max_sdk: None,
             state: None,
+            carried: None,
         },
     })
 }
@@ -797,6 +798,7 @@ impl Declaration<'_> {
                     scope: self.scope,
                     max_sdk: None,
                     state: None,
+                    carried: None,
                 },
             }));
         }
@@ -1265,6 +1267,7 @@ mod tests {
             notes: vec![],
             matchers,
             min_distinct: BTreeMap::new(),
+            carried: vec![],
         }])
     }
 
@@ -1580,6 +1583,7 @@ mod tests {
                 vec![Token { lit: "Sentry.framework".into(), at: Boundary::Exact }],
             )]),
             min_distinct: BTreeMap::new(),
+            carried: vec![],
         };
         let pack = pack(vec![sentry]);
         let matchers = Matchers::build(&pack).unwrap();

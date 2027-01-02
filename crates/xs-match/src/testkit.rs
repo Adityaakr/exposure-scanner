@@ -30,6 +30,7 @@ pub(crate) fn rule(
         notes: vec![],
         matchers,
         min_distinct: BTreeMap::new(),
+        carried: vec![],
     }
 }
 

@@ -12,7 +12,7 @@ use xs_model::{EvidenceSet, Headline, Pack, Report};
 use xs_render::{ReportMeta, Todo};
 use xs_rules::{SignedLayer, TRUSTED_KEYS};
 
-use crate::{args, diff, gate};
+use crate::{args, diff, gate, titles};
 
 /// The rule pack compiled into the binary, with its signature. It is checked
 /// against the built-in keys on every start, exactly like a pack from a file,
@@ -326,6 +326,11 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
             "--table-only cannot be given when a report goes to standard output, a device or a pipe",
         ));
     }
+    if args.show_titles
+        && let Some(why) = titles::refusal(std::io::stdout().is_terminal(), streamed)
+    {
+        return Err(String::from(why));
+    }
     let table = (args.table != args::Table::Off && !streamed).then(|| xs_render::TableStyle {
         colour: colour_wanted(
             std::io::stdout().is_terminal(),
@@ -338,6 +343,7 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         threads: args.threads,
         cache: cache_dir.as_deref(),
         app_cache: args.app_cache,
+        titles: args.show_titles,
         installed_items: args.installed_items,
         device: None,
     };
@@ -447,6 +453,9 @@ pub(crate) fn scan(args: &args::Scan) -> Result<Gate> {
         if default_page.is_none() {
             print(&written(args.html.as_deref(), args.json.as_deref()))?;
         }
+    }
+    if args.show_titles {
+        print(&format!("\n{}\n", titles::text(&outcome.titles, &outcome.evidence, &pack)))?;
     }
     if let Some(page) = default_page {
         // A browser is only started for a person at a terminal: never for

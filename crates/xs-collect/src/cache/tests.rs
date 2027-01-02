@@ -65,6 +65,7 @@ fn pack(sha256: Sha256Digest) -> Pack {
             ),
         ]),
         min_distinct: BTreeMap::new(),
+        carried: vec![],
     };
     let layer = Layer {
         format: V1,
@@ -139,9 +140,10 @@ impl Lab {
         let outside = crate::Outside {
             device: crate::Device { home: None, root: Path::new("/") },
             app_cache: false,
+            titles: false,
             installed_items: false,
         };
-        let (evidence, stats, _) =
+        let (evidence, stats, ..) =
             collect(&found, &matchers, &Pool::new(3).unwrap(), cache, &outside).unwrap();
         (evidence, stats)
     }

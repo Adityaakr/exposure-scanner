@@ -1,8 +1,8 @@
 //! Renderers: claims and their evidence in, a report document out.
 //!
 //! Rendering is pure, like derivation: the crate is `no_std` and has no way
-//! to read a clock, a file or the environment. A report holds no timestamp
-//! and no machine-specific value, so rendering the same claims and evidence
+//! to read a clock, a file or the environment. A report does not say when it
+//! was made and holds no machine-specific value, so rendering the same claims and evidence
 //! twice gives the same bytes.
 //!
 //! Every renderer first checks the **honesty** property: each claim must cite
@@ -29,6 +29,7 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod carried;
 mod html;
 mod markup;
 mod table;
@@ -356,6 +357,7 @@ mod tests {
                 scope: Scope::Dependency,
                 max_sdk: None,
                 state: None,
+                carried: None,
             },
         })
     }

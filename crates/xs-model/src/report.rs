@@ -48,8 +48,9 @@ impl<'de> Deserialize<'de> for ReportSchema {
 /// can show the raw record behind it, and so that the report can be rendered
 /// again later from the evidence alone.
 ///
-/// The document holds no timestamp, no host name and no path outside an
-/// artifact: the same evidence, the same rule pack and the same scope give
+/// The document does not say when it was made, and holds no name of the
+/// device and no path outside an artifact. The only dates in it are the days
+/// of cached requests, which are part of the evidence: the same evidence, the same rule pack and the same scope give
 /// the same bytes on any machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -167,9 +168,10 @@ impl AlsoRead {
             Self::AppCache => {
                 "the HTTP cache each scanned app keeps in your home folder, under \
                  ~/Library/Application Support or in the app's container, to read of each cached \
-                 answer the host, the shape of the path, the names of the query parameters, \
-                 the DNS aliases and the names on the certificate, and never a page, a cookie, \
-                 a header or the value of a parameter; a host is kept only if a rule names it \
+                 answer the host, the shape of the path, the names of the query parameters and \
+                 whether each was filled, the day of the request, the DNS aliases and the names \
+                 on the certificate; never a page, a cookie or a header, and no value of a \
+                 parameter is kept; a host is kept only if a rule names it \
                  or it is under the app's own domain"
             }
         }

@@ -76,7 +76,7 @@ pub(crate) const fn grade_meaning(grade: Grade) -> &'static str {
         Grade::Contacts => {
             "A connection was recorded: the HTTP cache the app keeps on this device holds an \
              answer from there, so the app fetched from it at some time. That shows a \
-             connection was made, not what was sent."
+             connection was made, and by itself not what was sent."
         }
         Grade::Confirmed => {
             "The receiver's own records list the app as a sender, or a payload was inspected."
@@ -205,8 +205,8 @@ pub(crate) const fn region_words(region: Region) -> &'static str {
         Region::ManifestKey => "the entries the manifest lists under that key",
         Region::HttpCache => {
             "the entries of the HTTP cache the app keeps in your home folder (hosts, the names \
-             of query parameters, DNS aliases and certificate names; no page, cookie or \
-             parameter value was read)"
+             of query parameters, whether each was filled, the day of the request, DNS aliases \
+             and certificate names; no page or cookie was read, and no parameter value is kept)"
         }
         Region::HomeFolder => "a file in your home folder, outside the app",
         Region::SystemFolder => "a file in the computer's shared folders, outside the app",

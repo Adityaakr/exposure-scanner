@@ -33,7 +33,7 @@
 //!   policy admits it by its hash, so a second one could not apply. There
 //!   is no image, no font, and no link that leaves the document.
 //!
-//! It is also a pure function of its input, like the JSON report: no date,
+//! It is also a pure function of its input, like the JSON report: no clock,
 //! no path outside an app, and no order that depends on anything but the
 //! content.
 
@@ -45,10 +45,11 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
+use xs_model::carried::DataGroup;
 use xs_model::claim::{
     CATEGORY_CLOAKED_HOST, CATEGORY_DEVICE_INSPECTION, NOTE_PARTY_NOT_LISTED, Party, VendorBasis,
 };
-use xs_model::pack::{Entity, Pack};
+use xs_model::pack::{Entity, Pack, Rule};
 use xs_model::record::{
     Collector, CoverageReason, CoverageRecord, EdgeRecord, EdgeType, Grade, ObjectKind, Platform,
     Record, RecordId, Subject, SubjectKind,
@@ -59,6 +60,7 @@ use xs_model::{canon, permission};
 pub(crate) use self::advice::text::plain;
 use self::view::{App, AppFindings, Company, Finding, Found, View};
 use self::words::{list_words, plural, short};
+use crate::carried::{CAVEAT, Summary};
 use crate::markup::{Markup, Value};
 use crate::{RenderError, ReportMeta, check_honest};
 
@@ -67,7 +69,7 @@ use crate::{RenderError, ReportMeta, check_honest};
 /// it from the stylesheet.
 macro_rules! style_source {
     () => {
-        "'sha256-jh6LY3j9ajrAIb6lcb57XCIFPyyelrBK1+K1RRIWOO8='"
+        "'sha256-+ra3qxNvJegvXjel1TXjYKFgIIc6DX7X1/LYpyQfO7c='"
     };
 }
 
@@ -171,8 +173,11 @@ const LIMITS: &str = "<p>This report rests on files that are on the device. It s
 it declares. Three things are out of reach of this scan and of every scan of a device:</p>\n\
 <ul class=\"limits\">\n\
 <li><strong>What is sent.</strong> Apps encrypt their traffic, so the content of a request \
-cannot be read from the device. No finding here says which data was sent, or that any \
-was.</li>\n\
+cannot be read from the device. One thing can: the address of a request that the HTTP cache \
+an app keeps still holds. When a scan was asked to read that cache and the rule pack explains \
+the fields of a service's requests, the finding counts which kinds of data those requests \
+carried. It says nothing of requests that are not in the cache, and not what the company \
+keeps. No other finding here says which data was sent, or that any was.</li>\n\
 <li><strong>What companies pass on between their own servers.</strong> Sharing from one \
 server to another never touches the device and leaves nothing on it to find.</li>\n\
 <li><strong>What is sent through the app's own domain.</strong> An app can send data to its \
@@ -973,7 +978,18 @@ fn finding_block(page: &mut Markup, input: &Input<'_>, finding: &Finding<'_>) {
     page.raw(" ");
     page.raw(words::grade_meaning_of(claim));
     page.close();
-    page.raw("\n<details class=\"more\">\n<summary>What you can do, and the evidence: ");
+    page.raw("\n");
+    let edges = || {
+        claim.evidence.iter().filter_map(|id| match input.evidence.get(id) {
+            Some(Record::Edge(edge)) => Some(edge),
+            _ => None,
+        })
+    };
+    let carried = Summary::of(edges());
+    if let Some(carried) = &carried {
+        carried_summary(page, carried);
+    }
+    page.raw("<details class=\"more\">\n<summary>What you can do, and the evidence: ");
     page.text(&plural(claim.evidence.len() as u64, "record", "records"));
     page.raw("</summary>\n<dl class=\"facts\">\n");
 
@@ -1072,7 +1088,11 @@ fn finding_block(page: &mut Markup, input: &Input<'_>, finding: &Finding<'_>) {
             None => page.text(note),
         });
     }
-    page.raw("</dl>\n<p class=\"todo-head\">What you can do</p>\n<ul class=\"steps\">\n");
+    page.raw("</dl>\n");
+    if let Some(carried) = &carried {
+        carried_table(page, carried, input.pack.rule(&claim.object.id));
+    }
+    page.raw("<p class=\"todo-head\">What you can do</p>\n<ul class=\"steps\">\n");
     advice::finding_steps(page, input.pack, input.view, finding);
     page.raw("</ul>\n");
 
@@ -1089,6 +1109,64 @@ fn finding_block(page: &mut Markup, input: &Input<'_>, finding: &Finding<'_>) {
     page.raw("</ul>\n</details>\n");
     page.close();
     page.raw("\n");
+}
+
+/// What the requests in the cache carried, in the open part of a finding:
+/// who the person is and what they had open, how much about the device, and
+/// when.
+fn carried_summary(page: &mut Markup, carried: &Summary) {
+    page.open_class("p", "carried");
+    page.text(&carried.subject());
+    page.raw(" carried: ");
+    for (at, (kind, count)) in carried.kinds(DataGroup::PersonAndPage).enumerate() {
+        if at > 0 {
+            page.raw("; ");
+        }
+        page.element("strong", &[], kind.name());
+        page.raw(" ");
+        page.text(&count);
+    }
+    let (seen, all) = carried.seen(DataGroup::Device);
+    page.raw("; and ");
+    page.text(&format!("{} of {all}", seen.len()));
+    page.raw(" kinds of data about the device and the browser. ");
+    page.text(&carried.days());
+    page.raw(" ");
+    page.raw(CAVEAT);
+    page.close();
+    page.raw("\n");
+}
+
+/// Every kind of data the rule explains, with in how many requests it was
+/// and what the company's own code puts there.
+fn carried_table(page: &mut Markup, carried: &Summary, rule: Option<&Rule>) {
+    page.raw("<p class=\"todo-head\">What the requests in the cache carried</p>\n");
+    page.raw(
+        "<div class=\"scroll\">\n<table>\n<thead><tr><th scope=\"col\">Kind of data</th>\
+         <th scope=\"col\">Requests that carried it</th>\
+         <th scope=\"col\">What the company's own code puts there</th></tr></thead>\n<tbody>\n",
+    );
+    for group in [DataGroup::PersonAndPage, DataGroup::Device, DataGroup::Request] {
+        for (kind, count) in carried.kinds(group) {
+            let about = rule.and_then(|rule| rule.carried.iter().find(|data| data.kind == kind));
+            page.open("tr", &[]);
+            page.element("th", &[("scope", Value::Fixed("row"))], kind.name());
+            page.element("td", &[], &count);
+            page.element("td", &[], about.map_or("", |data| &data.about));
+            page.close();
+            page.raw("\n");
+        }
+    }
+    page.raw("</tbody>\n</table>\n</div>\n<p class=\"carried\">");
+    page.raw(
+        "The count is of the requests whose field was filled. The scan looked at a value only \
+         to see whether there is one, and kept none.",
+    );
+    if let Some(left_out) = carried.left_out() {
+        page.raw(" ");
+        page.text(&left_out);
+    }
+    page.raw("</p>\n");
 }
 
 /// One row of a list of facts.
@@ -1444,8 +1522,8 @@ fn about(page: &mut Markup, input: &Input<'_>) -> Result<(), RenderError> {
     }
     page.raw(
         "</dl>\n<p>The same evidence, the same rule pack and the same scan scope always give \
-         this same file, byte for byte. It holds no date, no device name and no path outside \
-         an app.</p>\n",
+         this same file, byte for byte. It does not say when it was made, \
+         and it holds no device name and no path outside an app.</p>\n",
     );
     Ok(())
 }

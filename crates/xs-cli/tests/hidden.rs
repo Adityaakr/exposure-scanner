@@ -16,6 +16,7 @@
 )]
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -39,20 +40,23 @@ const ELSEWHERE: &str = "mail.private-site.example.net";
 const EXTENSION_THERE: &str = "abcdefghijklmnopabcdefghijklmnop";
 const EXTENSION_ABSENT: &str = "ponmlkjihgfedcbaponmlkjihgfedcba";
 
-/// The names of the fields a Sift beacon carries about the device, as its
-/// script spells them, each with a made-up value.
-fn beacon(number: u32) -> String {
+/// The fields of a Sift beacon as its script spells them, each with a
+/// made-up value that has `secret` in it: about the device, and the user ID
+/// (`ui`), the address of the page (`u`) and its host (`h`) among others.
+/// The page's title (`t`) is there as `title`, which may be empty.
+fn beacon(number: u32, secret: &str, title: &str) -> String {
     let names = [
         "fa", "fad", "fc", "fcd", "fce", "fcg", "fcp", "fdm", "ffc", "fhc", "fhdr", "fic", "fin",
         "fl", "fls", "fm", "fmf", "fp", "fpdf", "fph", "frm", "fsh", "fss", "fsw", "ft", "fte",
         "ftp", "fts", "fvch",
     ];
-    let query: Vec<String> = ["bk", "tm", "ua", "u", "sw", "sh", "to"]
-        .iter()
-        .chain(&names)
-        .map(|name| format!("{name}={SECRET}-{name}"))
-        .collect();
-    format!("1/0/https://s-cdn.example.com/images/{number}.gif?{}", query.join("&"))
+    let query: Vec<String> =
+        ["bk", "ua", "u", "sw", "sh", "to", "ui", "S", "uu", "h", "l", "r", "v", "sri", "z"]
+            .iter()
+            .chain(&names)
+            .map(|name| format!("{name}={secret}-{name}"))
+            .collect();
+    format!("1/0/https://s-cdn.example.com/images/{number}.gif?{}&t={title}", query.join("&"))
 }
 
 /// The certificate a server of the fraud-detection company answers with:
@@ -62,15 +66,24 @@ fn vendor_certificate() -> Vec<u8> {
 }
 
 /// The cache entry of one beacon: the screenshot's case, with made-up
-/// values.
-fn beacon_entry(number: u32) -> Vec<u8> {
-    let (key, body) = (beacon(number), format!("<html>{SECRET}</html>"));
+/// values. It was made on `day` of December 2026, a little after one in the
+/// morning.
+fn beacon_entry(number: u32, day: u64) -> Vec<u8> {
+    entry_of(&beacon(number, SECRET, ""), day)
+}
+
+fn entry_of(key: &str, day: u64) -> Vec<u8> {
+    // 2026-12-01 is 1,796,083,200 seconds after 1970, and 1970 is
+    // 11,644,473,600 after 1601, where Chromium counts from.
+    let seconds = 1_796_083_200 + 11_644_473_600 + (day - 1) * 86_400 + 3_661;
+    let body = format!("<html>{SECRET}</html>");
     Entry {
-        key: &key,
+        key,
         body: body.as_bytes(),
         certificates: &[&vendor_certificate()],
         aliases: Some(&["b-0.hexagon-cdn.com"]),
         vary: true,
+        times: (seconds * 1_000_000, seconds * 1_000_000 + 81_000),
     }
     .file()
 }
@@ -116,7 +129,7 @@ const SEEDS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/o
 fn the_committed_files_are_what_their_writers_produce() {
     let app = "/Applications/Notes.app/Contents/Helpers";
     let files: [(&str, Vec<u8>); 3] = [
-        ("beacon.cache-entry", beacon_entry(482_913)),
+        ("beacon.cache-entry", beacon_entry(482_913, 28)),
         ("com.example.notes.agent.plist", job_file(&format!("{app}/notes-agent")).into_bytes()),
         (
             "com.example.notes.bridge.json",
@@ -250,8 +263,8 @@ impl Machine {
         let cache = self.home.join("Library/Application Support/Notes/Cache/Cache_Data");
         // The screenshot's case, twice: a host under the app's own domain,
         // another name for a server of the fraud-detection company.
-        write(&cache.join("00000000000000a1_0"), beacon_entry(482_913));
-        write(&cache.join("00000000000000a2_0"), beacon_entry(77_120));
+        write(&cache.join("00000000000000a1_0"), beacon_entry(482_913, 28));
+        write(&cache.join("00000000000000a2_0"), beacon_entry(77_120, 30));
         let elsewhere = format!("1/0/https://{ELSEWHERE}/inbox?session={SECRET}");
         let entries: [(&str, &[&str]); 3] = [
             // The app's own server behind a delivery network.
@@ -268,6 +281,7 @@ impl Machine {
                 certificates: &[&own],
                 aliases: (!aliases.is_empty()).then_some(aliases),
                 vary: true,
+                times: (0, 0),
             };
             write(&cache.join(format!("{index:016x}_0")), entry.file());
         }
@@ -508,6 +522,24 @@ fn the_table_names_each_host_of_the_app_s_own_and_who_answers_for_it() {
 Notes 3.1.0 (macOS app)
   Sift Science, Inc.
     Sift                 Fraud and bot detection   contacts, high
+      The 2 requests of this kind in the cache carried:
+        Account ID                  2 of 2
+        Partner's user ID           0 of 2
+        Session ID                  2 of 2
+        Browser ID                  2 of 2
+        Page title                  0 of 2 (sent empty in 2)
+        Page address                2 of 2
+        Page's host name            2 of 2
+        Address of the page before  0 of 2
+      And 12 of 15 kinds of data about the device and the browser: Browser name
+      and version; Plugins and file types; Language; Time zone; Screen and
+      window; Display and accessibility settings; Operating system; Processor
+      and memory; Touch support; Graphics card; Drawing, sound and arithmetic
+      tests; Storage and cookies allowed.
+      First request: 2026-12-28. Last request: 2026-12-30 (days in UTC).
+      Not explained by the rule: up to 2 fields of a request.
+      A cache keeps only some of the requests an app made, so none found here
+      does not prove that none was sent.
   FingerprintJS, Inc.
     Fingerprint          Fraud and bot detection   contains, medium
   Amazon Web Services, Inc.
@@ -528,7 +560,7 @@ Notes 3.1.0 (macOS app)
   Permissions: 2 (Background program at login, Link to browser extensions)
 
 contains: the app ships the code; that does not show that it runs.
-contacts: the app's cache holds an answer from there; not what was sent.
+contacts: the app's cache has an answer from there; by itself not what was sent.
 Confidence is how direct the evidence is: high, medium or low.
 ";
     assert!(said.contains(app), "{said}");
@@ -566,6 +598,7 @@ fn an_own_host_aliased_to_a_hosting_platform_s_documented_name_is_content_delive
         certificates: &[&own],
         aliases: Some(&["cname.vercel-dns.com"]),
         vary: true,
+        times: (0, 0),
     };
     let cache = machine.home.join("Library/Application Support/Notes/Cache/Cache_Data");
     write(&cache.join("00000000000000b1_0"), entry.file());
@@ -598,6 +631,7 @@ fn a_shared_certificate_named_after_a_listed_company_names_nobody() {
             certificates: &[&shared],
             aliases: Some(&["updates.example.com", "z5s8xghvb0vf.pages.example.net"]),
             vary: true,
+            times: (0, 0),
         };
         let cache = machine.home.join("Library/Application Support/Notes/Cache/Cache_Data");
         write(&cache.join("00000000000000b2_0"), entry.file());
@@ -643,6 +677,292 @@ fn no_value_a_request_carried_and_no_other_site_reaches_any_output() {
     assert!(!words(&page).contains("This scan did not read"));
 }
 
+/// Every file below `folder` with its bytes, except the app's own cache,
+/// where the values were planted, and the two files the app set up.
+fn files_written(home: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let planted = [
+        home.join("Library/Application Support/Notes"),
+        home.join("Library/Application Support/Google"),
+        home.join("Library/LaunchAgents"),
+    ];
+    let (mut folders, mut files) = (vec![home.to_path_buf()], vec![]);
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if planted.contains(&path) {
+                continue;
+            }
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let bytes = fs::read(&path).unwrap();
+                files.push((path, bytes));
+            }
+        }
+    }
+    files
+}
+
+fn holds(bytes: &[u8], text: &str) -> bool {
+    bytes.windows(text.len()).any(|window| window == text.as_bytes())
+}
+
+/// Runs the binary for the account of `machine`, whatever it gives.
+fn run(machine: &Machine, words: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_exposure"))
+        .env("HOME", &machine.home)
+        .env_remove("XDG_CACHE_HOME")
+        .env_remove("XDG_DATA_HOME")
+        .args(words)
+        .output()
+        .unwrap()
+}
+
+/// A secret is planted in every field of the beacon, the title too, and in
+/// fields nobody explains. Then everything the program can be made to write
+/// is searched: each report, the page, the whole table, the results cache,
+/// the report in the default place, a page made from a saved report, a
+/// comparison, and what is said when a report cannot be written.
+#[test]
+fn a_secret_planted_in_every_field_is_in_no_output_no_cache_and_no_error() {
+    let machine = Machine::new();
+    let cache = machine.home.join("Library/Application Support/Notes/Cache/Cache_Data");
+    let title = format!("{SECRET}-t&unknown={SECRET}-unknown&P={SECRET}-P&rf={SECRET}-rf");
+    let plain = beacon(5, SECRET, &title);
+    // The same with nothing but percent-encoding, and one that is cut.
+    let encoded: String = SECRET.bytes().map(|byte| format!("%{byte:02X}")).collect();
+    write(&cache.join("00000000000000c1_0"), entry_of(&plain, 29));
+    write(&cache.join("00000000000000c2_0"), entry_of(&beacon(6, &encoded, &encoded), 29));
+    let long = format!("{plain}&{}", format!("x={SECRET}&").repeat(1000));
+    write(&cache.join("00000000000000c3_0"), entry_of(&long, 29));
+    // And one that is damaged after its key.
+    let damaged = entry_of(&plain, 29);
+    write(&cache.join("00000000000000c4_0"), &damaged[..damaged.len() - 40]);
+    // And in the names an app gave its partitions: one that is read, with a
+    // damaged entry beside it, one in the older format, and one that cannot
+    // be entered.
+    let partitions = machine.home.join("Library/Application Support/Notes/Partitions");
+    let account = partitions.join(format!("{SECRET}@mail.example/Cache/Cache_Data"));
+    write(&account.join("00000000000000c5_0"), entry_of(&plain, 29));
+    write(&account.join("00000000000000c6_0"), &damaged[..damaged.len() - 40]);
+    write(&partitions.join(format!("{SECRET}-old/Cache/data_0")), b"blockfile");
+    let closed = partitions.join(format!("{SECRET}-closed/Cache"));
+    write(&closed.join("Cache_Data/index"), b"");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+
+    let app = machine.app.to_str().unwrap();
+    let at = |name: &str| machine.home.join(name).to_str().unwrap().to_owned();
+    let (json, html, again) = (at("one.json"), at("one.html"), at("again.html"));
+    let mut said = Vec::new();
+    let mut ran = |words: &[&str], status: i32| {
+        let output = run(&machine, words);
+        assert_eq!(output.status.code(), Some(status), "{words:?}: {output:?}");
+        said.push((format!("{words:?}"), [output.stdout, output.stderr].concat()));
+    };
+    // A result is kept only of an app that was left alone for a few seconds.
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    // Twice, so that the second uses what the first kept.
+    for _ in 0..2 {
+        ran(&["scan", app, "--app-cache", "--json", &json, "--html", &html], 0);
+    }
+    ran(&["scan", app, "--app-cache", "--no-open"], 0);
+    ran(&["scan", app, "--app-cache", "--table-only"], 0);
+    ran(&["scan", app, "--app-cache", "--json", "-"], 0);
+    ran(&["scan", app, "--app-cache", "--fail-on", "category:fraud_detection"], 3);
+    ran(&["scan", app, "--app-cache", "--json", &at("no/such/folder/x.json")], 1);
+    ran(&["scan", app, "--app-cache", "--show-titles"], 1);
+    ran(&["scan", app, "--app-cache", "--show-titles", "--json", "-"], 2);
+    ran(&["scan", app, "--app-cache", "--show-titles", "--json", "/dev/stdout"], 1);
+    ran(&["report", &json, "--html", &again], 0);
+    ran(&["report", &json], 0);
+    ran(&["scan", app, "--json", &at("without.json")], 0);
+    ran(&["diff", &at("without.json"), &json, "--json", &at("diff.json")], 0);
+
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).unwrap();
+    // The partition was read, and its place is told without its name.
+    assert!(holds(&fs::read(&json).unwrap(), "Partitions/<partition>/Cache/Cache_Data"));
+
+    let written = files_written(&machine.home);
+    let names: Vec<&str> =
+        written.iter().filter_map(|(path, _)| path.file_name()?.to_str()).collect();
+    for name in ["one.json", "one.html", "again.html", "diff.json", "report.html"] {
+        assert!(names.contains(&name), "{name} was not written: {names:?}");
+    }
+    // The results cache is among what was searched.
+    assert!(written.iter().any(|(path, _)| {
+        let path = path.to_str().unwrap();
+        path.contains("Caches/exposure/") || path.contains(".cache/exposure/")
+    }));
+    let outputs =
+        written.into_iter().map(|(path, bytes)| (path.display().to_string(), bytes)).chain(said);
+    for (name, bytes) in outputs {
+        for text in [SECRET, encoded.as_str(), "mail.example", "not-to-be-read", "private-site"] {
+            assert!(!holds(&bytes, text), "{name} holds {text}");
+        }
+    }
+}
+
+/// A hash or a length of a value would differ with the value. Two accounts
+/// whose requests differ in every value, and in how long each is, give the
+/// same report and the same page to the byte.
+#[test]
+fn what_a_field_held_changes_no_byte_of_a_report() {
+    let reports =
+        [("a", "b"), ("quite-another-and-much-longer-value", "A%20title%20of%20a%20page")].map(
+            |(secret, title)| {
+                let machine = Machine::new();
+                let cache = machine.home.join("Library/Application Support/Notes/Cache/Cache_Data");
+                for name in ["00000000000000a1_0", "00000000000000a2_0"] {
+                    write(&cache.join(name), entry_of(&beacon(1, secret, title), 28));
+                }
+                let (output, _, page) = machine.scan(&["--app-cache"]);
+                let json = fs::read_to_string(machine.home.join("out/report.json")).unwrap();
+                let table = String::from_utf8(output.stdout).unwrap();
+                let table = table.split("\nYour report:").next().unwrap().to_owned();
+                (json, page, table, String::from_utf8(output.stderr).unwrap())
+            },
+        );
+    assert!(reports[0].0.contains(r#""kind":"page_title""#));
+    assert!(reports[0] == reports[1], "a report depends on what a field held");
+}
+
+/// What the two requests of the made-up account carried, in the report for
+/// programs and in the words of the page.
+#[test]
+fn the_report_counts_the_kinds_of_data_requests_carried_and_says_what_that_shows() {
+    let machine = Machine::new();
+    let (_, report, page) = machine.scan(&["--app-cache"]);
+    let sift = claim(&report, "sdk/sift");
+    // More is known of the request, and no more of what was done with it.
+    assert_eq!(sift.grade, Grade::Contacts);
+    let records = evidence(&report, sift);
+    let carried: Vec<_> = records.iter().filter_map(|edge| edge.proof.carried.as_ref()).collect();
+    assert_eq!(carried.len(), 1);
+    let carried = serde_json::to_value(carried[0]).unwrap();
+    assert_eq!(carried["requests"], 2);
+    assert_eq!((&carried["first"], &carried["last"]), (&"2026-12-28".into(), &"2026-12-30".into()));
+    // `sri` and `z`, whose meaning Sift's script does not show.
+    assert_eq!((&carried["undated"], &carried["unexplained"]), (&0.into(), &2.into()));
+    let kinds = carried["kinds"].as_array().unwrap();
+    assert_eq!(kinds.len(), 25);
+    for expected in [
+        serde_json::json!({"kind": "account_id", "filled": 2, "empty": 0}),
+        serde_json::json!({"kind": "page_title", "filled": 0, "empty": 2}),
+        serde_json::json!({"kind": "previous_page", "filled": 0, "empty": 0}),
+    ] {
+        assert!(kinds.contains(&expected), "{expected} is not in {kinds:?}");
+    }
+
+    let text = words(&page);
+    for sentence in [
+        "The 2 requests of this kind in the cache carried: Account ID 2 of 2;",
+        "Page title 0 of 2 (sent empty in 2)",
+        "First request: 2026-12-28. Last request: 2026-12-30 (days in UTC).",
+        "none found here does not prove that none was sent",
+        "the finding says which kinds of data they carried",
+        "The user ID the app sets with _setUserId.",
+        "Not explained by the rule: up to 2 fields of a request.",
+    ] {
+        assert!(text.contains(sentence), "the page lacks {sentence:?}");
+    }
+}
+
+/// Runs the binary with a terminal as its standard output, and returns what
+/// the terminal was sent.
+fn on_a_terminal(machine: &Machine, words: &[&str]) -> (std::process::ExitStatus, String) {
+    use std::io::Read as _;
+
+    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+
+    let ours = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+    grantpt(&ours).unwrap();
+    unlockpt(&ours).unwrap();
+    let name = ptsname(&ours, Vec::new()).unwrap().into_string().unwrap();
+    let theirs = fs::OpenOptions::new().read(true).write(true).open(name).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_exposure"))
+        .env("HOME", &machine.home)
+        .env("TERM", "xterm")
+        .env_remove("XDG_CACHE_HOME")
+        .env_remove("XDG_DATA_HOME")
+        .env_remove("NO_COLOR")
+        .args(words)
+        .stdout(theirs)
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    // Read while it runs: a terminal holds little. It ends with an error
+    // on Linux once nobody has the other side open.
+    let (mut ours, mut bytes, mut part) = (fs::File::from(ours), Vec::new(), [0_u8; 4096]);
+    while let Ok(count @ 1..) = ours.read(&mut part) {
+        bytes.extend_from_slice(&part[..count]);
+    }
+    (child.wait().unwrap(), String::from_utf8(bytes).unwrap().replace("\r\n", "\n"))
+}
+
+/// Titles are shown to the person at the terminal who asked for them, after
+/// a warning: each title and no other value, with nothing in one that could
+/// drive the terminal, and none in any file.
+#[test]
+fn titles_asked_for_are_on_the_terminal_and_nowhere_else() {
+    let machine = Machine::new();
+    let cache = machine.home.join("Library/Application Support/Notes/Cache/Cache_Data");
+    let titles = [
+        "Trip%20to%20K%C3%B6ln",
+        "Trip%20to%20K%C3%B6ln",
+        // A title that would clear the screen, rename the window and turn
+        // the line around.
+        "%1B%5B2J%1B%5D0%3Bowned%07Plans%0D%0A%E2%80%AEfor%C2%9B2Jmay",
+    ];
+    for (number, title) in (1..).zip(titles) {
+        let key = beacon(number, SECRET, title);
+        write(&cache.join(format!("{number:016x}_0")), entry_of(&key, 29));
+    }
+    // And one in a partition named after the account.
+    let partition = format!("../../Partitions/{SECRET}@mail.example/Cache/Cache_Data");
+    let key = beacon(4, SECRET, titles[0]);
+    write(&cache.join(partition).join("0000000000000004_0"), entry_of(&key, 29));
+    let app = machine.app.to_str().unwrap();
+    let json = machine.home.join("one.json");
+    let words = ["scan", app, "--app-cache", "--show-titles", "--json", json.to_str().unwrap()];
+    let (status, shown) = on_a_terminal(&machine, &words);
+    assert!(status.success(), "{shown}");
+
+    let block = shown.split("\nPage titles\n").nth(1).expect(&shown);
+    assert!(block.starts_with("Warning: a page title can be private."), "{block}");
+    assert!(
+        block.contains(
+            "
+Notes: 4 of 6 requests to Sift in its cache carried a page title
+  Trip to Köln (3 times)
+  [2J]0;ownedPlans for2Jmay
+"
+        ),
+        "{block}"
+    );
+    assert!(block.contains("may have been sent all the same."), "{block}");
+    // The table above it is coloured; the titles hold no escape sequence.
+    assert!(shown.contains('\u{1b}') && !block.contains('\u{1b}'), "{block:?}");
+    assert!(!block.contains(['\u{9b}', '\u{202e}', '\u{7}', '\r']), "{block:?}");
+    assert!(!shown.contains(SECRET) && !shown.contains("mail.example"), "{shown}");
+
+    // The same without the titles, to a terminal: nothing shows one.
+    let (_, quiet) = on_a_terminal(&machine, &["scan", app, "--app-cache", "--no-open"]);
+    assert!(!quiet.contains("Köln") && !quiet.contains("Page titles\n"), "{quiet}");
+    for (path, bytes) in files_written(&machine.home) {
+        for text in ["Köln", "K%C3%B6ln", "owned", SECRET] {
+            assert!(!holds(&bytes, text), "{} holds {text}", path.display());
+        }
+    }
+
+    // Not to a pipe, and then nothing is read or written.
+    fs::remove_file(&json).unwrap();
+    let refused = run(&machine, &words);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty() && !json.exists());
+    let said = String::from_utf8(refused.stderr).unwrap();
+    assert!(said.contains("--show-titles shows titles on a terminal only"), "{said}");
+}
+
 /// Every file below `folder`, with its path, but for folders a test locked.
 fn files_below(folder: &Path, files: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(folder) else { return };
@@ -666,8 +986,8 @@ fn the_name_of_a_partition_reaches_no_output() {
     let data = machine.home.join("Library/Application Support/Notes");
     let partitions = data.join("Partitions");
     let partition = |suffix: &str| partitions.join(format!("{NAME}{suffix}")).join("Cache");
-    write(&partition("").join("Cache_Data/00000000000000b1_0"), beacon_entry(5));
-    write(&partition("-2").join("Cache_Data/00000000000000b1_0"), beacon_entry(5));
+    write(&partition("").join("Cache_Data/00000000000000b1_0"), beacon_entry(5, 28));
+    write(&partition("-2").join("Cache_Data/00000000000000b1_0"), beacon_entry(5, 28));
     write(&partition("-damaged").join("Cache_Data/00000000000000b2_0"), [0x55; 64]);
     write(&partition("-old").join("data_0"), b"blockfile");
     let refused = partition("-refused");

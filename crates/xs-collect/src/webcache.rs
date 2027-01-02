@@ -1,5 +1,6 @@
 //! The HTTP cache an app keeps in the user's home folder: who the app
-//! fetched from, and who answered.
+//! fetched from, who answered, and for a request whose fields a rule
+//! explains, which kinds of data it carried.
 //!
 //! An Electron or other Chromium-based app stores the responses it fetched
 //! in `~/Library/Application Support/<its name>/Cache/Cache_Data`, and one
@@ -22,10 +23,17 @@
 //!   folder, it is read for none and each gets a coverage note. See
 //!   [`assign`].
 //! * Of an entry, only its two ends: the address it was fetched from, cut
-//!   to its host, the shape of its path and the names of its query
-//!   parameters; and the aliases and the first certificate. The body in the
-//!   middle is never opened. Response headers, and so cookies, are stepped
-//!   over. No parameter value is read. See [`xs_formats::http_cache`].
+//!   to its host, the shape of its path, the names of its query parameters
+//!   and which of them are filled; and the day of the request, the aliases
+//!   and the first certificate. The body in the middle is never opened.
+//!   Response headers, and so cookies, are stepped over. See
+//!   [`xs_formats::http_cache`].
+//! * Of a parameter's value, one thing is asked, in memory: whether there is
+//!   one. No record holds a value, its length or a hash of it.
+//! * The one exception is a page title, when the scan was asked to show
+//!   titles ([`ScanOptions::titles`](crate::ScanOptions::titles)). Those
+//!   leave by a way of their own, [`PageTitles`], which is no record, so
+//!   that no report and no cache of results can hold one.
 //! * Of all that, a record keeps a host only if a rule of the pack names
 //!   it, or if it is under the app's own domain. Every other host the cache
 //!   holds is counted and forgotten: an app that shows web pages caches
@@ -43,7 +51,10 @@
 //! * an edge to an SDK for each `cache_host` token that a request host or
 //!   one of its aliases matches;
 //! * an edge to an SDK for each rule whose `cache_param` tokens are the
-//!   names of the query parameters of one request: the shape of a beacon;
+//!   names of the query parameters of one request: the shape of a beacon.
+//!   When the rule says what the fields of its vendor's request hold, with
+//!   it in how many of the requests each kind of data was filled, and the
+//!   days of the first and the last ([`xs_model::carried`]);
 //! * for a host under the app's own domain whose alias or certificate is
 //!   under another domain: an edge to the SDK of a `cache_delivery` rule
 //!   that names the other domain, a delivery network; or else an edge to
@@ -65,7 +76,9 @@ use std::path::{Path, PathBuf};
 
 use xs_formats::{FormatError, http_cache, x509};
 use xs_match::{HitAcc, Matchers};
+use xs_model::carried::{Carried, DataKind, Day, KindCount};
 use xs_model::domain::registrable;
+use xs_model::pack::Rule;
 use xs_model::record::{
     Collector, CoverageReason, CoverageStatus, EdgeRecord, EdgeType, ObjectKind, ObjectRef, Proof,
     Record, Region, Scope, Subject, V1, declared,
@@ -82,6 +95,10 @@ pub const MAX_PARTITIONS: usize = 256;
 /// Most different pairs of a host and another name kept for one place.
 /// Each becomes a record.
 pub const MAX_CLOAKED: usize = 64;
+
+/// Most different page titles kept for one place and one rule, for the
+/// person who asked to see them.
+pub const MAX_TITLES: usize = 1000;
 
 const CACHE: &str = "Cache";
 const CACHE_DATA: &str = "Cache_Data";
@@ -109,6 +126,41 @@ pub(crate) struct Outcome {
     /// What could not be read, added up per place and reason until the
     /// records are made.
     gaps: BTreeMap<(Option<RelPath>, CoverageStatus, CoverageReason), u64>,
+    /// The page titles of the requests, when they were asked for.
+    pub(crate) titles: Vec<PageTitles>,
+}
+
+/// The page titles that the requests to one vendor carried, out of one
+/// place of one app, its default session's cache or those of all partitions
+/// together: for the screen of the person who asked to see them, and for
+/// nothing else.
+///
+/// It can be neither serialized nor turned into a record, and its `Debug`
+/// form says how many titles there are and not what they say, so no report,
+/// stored result or message holds one by mistake.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PageTitles {
+    /// The app whose cache it was.
+    pub subject: Subject,
+    /// The id of the rule that recognised the requests.
+    pub rule: String,
+    /// How many requests it recognised whose address was read to its end.
+    pub requests: u32,
+    /// Each title, as text that is safe to print, with how many requests
+    /// carried it.
+    pub titles: BTreeMap<String, u32>,
+    /// How many requests carried a title that [`MAX_TITLES`] left out.
+    pub left_out: u32,
+}
+
+impl std::fmt::Debug for PageTitles {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PageTitles")
+            .field("rule", &self.rule)
+            .field("requests", &self.requests)
+            .field("titles", &self.titles.len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// The registrable domain an app id spells when its labels are read
@@ -128,15 +180,25 @@ pub(crate) fn own_domain(app_id: &str) -> Option<String> {
 /// The data folders that were found for one app.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Folders {
-    /// Those that are this app's, each with its place from the home folder
-    /// on.
-    owned: Vec<(PathBuf, String)>,
+    /// Those that are this app's.
+    owned: Vec<Owned>,
     /// The places of those that another scanned app, with another id, goes
     /// by the name of just as much.
     shared: Vec<String>,
     /// The places of the app's own that its data may be in and that the
     /// system would not let the scan look into, each with why.
     refused: Vec<(String, CoverageReason)>,
+}
+
+/// A data folder that is an app's.
+#[derive(Debug, Clone)]
+struct Owned {
+    folder: PathBuf,
+    /// Its place from the home folder on.
+    place: String,
+    /// Whether this is the first of the installs the folder belongs to. Page
+    /// titles are handed over for that one only, so each request counts once.
+    first: bool,
 }
 
 /// Gives each data folder below `home` that one of `apps` declares the
@@ -188,10 +250,10 @@ pub(crate) fn assign(home: &Path, apps: &[App]) -> (Vec<Folders>, Option<Coverag
             .iter()
             .filter_map(|(index, _)| apps.get(*index).map(|app| app.subject.id.as_str()))
             .collect();
-        for (index, place) in claimants {
+        for (nth, (index, place)) in claimants.into_iter().enumerate() {
             let Some(folders) = assigned.get_mut(index) else { continue };
             if ids.len() == 1 {
-                folders.owned.push((folder.clone(), place));
+                folders.owned.push(Owned { folder: folder.clone(), place, first: nth == 0 });
             } else {
                 folders.shared.push(place);
             }
@@ -203,11 +265,16 @@ pub(crate) fn assign(home: &Path, apps: &[App]) -> (Vec<Folders>, Option<Coverag
 /// Reads the HTTP caches in the data `folders` of `app`. When there is none
 /// and nothing says why, a note says that none was found, if `searched`:
 /// if the folder every app keeps its data in could be looked into at all.
+///
+/// Only with `titles` are page titles taken out of the caches, into
+/// [`Outcome::titles`], and of a folder that several installs share only for
+/// the first of them.
 pub(crate) fn read(
     app: &App,
     folders: &Folders,
     searched: bool,
     matchers: &Matchers<'_>,
+    titles: bool,
 ) -> Outcome {
     let mut outcome = Outcome::default();
     let own = own_domain(&app.subject.id);
@@ -220,7 +287,7 @@ pub(crate) fn read(
     for (place, reason) in &folders.refused {
         outcome.gap(*reason, place, 1);
     }
-    for (folder, place) in &folders.owned {
+    for Owned { folder, place, first } in &folders.owned {
         let mut caches: Vec<(PathBuf, String)> =
             vec![(folder.join(CACHE), format!("{place}/{CACHE}"))];
         let partitions = folder.join(PARTITIONS);
@@ -277,6 +344,7 @@ pub(crate) fn read(
                         Listing::Names(names, _) => {
                             outcome.found = true;
                             let tally = tallies.entry(place).or_default();
+                            tally.wants_titles = titles && *first;
                             let read = tally.folder(&data, &names, own.as_deref(), matchers, left);
                             left = left.saturating_sub(read.taken);
                             outcome.entries = outcome.entries.saturating_add(read.entries);
@@ -297,8 +365,11 @@ pub(crate) fn read(
         // one that read its cache and found nobody in it.
         outcome.add_gap(None, CoverageStatus::Skipped, CoverageReason::Missing, 1);
     }
-    for (place, tally) in &tallies {
+    for (place, tally) in &mut tallies {
         outcome.tell(app, place, tally, matchers);
+        if tally.wants_titles {
+            outcome.titles.extend(tally.titles(&app.subject));
+        }
     }
     outcome.records.extend(outcome.gaps.iter().map(|((location, status, reason), count)| {
         outside::gap(
@@ -397,6 +468,12 @@ struct Entry {
     /// The subject of the certificate: its common name as a host, and its
     /// organization.
     certificate: Option<(String, Option<String>)>,
+    /// The day of the request, when the entry holds one that can be
+    /// trusted.
+    day: Option<Day>,
+    /// The start of the entry file, which holds the whole address: kept only
+    /// when page titles were asked for, until the entry was looked at.
+    head: Option<Vec<u8>>,
 }
 
 /// Why an entry gave nothing.
@@ -431,8 +508,8 @@ fn read_exact_at(file: &mut File, from: SeekFrom, length: usize) -> Result<Vec<u
 }
 
 /// Reads the two ends of the entry file at `path`. The body between them is
-/// never read.
-fn read_entry(path: &Path) -> Result<Entry, Miss> {
+/// never read. The start is kept in the result only with `keep_head`.
+fn read_entry(path: &Path, keep_head: bool) -> Result<Entry, Miss> {
     let mut file = File::open(path).map_err(|_| Miss::Unreadable)?;
     let header = read_exact_at(&mut file, SeekFrom::Start(0), http_cache::HEADER_BYTES)?;
     let span = http_cache::key_span(&header)?;
@@ -457,6 +534,8 @@ fn read_entry(path: &Path) -> Result<Entry, Miss> {
         aliases: answer.aliases,
         aliases_unread: answer.aliases_unread,
         certificate,
+        day: answer.requested.and_then(Day::from_windows_micros),
+        head: keep_head.then_some(head),
     })
 }
 
@@ -468,6 +547,100 @@ struct Beacon<'p> {
     count: u32,
     /// The smallest description of such a request.
     example: String,
+    /// What those requests carried, by what the rule says of its fields.
+    load: Load<'p>,
+}
+
+/// What the requests of one beacon shape carried, counted.
+struct Load<'p> {
+    rule: &'p Rule,
+    /// Requests whose address was read to its end: only those say what they
+    /// did not carry.
+    requests: u32,
+    /// Per kind of data, how many requests had it filled and how many empty.
+    kinds: BTreeMap<DataKind, (u32, u32)>,
+    days: Option<(Day, Day)>,
+    undated: u32,
+    unexplained: u32,
+    titles: BTreeMap<String, u32>,
+    titles_left_out: u32,
+}
+
+impl<'p> Load<'p> {
+    fn new(rule: &'p Rule) -> Self {
+        Self {
+            rule,
+            requests: 0,
+            kinds: rule.carried.iter().map(|data| (data.kind, (0, 0))).collect(),
+            days: None,
+            undated: 0,
+            unexplained: 0,
+            titles: BTreeMap::new(),
+            titles_left_out: 0,
+        }
+    }
+
+    /// Counts one request.
+    fn add(&mut self, entry: &Entry) {
+        let request = &entry.request;
+        if !request.whole || self.rule.carried.is_empty() {
+            return;
+        }
+        self.requests = self.requests.saturating_add(1);
+        match entry.day {
+            Some(day) => {
+                let (first, last) = self.days.unwrap_or((day, day));
+                self.days = Some((first.min(day), last.max(day)));
+            }
+            None => self.undated = self.undated.saturating_add(1),
+        }
+        for data in &self.rule.carried {
+            let any = |names: &[String]| data.names.iter().any(|name| names.contains(name));
+            let counts = self.kinds.entry(data.kind).or_default();
+            if any(&request.filled) {
+                counts.0 = counts.0.saturating_add(1);
+            } else if any(&request.parameters) {
+                counts.1 = counts.1.saturating_add(1);
+            }
+        }
+        let unexplained = request
+            .parameters
+            .iter()
+            .filter(|name| !self.rule.carried.iter().any(|data| data.names.contains(name)))
+            .count();
+        self.unexplained = self.unexplained.max(u32::try_from(unexplained).unwrap_or(u32::MAX));
+        self.add_title(entry);
+    }
+
+    /// Takes the page title out of the entry, if it was kept for that.
+    fn add_title(&mut self, entry: &Entry) {
+        let Some(head) = &entry.head else { return };
+        let title = self.rule.carried.iter().find(|data| data.kind == DataKind::PageTitle);
+        let Some(Ok(Some(title))) = title.map(|data| http_cache::text_of(head, &data.names)) else {
+            return;
+        };
+        if self.titles.len() >= MAX_TITLES && !self.titles.contains_key(&title) {
+            self.titles_left_out = self.titles_left_out.saturating_add(1);
+            return;
+        }
+        let count = self.titles.entry(title).or_insert(0);
+        *count = count.saturating_add(1);
+    }
+
+    fn carried(&self) -> Option<Carried> {
+        (self.requests > 0).then(|| Carried {
+            requests: self.requests,
+            first: self.days.map(|(first, _)| first),
+            last: self.days.map(|(_, last)| last),
+            undated: self.undated,
+            kinds: self
+                .kinds
+                .iter()
+                .map(|(&kind, &(filled, empty))| KindCount { kind, filled, empty })
+                .collect(),
+            unexplained: self.unexplained,
+        })
+    }
 }
 
 /// Whether `name`, the name on the certificate an entry was answered with,
@@ -507,6 +680,8 @@ struct Tally<'p> {
     /// name that answered.
     cloaked: BTreeMap<(String, MatcherKind, String), (u32, String)>,
     cloaked_dropped: u64,
+    /// Whether page titles are taken out of the entries.
+    wants_titles: bool,
     /// Entries that were read as far as their certificate and no further.
     aliases_unread: u64,
     malformed: u64,
@@ -552,7 +727,7 @@ impl<'p> Tally<'p> {
                 continue;
             }
             read.taken = read.taken.saturating_add(1);
-            match read_entry(&folder.join(name)) {
+            match read_entry(&folder.join(name), self.wants_titles) {
                 Ok(entry) => {
                     read.entries = read.entries.saturating_add(1);
                     self.add(&entry, own, matchers);
@@ -617,17 +792,19 @@ impl<'p> Tally<'p> {
                 let token = finding.token.lit.as_str();
                 let rule = finding.rule.id.as_str();
                 let first = u32::from(counted.insert(rule));
-                match self.beacons.get_mut(rule) {
-                    Some(beacon) => {
-                        beacon.token = beacon.token.min(token);
-                        if example < beacon.example {
-                            beacon.example.clone_from(&example);
-                        }
-                        beacon.count = beacon.count.saturating_add(first);
-                    }
-                    None => {
-                        self.beacons.insert(rule, Beacon { token, count: first, example });
-                    }
+                let beacon = self.beacons.entry(rule).or_insert_with(|| Beacon {
+                    token,
+                    count: 0,
+                    example: example.clone(),
+                    load: Load::new(finding.rule),
+                });
+                beacon.token = beacon.token.min(token);
+                if example < beacon.example {
+                    beacon.example = example;
+                }
+                beacon.count = beacon.count.saturating_add(first);
+                if first > 0 {
+                    beacon.load.add(entry);
                 }
             }
         }
@@ -689,6 +866,22 @@ impl<'p> Tally<'p> {
         self.cloaked_dropped = self.cloaked_dropped.saturating_add(u64::from(dropped));
     }
 
+    /// The page titles of the requests whose rule says which field holds
+    /// one: also an entry without titles, which says there were none.
+    fn titles(&mut self, subject: &Subject) -> Vec<PageTitles> {
+        self.beacons
+            .iter_mut()
+            .filter(|(_, beacon)| beacon.load.kinds.contains_key(&DataKind::PageTitle))
+            .map(|(rule, beacon)| PageTitles {
+                subject: subject.clone(),
+                rule: (*rule).to_owned(),
+                requests: beacon.load.requests,
+                titles: std::mem::take(&mut beacon.load.titles),
+                left_out: beacon.load.titles_left_out,
+            })
+            .collect()
+    }
+
     fn records(
         &self,
         subject: &Subject,
@@ -696,29 +889,31 @@ impl<'p> Tally<'p> {
         matchers: &Matchers<'p>,
         records: &mut Vec<Record>,
     ) {
-        let edge = |object: ObjectRef, rule: &str, matcher, token: &str, count, example| {
-            Record::Edge(EdgeRecord {
-                v: V1,
-                collector: Collector::MacosHttpCache,
-                subject: subject.clone(),
-                edge: EdgeType::Channel,
-                grade: MatcherKind::CacheHost.grade(),
-                object,
-                rule: rule.to_owned(),
-                proof: Proof {
-                    matcher,
-                    token: token.to_owned(),
-                    count,
-                    example,
-                    location: location.clone(),
-                    region: Region::HttpCache,
-                    // A cache is data the app wrote, not code it ships.
-                    scope: Scope::Resource,
-                    max_sdk: None,
-                    state: None,
-                },
-            })
-        };
+        let edge =
+            |object: ObjectRef, rule: &str, matcher, token: &str, count, example, carried| {
+                Record::Edge(EdgeRecord {
+                    v: V1,
+                    collector: Collector::MacosHttpCache,
+                    subject: subject.clone(),
+                    edge: EdgeType::Channel,
+                    grade: MatcherKind::CacheHost.grade(),
+                    object,
+                    rule: rule.to_owned(),
+                    proof: Proof {
+                        matcher,
+                        token: token.to_owned(),
+                        count,
+                        example,
+                        location: location.clone(),
+                        region: Region::HttpCache,
+                        // A cache is data the app wrote, not code it ships.
+                        scope: Scope::Resource,
+                        max_sdk: None,
+                        state: None,
+                        carried,
+                    },
+                })
+            };
         let sdk = |rule: &str| ObjectRef { kind: ObjectKind::Sdk, id: rule.to_owned() };
         for hits in [&self.hosts, &self.delivery] {
             for finding in matchers.judge(hits).edges {
@@ -729,6 +924,7 @@ impl<'p> Tally<'p> {
                     &finding.token.lit,
                     finding.count,
                     finding.example,
+                    None,
                 ));
             }
         }
@@ -740,6 +936,7 @@ impl<'p> Tally<'p> {
                 beacon.token,
                 beacon.count.max(1),
                 Some(beacon.example.clone()),
+                beacon.load.carried(),
             ));
         }
         for ((behind, kind, host), (count, seen)) in &self.cloaked {
@@ -750,6 +947,7 @@ impl<'p> Tally<'p> {
                 host,
                 *count,
                 Some(seen.clone()),
+                None,
             ));
         }
     }

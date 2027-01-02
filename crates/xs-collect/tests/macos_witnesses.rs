@@ -80,6 +80,7 @@ fn rule(id: &str, tokens: &[(MatcherKind, &str, Boundary)]) -> Rule {
         notes: vec![],
         matchers,
         min_distinct: BTreeMap::new(),
+        carried: vec![],
     }
 }
 

@@ -8,6 +8,8 @@
 //! * the fixed list of **permissions** an access edge from an app can point
 //!   at ([`access`]), and of what a browser extension may be allowed to
 //!   reach ([`permission`]);
+//! * which kinds of data the requests in an app's HTTP cache **carried**, as
+//!   counts and never as values ([`carried`]);
 //! * the compiled **rule pack** ([`pack`]), and the advice it carries on
 //!   what a person can do about a finding ([`fix`]);
 //! * the **report** document that carries claims together with the evidence
@@ -28,6 +30,7 @@ extern crate std;
 
 pub mod access;
 pub mod canon;
+pub mod carried;
 pub mod claim;
 pub mod digest;
 pub mod domain;
@@ -43,6 +46,7 @@ pub mod text;
 
 mod serde_str;
 
+pub use carried::{Carried, DataKind};
 pub use claim::{Claim, ClaimId, ClaimKey, Confidence, Party, Vendor, VendorBasis};
 pub use digest::{Sha256Digest, Sha256Stream, SubjectDigest};
 pub use evidence::EvidenceSet;

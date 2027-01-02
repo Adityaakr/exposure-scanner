@@ -476,6 +476,7 @@ mod tests {
                     vec![Token { lit: format!("{name}.framework"), at: Boundary::Exact }],
                 )]),
                 min_distinct: BTreeMap::new(),
+                carried: vec![],
             };
         let category =
             |id: &str, headline: bool| Category { id: id.into(), name: id.into(), headline };
@@ -566,6 +567,7 @@ mod tests {
                 scope,
                 max_sdk: None,
                 state: None,
+                carried: None,
             },
         })
     }
@@ -1399,6 +1401,7 @@ mod tests {
                 scope: Scope::AppCode,
                 max_sdk: None,
                 state: None,
+                carried: None,
             },
         })
     }

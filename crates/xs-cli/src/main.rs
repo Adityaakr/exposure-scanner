@@ -15,6 +15,7 @@ mod args;
 mod commands;
 mod diff;
 mod gate;
+mod titles;
 
 use std::io::Write as _;
 use std::process::ExitCode;

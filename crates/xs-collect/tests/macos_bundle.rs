@@ -68,6 +68,7 @@ fn pack() -> Pack {
             vec![Token { lit: framework.into(), at: Boundary::Exact }],
         )]),
         min_distinct: BTreeMap::new(),
+        carried: vec![],
     };
     let layer = Layer {
         format: V1,

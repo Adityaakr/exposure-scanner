@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use xs_collect::{Device, ScanOptions, ScanOutcome, scan};
 use xs_formats::{http_cache, x509};
 use xs_match::Matchers;
+use xs_model::carried::{Carried, CarriedData, DataKind, KindCount};
 use xs_model::matcher::Boundary;
 use xs_model::pack::{Category, Entity, Layer, LoadedLayer, Rule, Token};
 use xs_model::record::{
@@ -56,6 +57,18 @@ fn pack() -> Pack {
         ]
         .into(),
         min_distinct: [(MatcherKind::CacheParam, 4)].into(),
+        carried: [
+            (DataKind::AccountId, &["acct"][..]),
+            (DataKind::PageTitle, &["title"]),
+            (DataKind::PageAddress, &["page"]),
+            (DataKind::Screen, &["fa", "fb"]),
+        ]
+        .map(|(kind, names)| CarriedData {
+            kind,
+            names: names.iter().map(|name| (*name).into()).collect(),
+            about: "What the made-up script puts there.".into(),
+        })
+        .into(),
     };
     let network = Rule {
         id: "sdk/fastnet".into(),
@@ -67,6 +80,7 @@ fn pack() -> Pack {
         matchers: [(MatcherKind::CacheDelivery, tokens(&["fastnet.example.org"], Boundary::Host))]
             .into(),
         min_distinct: Default::default(),
+        carried: vec![],
     };
     let layer = Layer {
         format: V1,
@@ -186,6 +200,23 @@ impl Machine {
         .unwrap()
     }
 
+    fn scan_for_titles(&self) -> ScanOutcome {
+        let pack = pack();
+        let apps: Vec<PathBuf> = std::iter::once(&self.app).chain(&self.others).cloned().collect();
+        scan(
+            &apps,
+            &Matchers::build(&pack).unwrap(),
+            ScanOptions {
+                threads: 2,
+                app_cache: true,
+                titles: true,
+                device: Some(Device { home: Some(&self.home), root: &self.root }),
+                ..ScanOptions::default()
+            },
+        )
+        .unwrap()
+    }
+
     fn cache(&self) -> EvidenceSet {
         self.scan_with(true, false).evidence
     }
@@ -206,6 +237,7 @@ fn answered<'a>(
         certificates,
         aliases,
         vary: true,
+        times: (0, 0),
     }
 }
 
@@ -357,11 +389,137 @@ fn nothing_of_what_a_request_carried_reaches_a_record() {
         "never read",
         "set-cookie",
         "session=",
-        "page",
+        // The name of the field: the report has the kind of data instead.
+        "\"page\"",
     ] {
         assert!(!stored.contains(secret), "{secret} reached a record: {stored}");
     }
     assert!(!stored.contains(machine.home.to_str().unwrap()));
+}
+
+/// A moment of the last days of 2026, in Chromium's count: microseconds
+/// since 1601.
+const fn december(day: u64) -> u64 {
+    // 2026-12-01 00:00 UTC is 1,796,083,200 seconds after 1970.
+    (1_796_083_200 + 11_644_473_600 + (day - 1) * 86_400 + 3_661) * 1_000_000
+}
+
+/// The made-up beacon with `query` after the fields every one of them has.
+fn request(query: &str) -> String {
+    format!("1/0/https://s-cdn.example.com/images/7.gif?fc=1&fd=2&fe=3&ff=4&{query}")
+}
+
+/// What the one record of the beacon says the requests carried.
+fn carried(evidence: &EvidenceSet) -> Vec<Carried> {
+    edges(evidence, Collector::MacosHttpCache)
+        .into_iter()
+        .filter_map(|edge| edge.proof.carried.clone())
+        .collect()
+}
+
+#[test]
+fn the_kinds_of_data_requests_carried_are_counted_as_filled_empty_or_not_there() {
+    let mut machine = Machine::new();
+    for (query, times) in [
+        ("acct=4711&title=&fa=1920&fb=", (december(9), december(9) + 5)),
+        ("acct=4711&title=Trip%20to%20Rome&fa=&fb=", (december(3), december(3) + 5)),
+        ("acct=4711&page=%2Finbox&new=1&newer=2", (december(20), december(20) + 5)),
+        // Not one of these moments can be trusted: none, one before there
+        // was such a cache, and one after its own answer.
+        ("acct=", (0, 0)),
+        ("x=1", (1, 2)),
+        ("x=1", (december(30), december(1))),
+    ] {
+        let key = request(query);
+        let entry = http_cache::build::Entry { times, ..answered(&key, &[], None) };
+        machine.entry(&entry);
+    }
+    let count = |kind, filled, empty| KindCount { kind, filled, empty };
+    assert_eq!(
+        carried(&machine.cache()),
+        [Carried {
+            requests: 6,
+            first: Some("2026-12-03".parse().unwrap()),
+            last: Some("2026-12-20".parse().unwrap()),
+            undated: 3,
+            kinds: vec![
+                count(DataKind::AccountId, 3, 1),
+                count(DataKind::PageTitle, 1, 1),
+                count(DataKind::PageAddress, 1, 0),
+                // One of its two fields filled is enough.
+                count(DataKind::Screen, 1, 1),
+            ],
+            // `fc`, `fd`, `fe`, `ff`, `new` and `newer`.
+            unexplained: 6,
+        }]
+    );
+}
+
+/// A request that was cut does not say what it did not carry, so it is
+/// counted as a request and not among those whose fields are.
+#[test]
+fn a_request_too_long_to_read_to_its_end_is_not_counted_as_lacking_a_field() {
+    let mut machine = Machine::new();
+    let long = request(&format!("x={}&title=Rome", "y".repeat(http_cache::MAX_KEY_BYTES)));
+    machine.entry(&answered(&long, &[], None));
+    let evidence = machine.cache();
+    assert_eq!(edges(&evidence, Collector::MacosHttpCache).len(), 1);
+    assert!(carried(&evidence).is_empty());
+    machine.entry(&answered(&request("acct=1"), &[], None));
+    let evidence = machine.cache();
+    let found = edges(&evidence, Collector::MacosHttpCache);
+    assert_eq!(found[0].proof.count, 2);
+    assert_eq!(carried(&evidence)[0].requests, 1);
+}
+
+/// Titles leave a scan only when they were asked for, by their own way: the
+/// evidence is the same either way and holds none.
+#[test]
+fn titles_are_handed_over_only_when_asked_for_and_are_in_no_record() {
+    let mut machine = Machine::new();
+    for query in ["acct=4711&title=Trip%20to%20Rome", "acct=4711&title=Trip%20to%20Rome", "title="]
+    {
+        machine.entry(&answered(&request(query), &[], None));
+    }
+    let (quiet, asked) = (machine.scan_with(true, false), machine.scan_for_titles());
+    assert!(quiet.titles.is_empty());
+    assert_eq!(asked.titles.len(), 1);
+    assert_eq!((asked.titles[0].rule.as_str(), asked.titles[0].requests), ("sdk/riskcheck", 3));
+    assert_eq!(asked.titles[0].titles, [("Trip to Rome".to_owned(), 2)].into());
+    // Not even the form for a programmer's log says what a title is.
+    assert!(!format!("{:?}", asked.titles).contains("Rome"));
+    let stored = serde_json::to_string(&asked.evidence).unwrap();
+    assert_eq!(stored, serde_json::to_string(&quiet.evidence).unwrap());
+    assert!(!stored.contains("Rome") && !stored.contains("4711"), "{stored}");
+}
+
+/// Installs of one app share its data folder: each request in it is counted
+/// once, for an identical copy and for another build. A folder that only
+/// one of the installs declares the name of is still read for its titles.
+#[test]
+fn titles_in_a_folder_that_installs_of_one_app_share_are_handed_over_once() {
+    let mut machine = Machine::new();
+    let partition = "Library/Application Support/Example/Partitions/one/Cache/Cache_Data";
+    let renamed = "Library/Application Support/Example Next/Cache/Cache_Data";
+    for (place, title) in [(CACHE, "Rome"), (CACHE, "Rome"), (partition, "Oslo"), (renamed, "Bern")]
+    {
+        machine.entry_in(place, &answered(&request(&format!("title={title}")), &[], None));
+    }
+    machine.install("Applications/Copy/Example.app", "com.example.app", "Example", "Example");
+    let older =
+        machine.install("Applications/Old/Example.app", "com.example.app", "Example", "Example");
+    write(&older.join("Contents/Resources/notes.txt"), b"an older build");
+    machine.install("Applications/Next.app", "com.example.app", "Example Next", "Example");
+
+    let outcome = machine.scan_for_titles();
+    let mut told: Vec<(&str, u32)> = outcome
+        .titles
+        .iter()
+        .flat_map(|one| one.titles.iter().map(|(title, count)| (title.as_str(), *count)))
+        .collect();
+    told.sort_unstable();
+    assert_eq!(told, [("Bern", 1), ("Oslo", 1), ("Rome", 2)]);
+    assert_eq!(outcome.titles.iter().map(|one| one.requests).sum::<u32>(), 4);
 }
 
 #[test]
@@ -665,6 +823,7 @@ fn an_entry_a_browser_wrote_gives_its_host_and_its_certificate() {
     assert_eq!(request.host, "static.cache-fixture.example.com");
     assert_eq!(request.path_shape, "/images/<n>.gif");
     assert_eq!(request.parameters, ["fa", "fb", "fc"]);
+    assert!(request.whole);
 
     let (back, size) =
         http_cache::stream0_span(&file[file.len() - http_cache::EOF_BYTES..]).unwrap();
@@ -682,6 +841,8 @@ fn an_entry_a_browser_wrote_gives_its_host_and_its_certificate() {
     // certificate hold vary data: they were read to their end.
     assert!(!answer.aliases_unread);
     assert_eq!(answer.aliases, [""; 0]);
+    // The browser recorded the request on 1 January 2027, 10:25:23 UTC.
+    assert_eq!(answer.requested, Some(13_443_272_723_324_249));
 }
 
 /// A cache kept as databases, as Chrome for Testing 153 keeps it, holds no

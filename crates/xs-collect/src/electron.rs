@@ -712,6 +712,7 @@ impl Roots {
                         scope: Scope::Dependency,
                         max_sdk: None,
                         state: None,
+                        carried: None,
                     },
                 });
             }
@@ -739,6 +740,7 @@ impl Roots {
                             scope,
                             max_sdk: None,
                             state: None,
+                            carried: None,
                         },
                     });
                 }
@@ -992,6 +994,7 @@ mod tests {
                 (MatcherKind::ContentLiteral, literals),
             ]),
             min_distinct: BTreeMap::new(),
+            carried: vec![],
         };
         let mut entities = vec![entity("sentry"), entity("posthog")];
         let mut rules = vec![

@@ -19,12 +19,19 @@
 //! Only the two ends of a file are needed, and only those are looked at:
 //!
 //! * [`key_span`] and [`request`] read the start: the address the response
-//!   was fetched from, cut down to its **host**, the **shape of its path**
-//!   and the **names** of its query parameters. No parameter value leaves
-//!   this module, and no fragment, user name or password.
-//! * [`stream0_span`] and [`answer`] read the end: the DNS aliases the
-//!   network stack followed to reach the host, and the first certificate of
-//!   the chain the server presented (`HttpResponseInfo::InitFromPickle` in
+//!   was fetched from, cut down to its **host**, the **shape of its path**,
+//!   the **names** of its query parameters, and which of them are **filled**.
+//!   Of a value it asks one thing, whether there is one, and keeps the
+//!   answer: not the value, and not how long it is. No fragment, user name
+//!   or password leaves this module.
+//! * [`text_of`] reads the same start and is the one function here that
+//!   gives a value back: the one of the parameters it is handed, as text that
+//!   is safe to print. A scan calls it only for page titles, and only when a
+//!   person asked to see those on their own screen.
+//! * [`stream0_span`] and [`answer`] read the end: when the request was
+//!   made, the DNS aliases the network stack followed to reach the host, and
+//!   the first certificate of the chain the server presented
+//!   (`HttpResponseInfo::InitFromPickle` in
 //!   `net/http/http_response_info.cc`). The stored response headers sit in
 //!   the same block; they are stepped over by their length and no byte of
 //!   them is interpreted. A cookie is a header, so none is read.
@@ -33,7 +40,9 @@
 //! the caller reads the two ends with a seek and hands them over.
 //!
 //! What this gives is the app's own record of a connection it made, which
-//! is what the `contacts` grade means. It says nothing about what was sent.
+//! is what the `contacts` grade means. Which fields of a request were filled
+//! says which kinds of data it can have carried, where a rule knows the
+//! fields; it does not say what the server did with them.
 
 use crate::le::{u32_at, usize_at};
 use crate::{Budget, FormatError, host};
@@ -67,6 +76,8 @@ const MAX_CERTIFICATES: usize = 32;
 pub const MAX_PARAMETERS: usize = 256;
 /// Longest query parameter name kept, in bytes. A longer "name" is not one.
 pub const MAX_PARAMETER_BYTES: usize = 48;
+/// Most characters, white space aside, kept of a text [`text_of`] gives.
+pub const MAX_TEXT_CHARS: usize = 300;
 /// Most segments a path shape spells out.
 const MAX_SEGMENTS: usize = 8;
 /// Longest word a path shape keeps as it is, in bytes.
@@ -131,6 +142,13 @@ pub struct Request {
     /// The names of the query parameters, each once, in byte order. Their
     /// values are not kept.
     pub parameters: Vec<String>,
+    /// Those of `parameters` that stand before a value that is not empty.
+    /// Nothing else is known of the value.
+    pub filled: Vec<String>,
+    /// Whether the address was read to its end and every parameter in it
+    /// fitted the budget. If not, what `parameters` and `filled` lack says
+    /// nothing.
+    pub whole: bool,
 }
 
 /// Reads the address out of the start of an entry file: its header and its
@@ -146,8 +164,62 @@ pub struct Request {
 /// [`FormatError::Malformed`] if the bytes do not start with the header of
 /// an entry.
 pub fn request(head: &[u8]) -> Result<Option<Request>, FormatError> {
+    with_address(head, |address, cut| {
+        let host = host::of_url(address)?;
+        let (path, query) = path_and_query(address);
+        let parameters = parameter_names(query, |_| true);
+        let filled = parameter_names(query, |value| !value.is_empty());
+        let whole = !cut && parameters.len() <= MAX_PARAMETERS;
+        let within = |mut names: Vec<String>| {
+            names.truncate(MAX_PARAMETERS);
+            names
+        };
+        Some(Request {
+            host,
+            path_shape: path_shape(path),
+            parameters: within(parameters),
+            filled: within(filled),
+            whole,
+        })
+    })
+}
+
+/// The value of the first of the query parameters `names` that is filled,
+/// as text for a terminal, or `None` when none of them is.
+///
+/// The percent-encoding is undone. What could drive a terminal or change the
+/// order a reader sees is taken out ([`is_printable`]), every run of white
+/// space is one space, and a text longer than [`MAX_TEXT_CHARS`] is cut and
+/// ends in `…`. A value that held nothing else gives an empty text.
+///
+/// This gives back what a person did in an app. It is for a page title that
+/// the person asked to see, and for nothing that is kept.
+///
+/// # Errors
+///
+/// [`FormatError::Malformed`] if the bytes do not start with the header of
+/// an entry.
+pub fn text_of(head: &[u8], names: &[String]) -> Result<Option<String>, FormatError> {
+    with_address(head, |address, _| {
+        // Only a web address has parameters.
+        host::of_url(address)?;
+        let (_, query) = path_and_query(address);
+        parameter_parts(query)
+            .find(|(name, value)| !value.is_empty() && names.iter().any(|known| known == name))
+            .map(|(_, value)| printable(&percent_decoded(value)))
+    })
+}
+
+/// Hands the address in an entry's key to `read`, with whether the key was
+/// longer than what was read of it. Gives `None` for a key without one.
+fn with_address<T>(
+    head: &[u8],
+    read: impl FnOnce(&str, bool) -> Option<T>,
+) -> Result<Option<T>, FormatError> {
     key_span(head)?;
+    let length = usize_at(head, 12).ok_or(FormatError::Malformed)?;
     let key = head.get(HEADER_BYTES..).ok_or(FormatError::Malformed)?;
+    let cut = key.len() < length;
     // A key that was cut may end inside a character.
     let key = String::from_utf8_lossy(key);
     // credentials "/" upload "/" rest
@@ -164,36 +236,110 @@ pub fn request(head: &[u8]) -> Result<Option<Request>, FormatError> {
         },
         None => rest,
     };
-    let Some(host) = host::of_url(address) else { return Ok(None) };
+    Ok(read(address, cut))
+}
+
+/// The path and the query of an address, without its fragment.
+fn path_and_query(address: &str) -> (&str, &str) {
     let after_scheme = address.split_once("://").map_or("", |(_, rest)| rest);
     let from_path =
         after_scheme.find(['/', '?', '#']).map_or("", |at| after_scheme.get(at..).unwrap_or(""));
     let before_fragment = from_path.split('#').next().unwrap_or("");
-    let (path, query) = before_fragment.split_once('?').unwrap_or((before_fragment, ""));
-    Ok(Some(Request { host, path_shape: path_shape(path), parameters: parameter_names(query) }))
+    before_fragment.split_once('?').unwrap_or((before_fragment, ""))
 }
 
-/// The names of the parameters of `query`, each once, in byte order.
+/// The parameters of `query`, each as its name and its value.
 ///
 /// Only what stands before an `=` is a name. A part without one, such as the
 /// whole of `?c29tZXRoaW5n`, may be a value, and is left out. So is anything
 /// that is not a short run of letters, digits, `_`, `-`, `.`, `[` and `]`.
-fn parameter_names(query: &str) -> Vec<String> {
-    let mut names: Vec<String> = query
-        .split(['&', ';'])
-        .filter_map(|part| part.split_once('='))
-        .map(|(name, _)| name)
-        .filter(|name| {
-            !name.is_empty()
-                && name.len() <= MAX_PARAMETER_BYTES
-                && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_-.[]".contains(&byte))
-        })
-        .map(str::to_owned)
+fn parameter_parts(query: &str) -> impl Iterator<Item = (&str, &str)> {
+    query.split(['&', ';']).filter_map(|part| part.split_once('=')).filter(|(name, _)| {
+        !name.is_empty()
+            && name.len() <= MAX_PARAMETER_BYTES
+            && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_-.[]".contains(&byte))
+    })
+}
+
+/// The names of the parameters of `query` whose value is `wanted`, each
+/// once, in byte order.
+fn parameter_names(query: &str, wanted: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut names: Vec<String> = parameter_parts(query)
+        .filter(|(_, value)| wanted(value))
+        .map(|(name, _)| name.to_owned())
         .collect();
     names.sort_unstable();
     names.dedup();
-    names.truncate(MAX_PARAMETERS);
     names
+}
+
+/// `value` with its percent-encoding undone. What is no encoding is kept as
+/// it is, and bytes that are not UTF-8 become U+FFFD.
+fn percent_decoded(value: &str) -> String {
+    let digit = |byte: Option<&u8>| byte.and_then(|&byte| char::from(byte).to_digit(16));
+    let bytes = value.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut at = 0_usize;
+    while let Some(&byte) = bytes.get(at) {
+        let pair = (digit(bytes.get(at.saturating_add(1))), digit(bytes.get(at.saturating_add(2))));
+        match (byte, pair) {
+            (b'%', (Some(high), Some(low))) => {
+                out.extend(u8::try_from((high << 4) | low));
+                at = at.saturating_add(3);
+            }
+            _ => {
+                out.push(byte);
+                at = at.saturating_add(1);
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Whether a character can be printed in a terminal as part of a text: it
+/// is no control character (an escape sequence starts with one, and so does
+/// a C1 sequence), no control of the writing direction, and not one of the
+/// invisible ones that hide text in text.
+#[must_use]
+pub fn is_printable(character: char) -> bool {
+    !(character.is_control()
+        || matches!(
+            character,
+            '\u{00ad}'
+                | '\u{061c}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{feff}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{e0000}'..='\u{e007f}'
+        ))
+}
+
+fn printable(text: &str) -> String {
+    let mut out = String::new();
+    let mut space = false;
+    let mut length = 0_usize;
+    for character in text.chars() {
+        if character.is_whitespace() {
+            space = !out.is_empty();
+            continue;
+        }
+        if !is_printable(character) {
+            continue;
+        }
+        if length >= MAX_TEXT_CHARS {
+            out.push('…');
+            break;
+        }
+        if space {
+            out.push(' ');
+            space = false;
+        }
+        out.push(character);
+        length = length.saturating_add(1);
+    }
+    out
 }
 
 /// The shape of a path: what kind of thing each segment is, without what it
@@ -252,6 +398,11 @@ fn word_shape(stem: &str) -> &str {
 /// What the cache stored about the server that answered.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Answer<'a> {
+    /// When the request was made, in microseconds from 1601-01-01 UTC, by
+    /// the clock of the device. `None` when the entry holds no such moment,
+    /// or one after the moment its answer came: then neither can be
+    /// trusted. Whether the moment is a likely one is for the caller to say.
+    pub requested: Option<u64>,
     /// The DNS aliases the network stack followed for the host, each in the
     /// one spelling [`host`] produces, in byte order. The host itself is
     /// usually among them. Empty when the entry holds none.
@@ -295,6 +446,12 @@ impl<'a> Pickle<'a> {
     fn u32(&mut self) -> Option<u32> {
         let value = u32_at(self.bytes, self.at)?;
         self.at = self.at.checked_add(4)?;
+        Some(value)
+    }
+
+    fn u64(&mut self) -> Option<u64> {
+        let value = u64_at(self.bytes, self.at)?;
+        self.at = self.at.checked_add(8)?;
         Some(value)
     }
 
@@ -352,7 +509,8 @@ fn required<'a>(pickle: &mut Pickle<'a>, answer: &mut Answer<'a>) -> Option<()> 
         return None;
     }
     // Request time and response time, and sometimes the original one.
-    pickle.skip(16)?;
+    let (requested, answered) = (pickle.u64()?, pickle.u64()?);
+    answer.requested = (requested != 0 && requested <= answered).then_some(requested);
     if extra & EXTRA_HAS_ORIGINAL_RESPONSE_TIME != 0 {
         pickle.skip(8)?;
     }
@@ -464,6 +622,9 @@ pub mod build {
         /// Whether the entry varies on a request header, which puts a hash
         /// between the certificate and the aliases.
         pub vary: bool,
+        /// When the request was made and when its answer came, in
+        /// microseconds from 1601-01-01 UTC; zero for not recorded.
+        pub times: (u64, u64),
     }
 
     impl Entry<'_> {
@@ -489,7 +650,9 @@ pub mod build {
             let mut payload = Vec::new();
             payload.extend_from_slice(&flags.to_le_bytes());
             payload.extend_from_slice(&super::EXTRA_HAS_ORIGINAL_RESPONSE_TIME.to_le_bytes());
-            payload.extend_from_slice(&[0; 24]);
+            payload.extend_from_slice(&self.times.0.to_le_bytes());
+            payload.extend_from_slice(&self.times.1.to_le_bytes());
+            payload.extend_from_slice(&[0; 8]);
             // Headers a reader must step over without reading: a cookie.
             push_data(&mut payload, b"HTTP/1.1 200\0set-cookie: session=not-to-be-read\0\0");
             if !self.certificates.is_empty() {
@@ -585,6 +748,77 @@ mod tests {
         assert_eq!(request.host, "s-cdn.example.com");
         assert_eq!(request.path_shape, "/images/<n>.gif");
         assert_eq!(request.parameters, ["fph", "sh", "sw", "to"]);
+        assert!(request.whole);
+    }
+
+    fn read(key: &str) -> Request {
+        let file = Entry { key, ..Entry::default() }.file();
+        request(ends(&file).0).unwrap().unwrap()
+    }
+
+    /// Two addresses that differ in nothing but what is in their filled
+    /// fields give the same request: neither the value nor its length is in
+    /// what is kept.
+    #[test]
+    fn a_value_is_asked_one_thing_whether_it_is_there() {
+        let one = read("1/0/https://a.example.com/i/1.gif?t=&ui=4711&u=https%3A%2F%2Fx&n&e=");
+        assert_eq!(one.parameters, ["e", "t", "u", "ui"]);
+        assert_eq!(one.filled, ["u", "ui"]);
+        let other = read("1/0/https://a.example.com/i/1.gif?t=&ui=someone%40else&u=%20&n&e=");
+        assert_eq!(one, other);
+        // A name that is there twice is filled when one of them is.
+        assert_eq!(read("1/0/https://a.example.com/?t=&t=x").filled, ["t"]);
+        // An escaped `=` or `&` does not end a value.
+        assert_eq!(read("1/0/https://a.example.com/?a=%26t%3Dx&t=").filled, ["a"]);
+    }
+
+    #[test]
+    fn an_address_that_was_not_read_to_its_end_says_so() {
+        let long = format!("1/0/https://a.example.com/?a=1&b={}&t=x", "v".repeat(MAX_KEY_BYTES));
+        let cut = read(&long);
+        assert!(!cut.whole);
+        assert_eq!(cut.parameters, ["a", "b"]);
+        let many: Vec<String> = (0..=MAX_PARAMETERS).map(|at| format!("p{at}=1")).collect();
+        let many = read(&format!("1/0/https://a.example.com/?{}", many.join("&")));
+        assert!(!many.whole);
+        assert_eq!(many.parameters.len(), MAX_PARAMETERS);
+    }
+
+    #[test]
+    fn a_text_asked_for_is_decoded_and_cannot_drive_a_terminal() {
+        let text = |query: &str| {
+            let key = format!("1/0/https://a.example.com/i/1.gif?{query}");
+            let file = Entry { key: &key, ..Entry::default() }.file();
+            text_of(ends(&file).0, &["t".to_owned()]).unwrap()
+        };
+        assert_eq!(text("ui=4711&t=Trip%20to%20K%C3%B6ln").as_deref(), Some("Trip to Köln"));
+        assert_eq!(text("t=&ui=4711"), None);
+        assert_eq!(text("ui=4711"), None);
+        assert_eq!(text("t=100%25+%zz%4").as_deref(), Some("100%+%zz%4"));
+        assert_eq!(text("t=%ff%fe").as_deref(), Some("\u{fffd}\u{fffd}"));
+        // An escape sequence, a C1 one, a bell, a new line, a tab, a control
+        // of the writing direction and an invisible character.
+        assert_eq!(
+            text("t=%1b%5B2J%1b%5D0%3Bx%07a%C2%9B31mb%0D%0Ac%09d%E2%80%AEe%E2%80%8Bf").as_deref(),
+            Some("[2J]0;xa31mb c def")
+        );
+        assert_eq!(text("t=%1b%07").as_deref(), Some(""));
+        let long = text(&format!("t={}", "x".repeat(5000))).unwrap();
+        assert_eq!(long.chars().count(), MAX_TEXT_CHARS + 1);
+        assert!(long.ends_with('…'));
+        // No web address, no text.
+        let file = Entry { key: "1/0/blob:https://a.example.com/?t=x", ..Entry::default() }.file();
+        assert_eq!(text_of(ends(&file).0, &["t".to_owned()]), Ok(None));
+    }
+
+    #[test]
+    fn the_moment_of_a_request_is_read_unless_its_answer_came_before_it() {
+        for (times, requested) in
+            [((0, 0), None), ((0, 9), None), ((5, 9), Some(5)), ((9, 9), Some(9)), ((9, 5), None)]
+        {
+            let entry = Entry { key: "1/0/https://a.example.com/", times, ..Entry::default() };
+            assert_eq!(answer(ends(&entry.file()).1).unwrap().requested, requested, "{times:?}");
+        }
     }
 
     #[test]
@@ -610,11 +844,14 @@ mod tests {
 
     #[test]
     fn values_and_things_that_may_be_values_are_not_names() {
-        let names = parameter_names("a=1&token=s3cret&c29tZXRoaW5n&=x&b[0]=2&a=3&we ird=1&x%20y=1");
+        let names =
+            parameter_names("a=1&token=s3cret&c29tZXRoaW5n&=x&b[0]=2&a=3&we ird=1&x%20y=1", |_| {
+                true
+            });
         assert_eq!(names, ["a", "b[0]", "token"]);
-        assert!(parameter_names("").is_empty());
+        assert!(parameter_names("", |_| true).is_empty());
         let long = format!("{}=1", "n".repeat(MAX_PARAMETER_BYTES + 1));
-        assert!(parameter_names(&long).is_empty());
+        assert!(parameter_names(&long, |_| true).is_empty());
     }
 
     #[test]
@@ -646,6 +883,7 @@ mod tests {
                 certificates: &[b"leaf certificate", b"intermediate"],
                 aliases: Some(&["s-cdn.example.com", "B-0.Tracker-CDN.example.", "not a host"]),
                 vary,
+                times: (0, 0),
             };
             let file = entry.file();
             let answer = answer(ends(&file).1).unwrap();
@@ -750,10 +988,24 @@ mod tests {
             if let Ok(Some(request)) = request(&bytes) {
                 prop_assert!(host::of_name(&request.host).is_some());
                 prop_assert!(request.parameters.len() <= MAX_PARAMETERS);
+                prop_assert!(request.filled.iter().all(|name| !request.whole
+                    || request.parameters.contains(name)));
+            }
+            if let Ok(Some(text)) = text_of(&bytes, &["t".to_owned()]) {
+                prop_assert!(text.chars().all(is_printable));
             }
             if let Ok(answer) = answer(&bytes) {
                 prop_assert!(answer.aliases.len() <= MAX_ALIASES);
             }
+        }
+
+        /// Whatever a page calls itself, what is printed of it holds nothing
+        /// that could drive a terminal.
+        #[test]
+        fn a_printed_text_is_printable(text in any::<String>()) {
+            let printed = printable(&text);
+            prop_assert!(printed.chars().all(is_printable));
+            prop_assert!(printed.chars().filter(|c| !c.is_whitespace()).count() <= MAX_TEXT_CHARS + 1);
         }
 
         /// Outside a short file extension, a path shape holds no digit and

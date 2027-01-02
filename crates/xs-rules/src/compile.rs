@@ -6,7 +6,8 @@
 //!   of categories;
 //! * `entities.toml` — the companies rules may name, each with its sources
 //!   and the identifiers its own apps and hosts are recognised by;
-//! * `sdk/<name>.toml` — one rule per SDK;
+//! * `sdk/<name>.toml` — one rule per SDK, and for a vendor whose request is
+//!   recognised in an app's cache, what the fields of that request hold;
 //! * `fixes.toml` — optional: what a person can do about a finding, per app
 //!   and per SDK ([`xs_model::fix`]).
 //!
@@ -46,6 +47,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::Deserialize;
+use xs_model::carried::CarriedData;
 use xs_model::fix::{Alternative, AppFix, AppKey, Fixes, NoSetting, SdkFix, Setting};
 use xs_model::matcher::{Boundary, MatcherKind};
 use xs_model::pack::{Category, Entity, Layer, LoadedLayer, Rule, Token};
@@ -131,6 +133,8 @@ struct RuleSource {
     notes: Vec<String>,
     #[serde(rename = "match")]
     matchers: toml::Table,
+    #[serde(default)]
+    carried: Vec<CarriedData>,
     #[serde(default, rename = "fixture")]
     fixtures: Vec<FixtureSource>,
 }
@@ -536,6 +540,13 @@ fn lower_rule(file: &str, stem: &str, source: RuleSource, problems: &mut Problem
     let mut notes = source.notes;
     notes.sort();
     notes.dedup();
+    // The order of a report, whatever order the file has them in. A kind or
+    // a name that is there twice is left for the structural check to name.
+    let mut carried = source.carried;
+    carried.sort_by_key(|data| data.kind);
+    for data in &mut carried {
+        data.names.sort();
+    }
     Some(Rule {
         id: source.id,
         name: source.name,
@@ -545,6 +556,7 @@ fn lower_rule(file: &str, stem: &str, source: RuleSource, problems: &mut Problem
         notes,
         matchers,
         min_distinct,
+        carried,
     })
 }
 

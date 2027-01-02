@@ -35,6 +35,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access;
 use crate::canon::{self, CanonError};
+use crate::carried::Carried;
 use crate::digest::{DigestParseError, Sha256Digest, SubjectDigest};
 use crate::matcher::MatcherKind;
 use crate::path::RelPath;
@@ -188,6 +189,10 @@ pub enum RecordError {
     /// Only the proof of a Native Messaging manifest says whether the
     /// browser and the extension are there.
     BadState,
+    /// Only the proof of a vendor's request in an app's HTTP cache says what
+    /// the requests carried, and its counts are of no more requests than
+    /// were found.
+    BadCarried,
     /// A count of zero says nothing was seen, which is not evidence.
     ZeroCount,
     /// A highest API level is only part of an Android permission, and is at
@@ -230,6 +235,10 @@ impl fmt::Display for RecordError {
             Self::BadState => {
                 f.write_str("only the proof of a Native Messaging manifest has a state")
             }
+            Self::BadCarried => f.write_str(
+                "only the proof of a request in an app's HTTP cache says what was carried, and \
+                 its counts must add up",
+            ),
             Self::ZeroCount => f.write_str("count must be at least 1"),
             Self::BadMaxSdk => f.write_str(
                 "a highest API level belongs to an Android permission only and is at least 1",
@@ -655,6 +664,12 @@ impl EdgeRecord {
         {
             return Err(RecordError::BadState);
         }
+        if let Some(carried) = &self.proof.carried
+            && (self.proof.matcher != MatcherKind::CacheParam
+                || !carried.is_consistent(self.proof.count))
+        {
+            return Err(RecordError::BadCarried);
+        }
         // A place outside the artifact is named only by the two collectors
         // that read one, and they name no other.
         let outside =
@@ -784,6 +799,12 @@ pub struct Proof {
     /// proof names is installed in it. Absent for every other witness.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<ItemState>,
+    /// For the requests of a vendor's shape in an app's HTTP cache, which
+    /// kinds of data they carried and on which days, as counts and never as
+    /// values. Absent when the rule does not explain the fields of its
+    /// vendor's request, and for every other witness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried: Option<Carried>,
 }
 
 /// What the folder a Native Messaging manifest sits in says about the
@@ -1301,6 +1322,50 @@ pub(crate) mod tests {
             changed(&answer, "/object", json!({"kind": "host", "id": "riskcheck.example.net"})),
             Err(RecordError::ObjectRuleMismatch)
         );
+    }
+
+    /// What requests carried is said of requests: only with the witness that
+    /// recognises them, and only in counts that can be.
+    #[test]
+    fn what_requests_carried_goes_with_their_shape_and_adds_up() {
+        let request = json!({
+            "v": 1, "kind": "edge", "collector": "macos.http_cache", "subject": notes(),
+            "edge": "channel", "grade": "contacts",
+            "object": {"kind": "sdk", "id": "sdk/riskcheck"}, "rule": "sdk/riskcheck",
+            "proof": {
+                "matcher": "cache_param", "token": "fa", "count": 3,
+                "example": "s-cdn.example.com/images/<n>.gif",
+                "where": "Library/Application Support/Notes/Cache/Cache_Data",
+                "region": "http_cache", "scope": "resource",
+                "carried": {
+                    "requests": 3, "first": "2026-12-28", "last": "2026-12-30", "undated": 0,
+                    "kinds": [
+                        {"kind": "account_id", "filled": 3, "empty": 0},
+                        {"kind": "page_title", "filled": 0, "empty": 3}
+                    ],
+                    "unexplained": 2
+                }
+            }
+        });
+        let record: Record = serde_json::from_value(request.clone()).unwrap();
+        record.validate().unwrap();
+        assert_eq!(serde_json::to_value(&record).unwrap(), request);
+        for (pointer, value) in [
+            ("/proof/count", json!(2)),
+            ("/proof/matcher", json!("cache_host")),
+            ("/proof/carried/first", json!("2026-12-31")),
+            ("/proof/carried/kinds/1/filled", json!(1)),
+        ] {
+            assert_eq!(
+                changed(&request, pointer, value),
+                Err(RecordError::BadCarried),
+                "{pointer}"
+            );
+        }
+        // Nothing but counts and days fits in it.
+        let mut with_a_value = request;
+        with_a_value["proof"]["carried"]["kinds"][0]["value"] = json!("4711");
+        assert!(serde_json::from_value::<Record>(with_a_value).is_err());
     }
 
     /// Another party behind a host of the app's own: the object is the

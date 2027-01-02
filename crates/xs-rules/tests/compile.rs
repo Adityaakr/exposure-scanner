@@ -1,6 +1,7 @@
 //! The rule-pack source compiler and its lints.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, reason = "test code")]
 
+use xs_model::carried::DataKind;
 use xs_model::matcher::{Boundary, MatcherKind};
 use xs_rules::compile::{Compiled, Problem, SourceFile, compile};
 
@@ -370,6 +371,38 @@ fn min_distinct_is_checked() {
     assert_one(&problems_for(&rule("{ nonsense = 2 }")), "unknown matcher `nonsense`");
     assert_one(&problems_for(&rule("{ macho_token = \"two\" }")), "must be a whole number");
     assert_one(&problems_for(&rule("2")), "must be a table");
+}
+
+/// What a vendor's request carries is compiled in one order, and refused
+/// where a report could not count it.
+#[test]
+fn what_a_request_carries_is_checked_and_sorted() {
+    let rule = |carried: &str| {
+        let table = "cache_param = [\"aa\", \"bb\", \"cc\"]\nmin_distinct = { cache_param = 2 }\n";
+        format!("{}{carried}", with_match(table))
+    };
+    let title = "[[carried]]\nkind = \"page_title\"\nnames = [\"t\"]\nabout = \"The title.\"\n";
+    let account =
+        "[[carried]]\nkind = \"account_id\"\nnames = [\"uid\", \"ui\"]\nabout = \"The ID.\"\n";
+    let text = rule(&format!("{title}{account}"));
+    let layer = compiled(&files(&[("sdk/sentry.toml", &text)])).layer;
+    let carried = &layer.rules[0].carried;
+    assert_eq!(carried[0].kind, DataKind::AccountId);
+    assert_eq!(carried[0].names, ["ui", "uid"]);
+    assert_eq!(carried[1].kind, DataKind::PageTitle);
+
+    for (carried, needle) in [
+        (title.replace("page_title", "mood"), "unknown variant"),
+        (format!("{title}{title}"), "listed twice or out of order"),
+        (format!("{title}{}", account.replace("uid", "t")), "a parameter is listed twice"),
+        (title.replace("[\"t\"]", "[]"), "names no parameter"),
+        (title.replace("[\"t\"]", "[\"a b\"]"), "not one a query parameter can have"),
+        (title.replace("about", "source"), "unknown field"),
+    ] {
+        assert_one(&problems_for(&rule(&carried)), needle);
+    }
+    let bare = format!("{}{title}", with_match("npm_package = [\"@sentry/electron\"]\n"));
+    assert_one(&problems_for(&bare), "no `cache_param` tokens");
 }
 
 #[test]

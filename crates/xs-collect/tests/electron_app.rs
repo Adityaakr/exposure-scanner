@@ -163,6 +163,7 @@ fn pack() -> Pack {
             (MatcherKind::ContentLiteral, literals),
         ]),
         min_distinct: BTreeMap::new(),
+        carried: vec![],
     };
     let mut entities = vec![entity("sentry"), entity("posthog")];
     let mut rules = vec![

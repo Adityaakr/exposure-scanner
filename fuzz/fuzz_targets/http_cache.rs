@@ -5,7 +5,8 @@
 //! one: the header and the key from the front, stream 0 from the back. It
 //! is also read as stream 0 alone and as a certificate alone. Whatever the
 //! bytes are, an address keeps no more parameter names than its budget and
-//! none longer than its budget, an answer no more aliases than its budget,
+//! none longer than its budget, a title asked for holds nothing that could
+//! drive a terminal, an answer no more aliases than its budget,
 //! and a certificate's names stay within three times theirs: the budget
 //! counts the bytes stored, and a byte that is not valid text is replaced
 //! by a character of three.
@@ -37,8 +38,14 @@ fuzz_target!(|bytes: &[u8]| {
         for name in &request.parameters {
             assert!(name.len() <= http_cache::MAX_PARAMETER_BYTES);
         }
+        assert!(request.filled.len() <= http_cache::MAX_PARAMETERS);
         // A shape holds no query and no fragment.
         assert!(!request.path_shape.contains(['?', '#']));
+    }
+    if let Ok(Some(title)) = http_cache::text_of(bytes, &["t".to_owned()]) {
+        assert!(title.chars().all(http_cache::is_printable));
+        // The characters, a space after each at most, and the mark of a cut.
+        assert!(title.chars().count() <= http_cache::MAX_TEXT_CHARS * 2 + 1);
     }
     if let Ok((back, size)) = http_cache::stream0_span(bytes) {
         assert!(size <= http_cache::MAX_STREAM0_BYTES);

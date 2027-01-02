@@ -21,6 +21,9 @@ use core::fmt;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(doc)]
+use crate::carried::DataKind;
+use crate::carried::{self, CarriedData};
 use crate::digest::Sha256Digest;
 use crate::fix::{self, AppFix, Fixes, SdkFix};
 use crate::matcher::{Boundary, MatcherKind};
@@ -126,6 +129,11 @@ pub struct Rule {
     /// For a matcher kind listed here, how many different tokens must hit
     /// before the rule fires (design report, section 5.2 control 5).
     pub min_distinct: BTreeMap<MatcherKind, u32>,
+    /// What the query parameters of the vendor's request hold, by kind of
+    /// data and in the order of [`DataKind::ALL`]. Only what the vendor's
+    /// own code shows is here. Empty for a rule that explains none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carried: Vec<CarriedData>,
 }
 
 /// A literal and the boundary it must sit on.
@@ -189,6 +197,9 @@ pub enum PackError {
     /// A `min_distinct` entry names a matcher the rule does not use, or a
     /// number outside 2 ..= the number of tokens.
     BadMinDistinct(String, MatcherKind),
+    /// What a rule says its vendor's request carries cannot be used.
+    /// Payload: the rule, and what is wrong.
+    BadCarried(String, &'static str),
     /// A fix is not usable advice. Payload: the fix, and what is wrong.
     BadFix(String, &'static str),
 }
@@ -217,6 +228,7 @@ impl fmt::Display for PackError {
                 "rule `{rule}`: min_distinct for {matcher} must be between 2 and the number of \
                  {matcher} tokens"
             ),
+            Self::BadCarried(rule, what) => write!(f, "rule `{rule}`: carried: {what}"),
             Self::BadFix(item, what) => write!(f, "fix `{item}`: {what}"),
         }
     }
@@ -815,6 +827,36 @@ fn check_rule(rule: &Rule) -> Result<(), PackError> {
             return Err(PackError::BadMinDistinct(rule.id.clone(), matcher));
         }
     }
+    check_carried(rule)
+}
+
+/// Checks what a rule says its vendor's request carries: each kind once and
+/// in order, each parameter under one kind, and only in a rule that can
+/// recognise the request.
+fn check_carried(rule: &Rule) -> Result<(), PackError> {
+    let bad = |what| Err(PackError::BadCarried(rule.id.clone(), what));
+    if !rule.carried.is_empty() && !rule.matchers.contains_key(&MatcherKind::CacheParam) {
+        return bad("the rule has no `cache_param` tokens to recognise the request by");
+    }
+    if !rule.carried.is_sorted_by(|one, next| one.kind < next.kind) {
+        return bad("a kind of data is listed twice or out of order");
+    }
+    let mut names: Vec<&str> = Vec::new();
+    for data in &rule.carried {
+        check_text(&rule.id, "about", &data.about)?;
+        if data.names.is_empty() {
+            return bad("a kind of data names no parameter");
+        }
+        for name in &data.names {
+            if !carried::is_parameter_name(name) {
+                return bad("a name is not one a query parameter can have");
+            }
+            if names.contains(&name.as_str()) {
+                return bad("a parameter is listed twice");
+            }
+            names.push(name);
+        }
+    }
     Ok(())
 }
 
@@ -887,6 +929,7 @@ pub(crate) mod tests {
                         ),
                     ]),
                     min_distinct: BTreeMap::from([(MatcherKind::MachoToken, 2)]),
+                    carried: vec![],
                 },
                 Rule {
                     id: "sdk/sparkle".into(),
@@ -900,6 +943,7 @@ pub(crate) mod tests {
                         vec![token("Sparkle.framework", Boundary::Exact)],
                     )]),
                     min_distinct: BTreeMap::new(),
+                    carried: vec![],
                 },
             ],
         }

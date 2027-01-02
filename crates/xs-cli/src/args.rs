@@ -10,8 +10,8 @@ use lexopt::prelude::*;
 pub(crate) const USAGE: &str = "\
 usage:
   exposure scan [PATH...] [--html FILE] [--json FILE] [--no-open] [--threads N] [--no-cache]
-                [--installed-items] [--app-cache] [--no-table | --table-only]
-                [--fail-on CONDITION]...
+                [--installed-items] [--app-cache [--show-titles]]
+                [--no-table | --table-only] [--fail-on CONDITION]...
   exposure report FILE [--html FILE] [--json FILE] [--fail-on CONDITION]...
   exposure diff OLD NEW [--json FILE] [--fail-on CONDITION]...
   exposure rules show
@@ -120,13 +120,25 @@ options:
                 Mac, and finds a host under the app's own domain that
                 another company answers for. Of each cached answer the
                 scan reads the host, the shape of the path, the names of
-                the query parameters, the DNS aliases and the names on the
-                certificate. It never reads a page, a cookie, a header or
-                the value of a parameter. A host is kept in the report only
-                if a rule names it or it is under the app's own domain; the
-                others are counted and forgotten. Off unless given, since a
-                cache says what you did with the app, which an app's files
-                do not.
+                the query parameters and whether each was filled, the day
+                of the request, the DNS aliases and the names on the
+                certificate. It never reads a page, a cookie or a header,
+                and keeps no value of a parameter: it looks at one only to
+                see whether it is empty. For a service whose request the
+                rules explain, the report counts which kinds of data the
+                requests in the cache carried, such as an account ID or a
+                page title. A cache keeps only some requests, so none found
+                does not prove that none was sent. A host is
+                kept in the report only if a rule names it or it is under
+                the app's own domain; the others are counted and forgotten.
+                Off unless given, since a cache says what you did with the
+                app, which an app's files do not.
+  --show-titles With --app-cache: also print the page titles that requests in
+                the cache carried, on your screen and nowhere else. It shows
+                a title and no other value. A title can be private: check
+                what is shown before you share a screenshot. The titles are
+                in no report and no file, and the option is refused when
+                standard output is not a terminal or a report goes there.
   --fail-on CONDITION
                 Exit with status 3 when a finding meets CONDITION, after the
                 reports are written. For `diff`, only the findings that
@@ -239,6 +251,9 @@ pub(crate) struct Scan {
     /// Whether the scan reads the HTTP cache each app keeps in the home
     /// folder (`--app-cache`).
     pub(crate) app_cache: bool,
+    /// Whether the scan prints the page titles that requests in those caches
+    /// carried (`--show-titles`): to a terminal, and nowhere else.
+    pub(crate) show_titles: bool,
     /// When the scan exits with [`EXIT_MATCHED`](crate::EXIT_MATCHED).
     pub(crate) fail_on: Vec<FailOn>,
 }
@@ -344,6 +359,7 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
     let mut table_only = false;
     let mut installed_items = false;
     let mut app_cache = false;
+    let mut show_titles = false;
     let mut fail_on: Vec<FailOn> = Vec::new();
     // Whether anything follows the program's name.
     let mut bare = true;
@@ -362,6 +378,7 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             Long("table-only") => table_only = true,
             Long("installed-items") => installed_items = true,
             Long("app-cache") => app_cache = true,
+            Long("show-titles") => show_titles = true,
             Long("fail-on") => {
                 let text = value(&mut parser, "--fail-on")?;
                 let text = text.to_str().ok_or("--fail-on takes text")?;
@@ -418,6 +435,21 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
                 (true, false) => Table::Off,
                 (false, false) => Table::Shown,
             };
+            if show_titles {
+                if !app_cache {
+                    return Err(String::from("--show-titles needs --app-cache"));
+                }
+                if table_only {
+                    return Err(String::from(
+                        "--show-titles and --table-only cannot both be given",
+                    ));
+                }
+                if to_stdout(&html) || to_stdout(&json) {
+                    return Err(String::from(
+                        "--show-titles cannot be given when a report goes to standard output",
+                    ));
+                }
+            }
             Ok(Command::Scan(Scan {
                 paths: rest,
                 html,
@@ -428,6 +460,7 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
                 table,
                 installed_items,
                 app_cache,
+                show_titles,
                 fail_on,
             }))
         }
@@ -440,6 +473,7 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             reject("--table-only", table_only, "report")?;
             reject("--installed-items", installed_items, "report")?;
             reject("--app-cache", app_cache, "report")?;
+            reject("--show-titles", show_titles, "report")?;
             match <[PathBuf; 1]>::try_from(rest) {
                 Ok([file]) => Ok(Command::Report(Report { file, html, json, fail_on })),
                 Err(_) => Err(String::from("report takes exactly one FILE")),
@@ -455,6 +489,7 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             reject("--table-only", table_only, "diff")?;
             reject("--installed-items", installed_items, "diff")?;
             reject("--app-cache", app_cache, "diff")?;
+            reject("--show-titles", show_titles, "diff")?;
             match <[PathBuf; 2]>::try_from(rest) {
                 Ok([old, new]) => Ok(Command::Diff(Diff { old, new, json, fail_on })),
                 Err(_) => Err(String::from("diff takes exactly two FILEs, OLD and NEW")),
@@ -471,6 +506,7 @@ pub(crate) fn parse(mut parser: lexopt::Parser) -> Result<Command, String> {
             reject("--table-only", table_only, "rules")?;
             reject("--installed-items", installed_items, "rules")?;
             reject("--app-cache", app_cache, "rules")?;
+            reject("--show-titles", show_titles, "rules")?;
             let mut rest = rest.into_iter();
             let action = rest.next();
             let pack = rest.next();
@@ -554,6 +590,7 @@ mod tests {
             table: Table::Shown,
             installed_items: false,
             app_cache: false,
+            show_titles: false,
             fail_on: vec![],
         });
         assert_eq!(
@@ -592,6 +629,7 @@ mod tests {
                 table: Table::Shown,
                 installed_items: false,
                 app_cache: false,
+                show_titles: false,
                 fail_on: vec![]
             }))
         );
@@ -611,6 +649,7 @@ mod tests {
                 table: Table::Shown,
                 installed_items: false,
                 app_cache: false,
+                show_titles: false,
                 fail_on: vec![]
             }))
         );
@@ -656,6 +695,30 @@ mod tests {
         }
     }
 
+    /// Titles are shown only to someone who asked for the cache to be read,
+    /// and never where a report goes too.
+    #[test]
+    fn titles_are_shown_only_with_the_cache_and_never_beside_a_report_on_standard_output() {
+        let titles = |words: &[&str]| match parse_words(words) {
+            Ok(Command::Scan(scan)) => scan.show_titles,
+            other => panic!("{words:?} gave {other:?}"),
+        };
+        assert!(!titles(&["scan", "--app-cache"]));
+        assert!(titles(&["scan", "--show-titles", "--app-cache", "--json", "x.json"]));
+        for words in [
+            &["scan", "--show-titles"][..],
+            &["scan", "--app-cache", "--show-titles", "--table-only"],
+            &["scan", "--app-cache", "--show-titles", "--json", "-"],
+            &["scan", "--app-cache", "--show-titles", "--html=-"],
+            &["report", "saved.json", "--show-titles"],
+            &["diff", "old.json", "new.json", "--show-titles"],
+            &["rules", "show", "--show-titles"],
+        ] {
+            let message = parse_words(words).unwrap_err();
+            assert!(message.contains("--show-titles"), "{words:?} gave {message}");
+        }
+    }
+
     #[test]
     fn scan_without_a_path_is_a_scan_of_the_installed_apps() {
         assert_eq!(
@@ -670,6 +733,7 @@ mod tests {
                 table: Table::Shown,
                 installed_items: false,
                 app_cache: false,
+                show_titles: false,
                 fail_on: vec![]
             }))
         );
@@ -685,6 +749,7 @@ mod tests {
                 table: Table::Shown,
                 installed_items: false,
                 app_cache: false,
+                show_titles: false,
                 fail_on: vec![]
             }))
         );
@@ -704,6 +769,7 @@ mod tests {
                 table: Table::Shown,
                 installed_items: false,
                 app_cache: false,
+                show_titles: false,
                 fail_on: vec![]
             }))
         );

@@ -192,7 +192,7 @@ fetched from there on this device.
 | Matcher | The value | Boundaries | Example token |
 |---|---|---|---|
 | `cache_host` | The host a cached answer was fetched from, in lowercase, and each DNS alias stored with it | `host` | `{ lit = "hexagon-cdn.com", at = "host" }` |
-| `cache_param` | The name of one query parameter of a cached request. Never a value | `exact` | `{ lit = "hardwareConcurrency", at = "exact" }` |
+| `cache_param` | The name of one query parameter of a cached request. Never a value: a rule cannot ask for one | `exact` | `{ lit = "hardwareConcurrency", at = "exact" }` |
 | `cache_delivery` | A DNS alias, or the name a certificate was issued to, of a host under the app's own domain | `host` | `{ lit = "cloudfront.net", at = "host" }` |
 
 - A `cache_host` token may be a bare registrable domain, unlike a content
@@ -202,6 +202,8 @@ fetched from there on this device.
   one, so a rule that uses it must set `min_distinct = { cache_param = N }`
   high enough that only the vendor's own request has that many of the names
   at once. The Sift rule asks for 16 of 31.
+- What those parameters hold is said in `[[carried]]`
+  ([What a request carries](#what-a-request-carries)).
 - `cache_delivery` is for the names a delivery network or a hosting platform
   documents for pointing a customer's host at it. Such a rule is in the
   category `content_delivery`, and its hit says that the app's own server is
@@ -215,6 +217,29 @@ app set up outside its bundle. They are not matchers a rule may list. Who is
 behind a domain that answers for an app's host is decided like for any host:
 by the `domains` an entity lists in `entities.toml`. So to have a cloaked
 host named, add the domain to its company there, with a source.
+
+## What a request carries
+
+A rule with `cache_param` tokens can say what the fields of its vendor's
+request hold, so that the report can count which kinds of data the requests
+in an app's cache carried:
+
+```toml
+[[carried]]
+kind = "account_id"
+names = ["ui"]
+about = "The user ID the app sets with _setUserId."
+```
+
+| Field | What |
+|---|---|
+| `kind` | One of a fixed list, such as `account_id`, `page_title` or `screen`: `DataKind` in `crates/xs-model/src/carried.rs`, which also has the words a reader sees. Each kind is in a rule at most once |
+| `names` | The query parameters that hold it. A request carries the kind when one of them is filled. A parameter is under one kind only |
+| `about` | One sentence on what the vendor's code puts there. Say when it is a hash or is cut short |
+
+List a parameter only when the vendor's own code shows what it holds, and
+have that code in `sources`. Do not guess from the name: leave the parameter
+out, and the report counts it as not explained.
 
 ## Rules with no company
 

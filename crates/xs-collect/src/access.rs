@@ -65,6 +65,7 @@ impl Asked<'_> {
                 scope: Scope::AppCode,
                 max_sdk: self.max_sdk,
                 state: self.state,
+                carried: None,
             },
         }))
     }

@@ -107,7 +107,7 @@ writer disagree. `EXPOSURE_BLESS=1 cargo test -p exposure` regenerates them.
 
 | Path | What it is |
 |---|---|
-| `beacon.cache-entry` | One entry of a Chromium HTTP cache, in the layout of its `Cache_Data` folder: a request to `s-cdn.example.com/images/482913.gif` whose query has the parameter names of Sift's beacon with made-up values, a response with a cookie among its headers, a DNS alias `b-0.hexagon-cdn.com`, and a certificate built in memory whose subject reads "Sift Science, Inc." and `b-0.hexagon-cdn.com`. The certificate is not a real one: it carries no key and no signature |
+| `beacon.cache-entry` | One entry of a Chromium HTTP cache, in the layout of its `Cache_Data` folder: a request to `s-cdn.example.com/images/482913.gif` whose query has parameter names of Sift's beacon, each with a made-up value and the page title `t` empty, made on 28 December 2026 by its own record, a response with a cookie among its headers, a DNS alias `b-0.hexagon-cdn.com`, and a certificate built in memory whose subject reads "Sift Science, Inc." and `b-0.hexagon-cdn.com`. The certificate is not a real one: it carries no key and no signature |
 | `com.example.notes.agent.plist` | A launchd job file that starts a program inside `/Applications/Notes.app`, with an argument that holds a made-up token, which a scan must never read |
 | `com.example.notes.bridge.json` | A Native Messaging manifest that lets two extension ids start a program inside the same app |
 
@@ -135,9 +135,9 @@ stopped after ten seconds. The file is the entry for the image, copied from
 `843ca296999f3a9e_0`.
 
 What it can and cannot check: the host, the shape of the path, the names of
-the query parameters, the first certificate, and that the fields after the
-certificate, with vary data in the form this version of Chromium writes, are
-read to where the aliases would be. It holds no DNS alias: a name mapped to
+the query parameters, the moment of the request (1 January 2027, 10:25:23
+UTC), the first certificate, and that the fields after the certificate, with
+vary data in the form this version of Chromium writes, are read to where the aliases would be. It holds no DNS alias: a name mapped to
 a local address has none, so the reading of the aliases themselves is
 checked only against entries this repository's own writer makes.
 `crates/xs-collect/tests/outside.rs` reads it. Chrome for Testing

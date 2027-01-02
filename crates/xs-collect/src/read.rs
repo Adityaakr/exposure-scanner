@@ -535,6 +535,7 @@ mod tests {
                 tokens.iter().map(|&(lit, at)| Token { lit: lit.into(), at }).collect(),
             )]),
             min_distinct: BTreeMap::new(),
+            carried: vec![],
         };
         let layer = Layer {
             format: V1,

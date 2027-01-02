@@ -328,6 +328,7 @@ fn plant(
                     certificates: &[],
                     aliases: (!aliases.is_empty()).then_some(&aliases),
                     vary: false,
+                    times: (0, 0),
                 };
                 write(&cache.join(format!("{index:016x}_0")), entry.file());
             }

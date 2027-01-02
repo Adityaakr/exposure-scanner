@@ -21,7 +21,7 @@ sources = [
 # cache_param holds the names of the fingerprint fields of the beacon that
 # s.js sends as `https://<tracker>/images/<number>.gif?...`: its second
 # parameter map, whose names all start with `f`. A site may set its own
-# tracker host (`_setTrackerUrl`), so the beacon is recognised by its shape
+# tracker host (_setTrackerUrl), so the beacon is recognised by its shape
 # wherever it is sent. hexagon-cdn.com is in none of the company's own pages:
 # b-0.hexagon-cdn.com is the name on the certificate such a host answers
 # with, and certificate transparency logs show it issued to Sift Science,
@@ -71,3 +71,135 @@ cache_param = [
     "pfe",
 ]
 min_distinct = { cache_param = 16 }
+
+# What the fields of the beacon hold, as s.js itself fills them (version 122
+# of the script, read on 2027-01-02). It builds the query string from two maps
+# of a name to a value, and each name below is listed under what its map
+# reads for it. Names whose meaning the script does not show are left out, and
+# a report says how many a request had: `tm`, which the script never sets, and
+# `sri` and `z`, which are constants.
+
+[[carried]]
+kind = "account_id"
+names = ["ui"]
+about = "The user ID the app sets with _setUserId."
+
+[[carried]]
+kind = "partner_user_id"
+names = ["P"]
+about = "The ID the app sets with _setPartnerUserId."
+
+[[carried]]
+kind = "session_id"
+names = ["S"]
+about = "An MD5 hash of the session ID the app sets with _setSessionId, or of the browser ID when it sets none."
+
+[[carried]]
+kind = "browser_id"
+names = ["uu"]
+about = "An ID the script makes up and keeps in the cookie __ssid for four years."
+
+[[carried]]
+kind = "page_title"
+names = ["t"]
+about = "The title of the open page, cut to fit 100 characters once encoded."
+
+[[carried]]
+kind = "page_address"
+names = ["u"]
+about = "The address of the open page with its query string, cut to fit 200 characters once encoded. The app can have parameters emptied with _setRedactedQueryParams."
+
+[[carried]]
+kind = "page_host"
+names = ["h"]
+about = "The host name of the open page."
+
+[[carried]]
+kind = "previous_page"
+names = ["rf"]
+about = "The address of the page that led to the open one, cut like the page address. The script leaves the field out when there is none."
+
+[[carried]]
+kind = "browser"
+names = ["bn", "fvf", "pr", "ps", "ua", "vd"]
+about = "The browser's user agent, product and vendor strings, and the browser it is recognised as."
+
+[[carried]]
+kind = "plugins"
+names = ["fpdf", "fph", "mh", "nm", "np", "ph"]
+about = "How many plugins and file types the browser lists, MD5 hashes of their names, and whether it shows PDF files itself."
+
+[[carried]]
+kind = "language"
+names = ["fl", "l"]
+about = "The language of the browser, and an MD5 hash of the list of its languages."
+
+[[carried]]
+kind = "time_zone"
+names = ["d", "ft", "to"]
+about = "The name of the time zone, its offset and its daylight-saving offset."
+
+[[carried]]
+kind = "screen"
+names = ["cd", "fcd", "fcg", "fhdr", "fsh", "fsw", "oh", "ow", "sh", "sw"]
+about = "The size, colour depth and colour range of the screen, and the size of the window."
+
+[[carried]]
+kind = "display_settings"
+names = ["fc", "ffc", "fic", "fm", "frm"]
+about = "Whether the display is set to more contrast, forced, inverted or single colours, or reduced motion."
+
+[[carried]]
+kind = "operating_system"
+names = ["fp", "p"]
+about = "The platform the browser says it runs on."
+
+[[carried]]
+kind = "processor"
+names = ["cp", "fa", "fcp", "fdm", "fhc", "hc"]
+about = "The processor's class, architecture and number of cores, and the amount of memory."
+
+[[carried]]
+kind = "touch"
+names = ["ftp", "fte", "fts", "tp"]
+about = "Whether the screen takes touches, and how many at once."
+
+[[carried]]
+kind = "graphics_card"
+names = ["fvch"]
+about = "An MD5 hash of the vendor and the model of the graphics card."
+
+[[carried]]
+kind = "rendering"
+names = ["cf", "fad", "fmf"]
+about = "MD5 hashes of a test drawing and of the results of calculations, and a number from a test sound: they differ from one device to another."
+
+[[carried]]
+kind = "storage"
+names = ["ce", "db", "fce", "fin", "fls", "fss", "in", "ls", "ss"]
+about = "Whether the browser allows cookies, session and local storage and databases."
+
+[[carried]]
+kind = "privacy_settings"
+names = ["ab", "dt", "inc"]
+about = "Whether an ad blocker is at work, the Do Not Track setting, and whether the window is a private one."
+
+[[carried]]
+kind = "browser_state"
+names = ["je", "npe", "ol"]
+about = "Whether the browser is online, has Java on and may show notifications."
+
+[[carried]]
+kind = "disguise"
+names = ["tb", "tl", "tr", "ts", "wd"]
+about = "Whether a program drives the browser, and whether its language, screen, system or name contradict each other."
+
+[[carried]]
+kind = "customer_key"
+names = ["bk"]
+about = "The key the app sets with _setAccount. It says which customer of Sift the app is and nothing about you."
+
+[[carried]]
+kind = "request_details"
+names = ["cs", "pf", "pfe", "pri", "r", "v"]
+about = "The version of the script, a random number, a priority, the text encoding of the page, and how long the values took to collect."

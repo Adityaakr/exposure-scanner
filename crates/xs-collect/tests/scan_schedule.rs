@@ -69,6 +69,7 @@ fn pack() -> Pack {
             ),
         ]),
         min_distinct: BTreeMap::new(),
+        carried: vec![],
     };
     let layer = Layer {
         format: V1,

@@ -26,6 +26,8 @@ lexopt.workspace = true
 [dev-dependencies]
 xs-formats = { workspace = true, features = ["testkit"] }
 xs-render = { workspace = true, features = ["testkit"] }
+# A terminal for the test of `--show-titles`, which prints to nothing else.
+rustix = { workspace = true, features = ["pty", "stdio"] }
 tempfile.workspace = true
 
 [lints]

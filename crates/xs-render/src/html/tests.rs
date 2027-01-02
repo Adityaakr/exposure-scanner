@@ -42,6 +42,7 @@ fn layer() -> Layer {
             vec![Token { lit: format!("{name}.framework"), at: Boundary::Exact }],
         )]),
         min_distinct: BTreeMap::new(),
+        carried: vec![],
     };
     let category = |id: &str, name: &str, headline: bool| Category {
         id: id.into(),
@@ -157,6 +158,7 @@ pub(crate) fn sdk(
             scope: Scope::Dependency,
             max_sdk: None,
             state: None,
+            carried: None,
         },
     })
 }
@@ -1819,7 +1821,7 @@ fn the_report_names_the_scanner_and_the_exact_rules() {
     )));
     assert_eq!(pack.refs().len(), 1);
     // No date: nothing in the input holds one.
-    assert!(about.contains("It holds no date"));
+    assert!(about.contains("It does not say when it was made"));
 }
 
 /// The names in the report come from the pack, so it must be the pack the
@@ -1950,6 +1952,7 @@ fn asks(subject: &Subject, key: &str) -> Record {
             scope: Scope::AppCode,
             max_sdk: None,
             state: None,
+            carried: None,
         },
     })
 }
@@ -1987,6 +1990,7 @@ fn extension(
                 scope: Scope::AppCode,
                 max_sdk: None,
                 state: None,
+                carried: None,
             },
         }));
     }

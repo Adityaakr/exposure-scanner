@@ -1196,6 +1196,7 @@ fn records(
                 scope: SCOPE,
                 max_sdk: None,
                 state: None,
+                carried: None,
             },
         }));
     };
@@ -1330,6 +1331,7 @@ mod tests {
             notes: vec![],
             matchers,
             min_distinct: BTreeMap::new(),
+            carried: vec![],
         }
     }
 
